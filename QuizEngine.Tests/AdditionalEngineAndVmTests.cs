@@ -1281,5 +1281,125 @@ namespace QuizEngine.Tests
                     typeof(Brush), null!, culture));
             Assert.Equal(Color.FromRgb(234, 179, 8), classicGoldBrush.Color);
         }
+
+        // ===== 11. OPTIONALER AUTO-UPDATER & GEBÜNDELTES CLOUDFLARED =====
+
+        [Fact]
+        public void UpdateService_VersionComparisonAndReleaseJsonParsing_WorkReliably()
+        {
+            Assert.True(UpdateService.TryParseVersionTag("v2.0.0", out var v200));
+            Assert.True(UpdateService.TryParseVersionTag("2.0.0.0", out var v2000));
+            Assert.True(UpdateService.TryParseVersionTag("v2.1.0-beta.1", out var v210));
+            Assert.False(UpdateService.TryParseVersionTag("invalid", out _));
+
+            // 2.0.0 und 2.0.0.0 dürfen NICHT als Update erkannt werden
+            Assert.False(UpdateService.IsNewerVersionAvailable(v200, v2000));
+            Assert.False(UpdateService.IsNewerVersionAvailable(v2000, v200));
+            Assert.True(UpdateService.IsNewerVersionAvailable(v200, v210));
+            Assert.False(UpdateService.IsNewerVersionAvailable(v210, v200));
+
+            string sampleJson = """
+            {
+              "tag_name": "v2.2.0",
+              "name": "QuizEngine v2.2.0",
+              "body": "Neue Themes & stabiler Discord-Buzzer.",
+              "html_url": "https://github.com/PanZuSama/QuizEngine/releases/tag/v2.2.0",
+              "published_at": "2026-12-20T18:00:00Z",
+              "assets": [
+                {
+                  "name": "QuizEngine-Setup.exe",
+                  "size": 84000000,
+                  "browser_download_url": "https://github.com/PanZuSama/QuizEngine/releases/download/v2.2.0/QuizEngine-Setup.exe"
+                },
+                {
+                  "name": "QuizEngine.exe",
+                  "size": 72000000,
+                  "browser_download_url": "https://github.com/PanZuSama/QuizEngine/releases/download/v2.2.0/QuizEngine.exe"
+                },
+                {
+                  "name": "SHA256SUMS.txt",
+                  "size": 256,
+                  "browser_download_url": "https://github.com/PanZuSama/QuizEngine/releases/download/v2.2.0/SHA256SUMS.txt"
+                }
+              ]
+            }
+            """;
+
+            var parsed = UpdateService.ParseLatestReleaseJson(sampleJson);
+            Assert.NotNull(parsed);
+            Assert.Equal("v2.2.0", parsed!.TagName);
+            Assert.Equal(new Version(2, 2, 0, 0), parsed.Version);
+            Assert.True(parsed.HasDirectDownload);
+            Assert.EndsWith("QuizEngine-Setup.exe", parsed.InstallerDownloadUrl);
+            Assert.EndsWith("QuizEngine.exe", parsed.PortableDownloadUrl);
+            Assert.Equal(84000000, parsed.InstallerSizeBytes);
+            Assert.Equal(72000000, parsed.PortableSizeBytes);
+
+            string script = UpdateService.BuildPortableReplaceScript(4321, @"C:\Temp\new.exe", @"C:\Apps\QuizEngine.exe");
+            Assert.Contains("PID=4321", script);
+            Assert.Contains(@"C:\Temp\new.exe", script);
+            Assert.Contains(@"C:\Apps\QuizEngine.exe", script);
+        }
+
+        [Fact]
+        public void BuzzerTunnelService_FindExecutableInDirectories_PrefersBundledAppDirectory()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "QuizEngineCfSearch_" + Guid.NewGuid().ToString("N"));
+            string appDir = Path.Combine(root, "app");
+            string appDataDir = Path.Combine(root, "appdata");
+            Directory.CreateDirectory(appDir);
+            Directory.CreateDirectory(appDataDir);
+
+            try
+            {
+                string bundledCf = Path.Combine(appDir, "cloudflared.exe");
+                string appDataCf = Path.Combine(appDataDir, "cloudflared.exe");
+                File.WriteAllText(bundledCf, "bundled");
+                File.WriteAllText(appDataCf, "appdata");
+
+                string? found = BuzzerTunnelService.FindExecutableInDirectories(new[] { appDir, appDataDir }, "cloudflared.exe");
+                Assert.Equal(bundledCf, found);
+
+                File.Delete(bundledCf);
+                string? fallback = BuzzerTunnelService.FindExecutableInDirectories(new[] { appDir, appDataDir }, "cloudflared.exe");
+                Assert.Equal(appDataCf, fallback);
+            }
+            finally
+            {
+                try { Directory.Delete(root, recursive: true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void MainHostViewModel_OptionalUpdateBanner_CanBeDismissedOrSkippedWithoutBlockingApp()
+        {
+            using var vm = new MainHostViewModel();
+            Assert.False(vm.ShowUpdateBanner);
+
+            var fakeRelease = new UpdateReleaseInfo
+            {
+                Version = new Version(9, 9, 0, 0),
+                TagName = "v9.9.0",
+                ReleaseTitle = "QuizEngine v9.9.0",
+                ReleaseNotes = "Optionales Test-Update",
+                HtmlUrl = UpdateService.ReleasesPageUrl,
+                InstallerDownloadUrl = "https://example.invalid/QuizEngine-Setup.exe"
+            };
+
+            vm.ApplySimulatedAvailableUpdateForTesting(fakeRelease);
+            Assert.True(vm.HasAvailableUpdate);
+            Assert.True(vm.ShowUpdateBanner);
+            Assert.Contains("v9.9.0", vm.AvailableUpdateVersionLabel);
+
+            // Nutzer klickt "Später" (✕) -> Banner weg, App läuft normal weiter
+            vm.DismissUpdateBannerCommand.Execute(null);
+            Assert.False(vm.ShowUpdateBanner);
+            Assert.True(vm.HasAvailableUpdate);
+
+            // Nutzer startet trotzdem normal ein Spiel auf der alten Version
+            vm.StartGameCommand.Execute(null);
+            Assert.Equal(GamePhase.Board, vm.Phase);
+            vm.BackToSetupCommand.Execute(null);
+        }
     }
 }

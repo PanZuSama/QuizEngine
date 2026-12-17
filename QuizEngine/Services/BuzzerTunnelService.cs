@@ -1,21 +1,28 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace QuizEngine.Services
 {
-    // Optionaler 1-Klick HTTPS-Internet-Tunnel für Discord-Runden (nutzt cloudflared falls installiert, sonst Windows-eigenes OpenSSH + localhost.run)
+    // Optionaler 1-Klick HTTPS-Internet-Tunnel für Discord-Runden (nutzt mitgeliefertes/installiertes cloudflared, sonst Windows-eigenes OpenSSH + localhost.run)
     public sealed class BuzzerTunnelService : IDisposable
     {
+        public const string CloudflaredDownloadUrl =
+            "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
+
         private static readonly Regex CloudflareUrlRegex = new(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex LocalhostRunUrlRegex = new(@"https://[a-z0-9-]+\.lhr\.life", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private Process? _process;
         private CancellationTokenSource? _cts;
         private readonly object _lock = new();
+
+        public static bool IsCloudflaredAvailable => FindExecutable("cloudflared.exe", "cloudflared") != null;
 
         public bool IsRunning => _process != null && !_process.HasExited;
         public string PublicUrl { get; private set; } = string.Empty;
@@ -181,20 +188,124 @@ namespace QuizEngine.Services
             return null;
         }
 
+        public static async Task<(bool Success, string Message)> DownloadCloudflaredAsync(
+            IProgress<double>? progress = null,
+            CancellationToken ct = default)
+        {
+            string targetPath = Path.Combine(UserSettingsService.AppDataDirectory, "cloudflared.exe");
+            string tempPath = targetPath + ".tmp";
+
+            try
+            {
+                Directory.CreateDirectory(UserSettingsService.AppDataDirectory);
+
+                using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("QuizEngine-Updater/2.0");
+
+                using var response = await http.GetAsync(CloudflaredDownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return (false, $"Cloudflare-Download fehlgeschlagen (HTTP {(int)response.StatusCode}).");
+                }
+
+                long totalBytes = response.Content.Headers.ContentLength ?? -1L;
+                await using (var src = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+                await using (var dst = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                {
+                    byte[] buffer = new byte[81920];
+                    long downloaded = 0;
+                    int read;
+                    while ((read = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                    {
+                        await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                        downloaded += read;
+                        if (totalBytes > 0)
+                        {
+                            progress?.Report(Math.Clamp((double)downloaded / totalBytes, 0.0, 1.0));
+                        }
+                    }
+                }
+
+                // Sicherheitscheck: echte Windows-PE-Datei (MZ-Header & plausible Dateigröße > 5 MB)
+                var info = new FileInfo(tempPath);
+                if (!info.Exists || info.Length < 5_000_000)
+                {
+                    try { File.Delete(tempPath); } catch { }
+                    return (false, "Heruntergeladene cloudflared-Datei ist unvollständig.");
+                }
+
+                byte[] magic = new byte[2];
+                using (var fs = File.OpenRead(tempPath))
+                {
+                    if (fs.Read(magic, 0, 2) != 2 || magic[0] != (byte)'M' || magic[1] != (byte)'Z')
+                    {
+                        fs.Dispose();
+                        try { File.Delete(tempPath); } catch { }
+                        return (false, "Heruntergeladene Datei ist keine gültige Windows-Anwendung.");
+                    }
+                }
+
+                File.Move(tempPath, targetPath, overwrite: true);
+                progress?.Report(1.0);
+                return (true, targetPath);
+            }
+            catch (OperationCanceledException)
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                return (false, "Download abgebrochen.");
+            }
+            catch (Exception ex)
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                return (false, $"Download-Fehler: {ex.Message}");
+            }
+        }
+
         private static string? FindExecutable(params string[] names)
         {
-            string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-            string[] dirs = pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
-            foreach (var name in names)
-            {
-                string localTool = Path.Combine(UserSettingsService.AppDataDirectory, name);
-                if (File.Exists(localTool)) return localTool;
+            var searchDirs = new List<string>();
 
-                foreach (var dir in dirs)
+            // 1. Zuerst direkt neben QuizEngine.exe (vom Installer gebündelt!)
+            string? procDir = Path.GetDirectoryName(Environment.ProcessPath);
+            if (!string.IsNullOrWhiteSpace(procDir))
+            {
+                searchDirs.Add(procDir);
+                searchDirs.Add(Path.Combine(procDir, "tools"));
+            }
+
+            if (!string.IsNullOrWhiteSpace(AppContext.BaseDirectory))
+            {
+                searchDirs.Add(AppContext.BaseDirectory);
+                searchDirs.Add(Path.Combine(AppContext.BaseDirectory, "tools"));
+            }
+
+            // 2. Benutzer-AppData (nachgeladen über 1-Klick-Download)
+            searchDirs.Add(UserSettingsService.AppDataDirectory);
+
+            // 3. System-PATH (inkl. Windows OpenSSH ssh.exe oder global installiertes cloudflared)
+            string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                searchDirs.Add(dir.Trim());
+            }
+
+            return FindExecutableInDirectories(searchDirs, names);
+        }
+
+        internal static string? FindExecutableInDirectories(IEnumerable<string> directories, params string[] names)
+        {
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var dir in directories)
+            {
+                if (string.IsNullOrWhiteSpace(dir)) continue;
+                string normalized = dir.Trim().TrimEnd('\\', '/');
+                if (!visited.Add(normalized)) continue;
+
+                foreach (var name in names)
                 {
                     try
                     {
-                        string full = Path.Combine(dir.Trim(), name);
+                        string full = Path.Combine(normalized, name);
                         if (File.Exists(full)) return full;
                     }
                     catch { }

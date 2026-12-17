@@ -48,8 +48,9 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- ===== SCHLANKE DYNAMISCHE STUDIO COMMAND-BAR ===== -->
-            <Border Grid.Row="0" CornerRadius="13" Margin="0,0,0,12" BorderThickness="1.2" ClipToBounds="True">
+            <!-- ===== SCHLANKE DYNAMISCHE STUDIO COMMAND-BAR + OPTIONALES UPDATE-BANNER ===== -->
+            <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                <Border CornerRadius="13" BorderThickness="1.2" ClipToBounds="True">
                 <Border.Background>
                     <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
                         <Binding Path="Design.CardSurfaceHex" />
@@ -158,6 +159,44 @@
                     </DockPanel>
                 </Grid>
             </Border>
+
+                <!-- Optionales, jederzeit schließbares Update-Banner (nur sichtbar wenn neue Version verfügbar & nicht übersprungen) -->
+                <Border Margin="0,8,0,0" CornerRadius="11" Padding="13,7" BorderThickness="1.2"
+                        BorderBrush="#10B981" ToolTip="{Binding AvailableUpdateTooltip}"
+                        Visibility="{Binding ShowUpdateBanner, Converter={StaticResource BoolToVis}}">
+                    <Border.Background>
+                        <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
+                            <Binding Path="Design.CardSurfaceHex" />
+                            <Binding Path="Design.CardOpacity" />
+                        </MultiBinding>
+                    </Border.Background>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="{Binding UpdateDownloadButtonLabel}" Command="{Binding InstallAvailableUpdateCommand}"
+                                    Style="{StaticResource SuccessButton}" Padding="11,5" FontSize="11.5" Margin="0,0,6,0" />
+                            <Button Content="🌐 Infos" Command="{Binding OpenReleasesPageCommand}"
+                                    Style="{StaticResource MiniActionButton}" Padding="9,5" FontSize="11" Margin="0,0,6,0"
+                                    ToolTip="Release-Hinweise auf GitHub im Browser öffnen" />
+                            <Button Content="Überspringen" Command="{Binding SkipAvailableUpdateCommand}"
+                                    Style="{StaticResource MiniActionButton}" Padding="8,5" FontSize="11" Margin="0,0,4,0"
+                                    ToolTip="Diese Version beim Start nicht mehr vorschlagen (alte Version läuft ganz normal weiter)" />
+                            <Button Content="✕" Command="{Binding DismissUpdateBannerCommand}"
+                                    Style="{StaticResource GhostIconButton}" Padding="6,4" FontSize="12"
+                                    ToolTip="Für diese Sitzung ausblenden" />
+                        </StackPanel>
+
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding AvailableUpdateVersionLabel}" FontSize="12.5" FontWeight="ExtraBold" Foreground="#6EE7B7" VerticalAlignment="Center" />
+                                <TextBlock Text=" · Optional – deine aktuelle Version läuft auch ohne Update weiter" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="4,0,0,0" />
+                            </StackPanel>
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateDownloadProgress, Mode=OneWay}" Height="5" Margin="0,5,0,0"
+                                         Foreground="#10B981" Background="#162136" BorderThickness="0"
+                                         Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
 
             <!-- ===== MODULARE 3-EBENEN FOCUS-VIEWS ===== -->
             <controls:FormatStageView Grid.Row="1" Visibility="{Binding IsStageFormat, Converter={StaticResource BoolToVis}}" />
@@ -309,6 +348,16 @@
                             </StackPanel>
 
                             <TextBlock Text="SYSTEM &amp; INFO" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,16,0,7" />
+                            <Button Command="{Binding CheckForUpdatesCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1E513F">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AppVersionText}" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding CheckUpdatesMenuLabel}" FontWeight="Bold" Foreground="#6EE7B7" />
+                                </DockPanel>
+                            </Button>
+                            <CheckBox Content="Beim Start automatisch nach Updates suchen (optional)"
+                                      IsChecked="{Binding CheckUpdatesOnStartup}" FontSize="11" Foreground="#94A3B8"
+                                      Margin="4,2,0,10"
+                                      ToolTip="Prüft leise im Hintergrund auf neue Releases – erzwingt niemals ein Update" />
                             <Button Command="{Binding ToggleFileAssociationsCommand}" Style="{StaticResource DrawerMenuItemButton}"
                                     ToolTip="Registriert .quiz und .qez für deinen Benutzer (ohne Admin-Rechte), sodass Doppelklicks direkt in QuizEngine öffnen">
                                 <TextBlock Text="{Binding FileAssociationButtonLabel}" FontWeight="SemiBold" Foreground="#C4B5FD" />
@@ -665,7 +714,12 @@
                                                 </UniformGrid>
 
                                                 <TextBlock Text="{Binding BuzzerTunnelStatus}" FontSize="10.5" Foreground="#94A3B8"
-                                                           TextWrapping="Wrap" Margin="0,0,0,9" />
+                                                           TextWrapping="Wrap" Margin="0,0,0,7" />
+
+                                                <Button Content="{Binding CloudflaredInstallButtonLabel}" Command="{Binding DownloadCloudflaredCommand}"
+                                                        Style="{StaticResource MiniActionButton}" Padding="9,6" FontSize="10.5" Margin="0,0,0,9"
+                                                        Visibility="{Binding ShowCloudflaredInstallHint, Converter={StaticResource BoolToVis}}"
+                                                        ToolTip="Lädt das offizielle cloudflared-Tool einmalig in deinen AppData-Ordner – deutlich stabiler als OpenSSH für Discord-Runden" />
 
                                                 <Border Background="#F8FAFC" CornerRadius="10" Padding="7" HorizontalAlignment="Center"
                                                         Visibility="{Binding HasBuzzerJoinUrl, Converter={StaticResource BoolToVis}}">

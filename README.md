@@ -28,13 +28,13 @@ Ein Fenster dient als aufgeräumte, dunkle **Host-Regie** (inkl. spoilerfreier L
 
 ---
 
-## Schnellstart (Download & Ausführung)
+## Schnellstart (Download & Installation)
 
-1. **`QuizEngine.exe`** aus den Releases herunterladen (Standalone-Version benötigt **keine** .NET-Installation).
-2. Doppelklick auf `QuizEngine.exe` starten.
-   - *Hinweis zu Windows SmartScreen:* Bei unsignierten Builds erscheint beim ersten Start ggf. ein blauer Windows-Hinweis → **„Weitere Informationen“ → „Trotzdem ausführen“**.
-3. Optional im Menü **`☰ Datei & Tools`** auf **`🔗 .quiz / .qez mit Windows verknüpfen`** klicken, um gespeicherte Quizze künftig direkt per Doppelklick zu öffnen.
-4. Über **`📺 Stream`** das 16:9-Zuschauerfenster öffnen (mit `F11` in den randlosen Vollbildmodus schalten) und z. B. in Discord oder OBS teilen.
+1. **`QuizEngine-Setup.exe`** aus den [GitHub Releases](https://github.com/PanZuSama/QuizEngine/releases) herunterladen *(empfohlen)* – oder alternativ die portable Einzel-EXE **`QuizEngine.exe`** nutzen.
+   - Der Installer läuft **ohne Admin-Rechte** (pro Benutzer), bringt **.NET 8** sowie **`cloudflared`** für den stabilen **1-Klick Discord-Internet-Buzzer** direkt mit und richtet automatisch **Desktop-/Startmenü-Icon** sowie die **`.quiz` / `.qez`-Dateiverknüpfung** ein.
+   - *Hinweis zu Windows SmartScreen:* Bei unsignierten Indie-Releases erscheint beim ersten Start ggf. ein blauer Windows-Hinweis → **„Weitere Informationen“ → „Trotzdem ausführen“**.
+2. **Optionale automatische Updates:** QuizEngine prüft im Hintergrund leise auf neue GitHub-Releases und bietet ein 1-Klick-Update an. **Updates sind niemals verpflichtend** – wer nicht aktualisiert oder die Meldung schließt, arbeitet einfach unverändert auf der vorhandenen Version weiter.
+3. Über **`📺 Stream`** das 16:9-Zuschauerfenster öffnen (mit `F11` in den randlosen Vollbildmodus schalten) und z. B. in Discord oder OBS teilen.
 
 ---
 
@@ -70,7 +70,12 @@ dotnet test .\QuizEngine.sln
 
 # Standalone Einzel-EXE (inkl. .NET 8 Runtime & WPF, läuft auf jedem Win 10/11 PC)
 dotnet publish .\QuizEngine\QuizEngine.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o .\publish
+
+# Kompletten Windows-Installer (dist\QuizEngine-Setup.exe inkl. cloudflared + SHA256SUMS.txt) bauen:
+.\build-installer.ps1
 ```
+
+> **Automatisches GitHub Release:** Ein Push eines Versions-Tags (z. B. `git tag v2.0.0; git push origin v2.0.0`) startet automatisch die GitHub Action `.github/workflows/release.yml`, führt alle Tests aus, baut `QuizEngine-Setup.exe` (inkl. `cloudflared`) + `QuizEngine.exe` und veröffentlicht sie direkt als GitHub Release.
 
 ---
 

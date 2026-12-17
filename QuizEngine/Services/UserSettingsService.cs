@@ -15,6 +15,8 @@ namespace QuizEngine.Services
         public bool UseAudioCountdown { get; set; }
         public int DefaultQuestionTimerSeconds { get; set; }
         public bool StreamWindowTopmost { get; set; }
+        public bool CheckUpdatesOnStartup { get; set; } = true;
+        public string SkippedUpdateVersion { get; set; } = string.Empty;
         public List<string> RecentQuizFiles { get; set; } = new();
     }
 

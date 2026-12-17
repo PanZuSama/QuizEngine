@@ -52,6 +52,9 @@ namespace QuizEngine
             {
                 hostVm.CheckAndOfferStartupRecovery();
             }
+
+            // Optionaler, leiser Hintergrund-Update-Check (blockiert nie, erzwingt nichts)
+            hostVm.StartBackgroundUpdateCheckIfEnabled();
         }
 
         private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -37,10 +39,18 @@ namespace QuizEngine.ViewModels
         private readonly UserSettingsService _settingsService = new();
         private readonly BuzzerWebServer _buzzerServer = new();
         private readonly BuzzerTunnelService _buzzerTunnel = new();
+        private readonly UpdateService _updateService = new();
         private readonly UserAppSettings _userSettings;
         private readonly DispatcherTimer _autosaveTimer;
+        private readonly CancellationTokenSource _lifecycleCts = new();
         private BitmapImage? _buzzerQrBitmap;
         private bool _isTunnelStarting;
+        private bool _isDownloadingCloudflared;
+        private UpdateReleaseInfo? _availableUpdate;
+        private bool _isCheckingForUpdates;
+        private bool _isDownloadingUpdate;
+        private double _updateDownloadProgress;
+        private bool _isUpdateBannerDismissed;
 
         private StreamWindow? _streamWindow;
         private QuizPackage _package = new();
@@ -110,14 +120,128 @@ namespace QuizEngine.ViewModels
             ? $"QuizEngine{(IsDirty ? " *" : "")}"
             : $"QuizEngine – {Package.Title.Trim()}{(IsDirty ? " *" : "")}";
 
-        public string AppVersionText
+        public string AppVersionText => UpdateService.FormatVersion(UpdateService.GetCurrentAppVersion());
+
+        public bool CheckUpdatesOnStartup
+        {
+            get => _userSettings.CheckUpdatesOnStartup;
+            set
+            {
+                if (_userSettings.CheckUpdatesOnStartup == value) return;
+                _userSettings.CheckUpdatesOnStartup = value;
+                _settingsService.Save(_userSettings);
+                OnPropertyChanged();
+            }
+        }
+
+        public UpdateReleaseInfo? AvailableUpdate
+        {
+            get => _availableUpdate;
+            private set
+            {
+                if (_availableUpdate == value) return;
+                _availableUpdate = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasAvailableUpdate));
+                OnPropertyChanged(nameof(ShowUpdateBanner));
+                OnPropertyChanged(nameof(AvailableUpdateVersionLabel));
+                OnPropertyChanged(nameof(AvailableUpdateTooltip));
+                OnPropertyChanged(nameof(CheckUpdatesMenuLabel));
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        public bool HasAvailableUpdate => _availableUpdate != null;
+        public bool ShowUpdateBanner => _availableUpdate != null && !_isUpdateBannerDismissed;
+
+        public string AvailableUpdateVersionLabel => _availableUpdate != null
+            ? $"✨ QuizEngine {_availableUpdate.TagName} ist verfügbar (aktuell: {AppVersionText})"
+            : string.Empty;
+
+        public string AvailableUpdateTooltip
         {
             get
             {
-                var v = Assembly.GetExecutingAssembly().GetName().Version;
-                return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v2.0.0";
+                if (_availableUpdate == null) return string.Empty;
+                string notes = string.IsNullOrWhiteSpace(_availableUpdate.ReleaseNotes)
+                    ? "Neue Verbesserungen und Fehlerbehebungen verfügbar."
+                    : (_availableUpdate.ReleaseNotes.Length > 260
+                        ? _availableUpdate.ReleaseNotes[..260].TrimEnd() + "…"
+                        : _availableUpdate.ReleaseNotes);
+                return $"{_availableUpdate.ReleaseTitle}\n\n{notes}\n\nHinweis: Das Update ist komplett optional – deine aktuelle Version läuft auch ohne Update normal weiter.";
             }
         }
+
+        public bool IsCheckingForUpdates
+        {
+            get => _isCheckingForUpdates;
+            private set
+            {
+                if (_isCheckingForUpdates == value) return;
+                _isCheckingForUpdates = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CheckUpdatesMenuLabel));
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        public bool IsDownloadingUpdate
+        {
+            get => _isDownloadingUpdate;
+            private set
+            {
+                if (_isDownloadingUpdate == value) return;
+                _isDownloadingUpdate = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(UpdateDownloadButtonLabel));
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        public double UpdateDownloadProgress
+        {
+            get => _updateDownloadProgress;
+            private set
+            {
+                if (Math.Abs(_updateDownloadProgress - value) < 0.01) return;
+                _updateDownloadProgress = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(UpdateDownloadButtonLabel));
+            }
+        }
+
+        public string UpdateDownloadButtonLabel => IsDownloadingUpdate
+            ? $"⬇ Lädt… {(int)Math.Round(UpdateDownloadProgress)}%"
+            : "⬇ Jetzt aktualisieren";
+
+        public string CheckUpdatesMenuLabel
+        {
+            get
+            {
+                if (IsCheckingForUpdates) return "🔄  Prüfe auf Updates…";
+                if (_availableUpdate != null) return $"✨  Update {_availableUpdate.TagName} verfügbar!";
+                return "🔄  Nach Updates suchen";
+            }
+        }
+
+        public bool ShowCloudflaredInstallHint => !BuzzerTunnelService.IsCloudflaredAvailable;
+
+        public bool IsDownloadingCloudflared
+        {
+            get => _isDownloadingCloudflared;
+            private set
+            {
+                if (_isDownloadingCloudflared == value) return;
+                _isDownloadingCloudflared = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CloudflaredInstallButtonLabel));
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        public string CloudflaredInstallButtonLabel => IsDownloadingCloudflared
+            ? "⏳ Lädt Cloudflare-Tool…"
+            : "☁ Cloudflare-Tool einmalig laden (stabiler Discord-Link)";
 
         public bool AreFileAssociationsRegistered => FileAssociationService.AreFileAssociationsRegistered();
         public string FileAssociationButtonLabel => AreFileAssociationsRegistered
@@ -893,6 +1017,12 @@ namespace QuizEngine.ViewModels
         public ICommand NewQuizCommand { get; }
         public ICommand ToggleFileAssociationsCommand { get; }
         public ICommand ShowAboutDialogCommand { get; }
+        public ICommand CheckForUpdatesCommand { get; }
+        public ICommand InstallAvailableUpdateCommand { get; }
+        public ICommand DismissUpdateBannerCommand { get; }
+        public ICommand SkipAvailableUpdateCommand { get; }
+        public ICommand OpenReleasesPageCommand { get; }
+        public ICommand DownloadCloudflaredCommand { get; }
 
         public MainHostViewModel()
         {
@@ -1238,6 +1368,12 @@ namespace QuizEngine.ViewModels
             NewQuizCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; NewQuiz(); });
             ToggleFileAssociationsCommand = new RelayCommand(_ => ToggleFileAssociations());
             ShowAboutDialogCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ShowAboutDialog(); });
+            CheckForUpdatesCommand = new RelayCommand(_ => _ = CheckForUpdatesAsync(userInitiated: true), _ => !IsCheckingForUpdates && !IsDownloadingUpdate);
+            InstallAvailableUpdateCommand = new RelayCommand(_ => _ = InstallAvailableUpdateAsync(), _ => HasAvailableUpdate && !IsDownloadingUpdate);
+            DismissUpdateBannerCommand = new RelayCommand(_ => DismissUpdateBanner());
+            SkipAvailableUpdateCommand = new RelayCommand(_ => SkipAvailableUpdate());
+            OpenReleasesPageCommand = new RelayCommand(_ => OpenReleasesPage());
+            DownloadCloudflaredCommand = new RelayCommand(_ => _ = DownloadCloudflaredAsync(), _ => !IsDownloadingCloudflared && ShowCloudflaredInstallHint);
 
             SyncAll();
             DesignStudio.RefreshFromPackage();
@@ -1988,6 +2124,31 @@ namespace QuizEngine.ViewModels
             }
         }
 
+        private async Task DownloadCloudflaredAsync()
+        {
+            if (IsDownloadingCloudflared) return;
+            IsDownloadingCloudflared = true;
+            StatusMessage = "☁ Lade offizielles Cloudflare-Tunnel-Tool (cloudflared.exe)…";
+            try
+            {
+                var progress = new Progress<double>(p =>
+                {
+                    int pct = (int)Math.Round(p * 100.0);
+                    StatusMessage = $"☁ Lade Cloudflare-Tunnel-Tool… {pct}%";
+                });
+
+                var (ok, msg) = await BuzzerTunnelService.DownloadCloudflaredAsync(progress, _lifecycleCts.Token);
+                OnPropertyChanged(nameof(ShowCloudflaredInstallHint));
+                StatusMessage = ok
+                    ? "✔ Cloudflare-Tunnel bereit! Du kannst jetzt den stabilen 1-Klick Discord-Link starten."
+                    : msg;
+            }
+            finally
+            {
+                IsDownloadingCloudflared = false;
+            }
+        }
+
         private void CopyBuzzerUrl()
         {
             if (!HasBuzzerJoinUrl) return;
@@ -2428,6 +2589,193 @@ namespace QuizEngine.ViewModels
             return false;
         }
 
+        // ===== OPTIONALER AUTO-UPDATER (NIEMALS ERZWINGEND – ALTE VERSION LÄUFT IMMER WEITER) =====
+        public void StartBackgroundUpdateCheckIfEnabled()
+        {
+            if (!CheckUpdatesOnStartup) return;
+            _ = RunDelayedBackgroundUpdateCheckAsync();
+        }
+
+        private async Task RunDelayedBackgroundUpdateCheckAsync()
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2.5), _lifecycleCts.Token);
+                await CheckForUpdatesAsync(userInitiated: false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch
+            {
+            }
+        }
+
+        public async Task CheckForUpdatesAsync(bool userInitiated)
+        {
+            if (IsCheckingForUpdates || IsDownloadingUpdate) return;
+            IsCheckingForUpdates = true;
+            if (userInitiated) StatusMessage = "🔄 Prüfe auf neue QuizEngine-Version auf GitHub…";
+
+            try
+            {
+                var result = await _updateService.CheckForUpdatesAsync(_lifecycleCts.Token);
+
+                if (result.Status == UpdateCheckStatus.UpdateAvailable && result.LatestRelease != null)
+                {
+                    bool wasSkipped = !userInitiated &&
+                                      string.Equals(_userSettings.SkippedUpdateVersion, result.LatestRelease.TagName, StringComparison.OrdinalIgnoreCase);
+
+                    _isUpdateBannerDismissed = wasSkipped;
+                    AvailableUpdate = result.LatestRelease;
+                    OnPropertyChanged(nameof(ShowUpdateBanner));
+
+                    if (userInitiated)
+                    {
+                        ActiveOverlayDrawer = StudioOverlayDrawer.None;
+                        StatusMessage = $"✨ {result.Message} (Update ist optional!)";
+                    }
+                    else if (!wasSkipped)
+                    {
+                        StatusMessage = $"✨ Neue Version {result.LatestRelease.TagName} verfügbar – optional oben im Banner installierbar.";
+                    }
+                    return;
+                }
+
+                if (result.Status == UpdateCheckStatus.UpToDate)
+                {
+                    AvailableUpdate = null;
+                }
+
+                if (userInitiated)
+                {
+                    StatusMessage = result.Message;
+                    if (Application.Current?.MainWindow != null)
+                    {
+                        StudioDialogWindow.Show(
+                            result.Message,
+                            "Update-Prüfung",
+                            MessageBoxButton.OK,
+                            result.Status == UpdateCheckStatus.UpToDate ? MessageBoxImage.Information : MessageBoxImage.Warning);
+                    }
+                }
+            }
+            finally
+            {
+                IsCheckingForUpdates = false;
+            }
+        }
+
+        internal void ApplySimulatedAvailableUpdateForTesting(UpdateReleaseInfo release)
+        {
+            _isUpdateBannerDismissed = false;
+            AvailableUpdate = release;
+            OnPropertyChanged(nameof(ShowUpdateBanner));
+        }
+
+        private void DismissUpdateBanner()
+        {
+            _isUpdateBannerDismissed = true;
+            OnPropertyChanged(nameof(ShowUpdateBanner));
+            StatusMessage = "Update-Hinweis ausgeblendet – du kannst einfach mit deiner aktuellen Version weiterarbeiten.";
+        }
+
+        private void SkipAvailableUpdate()
+        {
+            if (_availableUpdate == null) return;
+            _userSettings.SkippedUpdateVersion = _availableUpdate.TagName;
+            _settingsService.Save(_userSettings);
+            _isUpdateBannerDismissed = true;
+            OnPropertyChanged(nameof(ShowUpdateBanner));
+            StatusMessage = $"Version {_availableUpdate.TagName} wird beim Start übersprungen (jederzeit manuell unter „Datei & Tools“ prüfbar).";
+        }
+
+        private void OpenReleasesPage()
+        {
+            string url = _availableUpdate?.HtmlUrl ?? UpdateService.ReleasesPageUrl;
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            }
+            catch
+            {
+                StatusMessage = $"Release-Seite: {url}";
+            }
+        }
+
+        private async Task InstallAvailableUpdateAsync()
+        {
+            var release = _availableUpdate;
+            if (release == null || IsDownloadingUpdate) return;
+
+            // Falls kein direkter Windows-Download im Release hängt -> Browser-Seite öffnen
+            if (!release.HasDirectDownload)
+            {
+                OpenReleasesPage();
+                return;
+            }
+
+            if (Application.Current?.MainWindow != null)
+            {
+                string modeHint = UpdateService.IsInstalledViaSetup() || !string.IsNullOrWhiteSpace(release.InstallerDownloadUrl)
+                    ? "Das Update wird heruntergeladen, installiert sich automatisch über deine bestehende Version (deine Quizze & Einstellungen bleiben erhalten) und startet QuizEngine danach neu."
+                    : "Die neue QuizEngine.exe wird heruntergeladen, ersetzt deine aktuelle Datei und startet danach automatisch neu.";
+
+                var confirm = StudioDialogWindow.Show(
+                    $"QuizEngine {release.TagName} jetzt herunterladen & installieren?\n\n{modeHint}\n\n(Hinweis: Du kannst auch abbrechen und einfach weiter mit {AppVersionText} arbeiten.)",
+                    $"Update auf {release.TagName}",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (confirm != MessageBoxResult.Yes) return;
+            }
+
+            // Ungespeicherte Änderungen schützen, BEVOR das Update heruntergeladen & neu gestartet wird
+            if (!ConfirmCanDiscardChanges()) return;
+
+            IsDownloadingUpdate = true;
+            UpdateDownloadProgress = 0;
+            StatusMessage = $"⬇ Lade QuizEngine {release.TagName} herunter…";
+
+            try
+            {
+                var progress = new Progress<double>(p =>
+                {
+                    UpdateDownloadProgress = Math.Clamp(p * 100.0, 0.0, 100.0);
+                    StatusMessage = $"⬇ Lade QuizEngine {release.TagName} herunter… {(int)Math.Round(UpdateDownloadProgress)}%";
+                });
+
+                var (ok, prepared, err) = await _updateService.DownloadUpdateAsync(release, progress, _lifecycleCts.Token);
+                if (!ok || prepared == null)
+                {
+                    StatusMessage = $"Update abgebrochen: {err}";
+                    if (Application.Current?.MainWindow != null)
+                    {
+                        StudioDialogWindow.Show(
+                            $"{err}\n\nDeine aktuelle Version {AppVersionText} bleibt unverändert und läuft ganz normal weiter.",
+                            "Update nicht durchgeführt",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                    }
+                    return;
+                }
+
+                if (!UpdateService.LaunchPreparedUpdate(prepared, out string launchErr))
+                {
+                    StatusMessage = $"Update konnte nicht gestartet werden: {launchErr}";
+                    return;
+                }
+
+                // Sauber beenden, damit der Installer / Updater die Dateien tauschen und QuizEngine neu starten kann
+                IsDirty = false;
+                StatusMessage = $"🚀 Starte Update auf {release.TagName}…";
+                Application.Current?.Shutdown();
+            }
+            finally
+            {
+                IsDownloadingUpdate = false;
+            }
+        }
+
         private void ToggleFileAssociations()
         {
             if (FileAssociationService.AreFileAssociationsRegistered())
@@ -2779,6 +3127,8 @@ namespace QuizEngine.ViewModels
 
         public void Dispose()
         {
+            try { _lifecycleCts.Cancel(); } catch { }
+            try { _lifecycleCts.Dispose(); } catch { }
             DetachPackageSubscriptions(_package);
             LiveShow.Dispose();
             _autosaveTimer.Stop();

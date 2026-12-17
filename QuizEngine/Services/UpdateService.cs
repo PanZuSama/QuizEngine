@@ -1,0 +1,468 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace QuizEngine.Services
+{
+    public enum UpdateCheckStatus
+    {
+        UpToDate,
+        UpdateAvailable,
+        NoPublicRelease,
+        Error
+    }
+
+    public sealed class UpdateReleaseInfo
+    {
+        public Version Version { get; init; } = new(0, 0, 0, 0);
+        public string TagName { get; init; } = string.Empty;
+        public string ReleaseTitle { get; init; } = string.Empty;
+        public string ReleaseNotes { get; init; } = string.Empty;
+        public string HtmlUrl { get; init; } = string.Empty;
+        public string? InstallerDownloadUrl { get; init; }
+        public long InstallerSizeBytes { get; init; }
+        public string? PortableDownloadUrl { get; init; }
+        public long PortableSizeBytes { get; init; }
+        public DateTimeOffset? PublishedAt { get; init; }
+
+        public bool HasDirectDownload =>
+            !string.IsNullOrWhiteSpace(InstallerDownloadUrl) || !string.IsNullOrWhiteSpace(PortableDownloadUrl);
+    }
+
+    public sealed class UpdateCheckResult
+    {
+        public UpdateCheckStatus Status { get; init; }
+        public Version CurrentVersion { get; init; } = new(0, 0, 0, 0);
+        public UpdateReleaseInfo? LatestRelease { get; init; }
+        public string Message { get; init; } = string.Empty;
+    }
+
+    public sealed class PreparedUpdate
+    {
+        public bool IsInstaller { get; init; }
+        public string DownloadedFilePath { get; init; } = string.Empty;
+        public string TargetPortableExePath { get; init; } = string.Empty;
+        public UpdateReleaseInfo Release { get; init; } = new();
+    }
+
+    // Optionaler, niemals erzwingender GitHub-Releases Auto-Updater (App läuft auch ohne Update unverändert weiter)
+    public sealed class UpdateService
+    {
+        public const string GitHubOwner = "PanZuSama";
+        public const string GitHubRepo = "QuizEngine";
+        public const string LatestReleaseApiUrl = $"https://api.github.com/repos/{GitHubOwner}/{GitHubRepo}/releases/latest";
+        public const string ReleasesPageUrl = $"https://github.com/{GitHubOwner}/{GitHubRepo}/releases";
+
+        public static Version GetCurrentAppVersion()
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            string? infoVer = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            if (!string.IsNullOrWhiteSpace(infoVer))
+            {
+                int plusIdx = infoVer.IndexOf('+');
+                if (plusIdx > 0) infoVer = infoVer[..plusIdx];
+                if (TryParseVersionTag(infoVer, out var parsedInfo))
+                {
+                    return parsedInfo;
+                }
+            }
+
+            return NormalizeVersion(asm.GetName().Version ?? new Version(2, 0, 0, 0));
+        }
+
+        public static string FormatVersion(Version v)
+        {
+            var n = NormalizeVersion(v);
+            return n.Revision > 0
+                ? $"v{n.Major}.{n.Minor}.{n.Build}.{n.Revision}"
+                : $"v{n.Major}.{n.Minor}.{n.Build}";
+        }
+
+        public static Version NormalizeVersion(Version version)
+        {
+            return new Version(
+                Math.Max(0, version.Major),
+                Math.Max(0, version.Minor),
+                Math.Max(0, version.Build),
+                Math.Max(0, version.Revision));
+        }
+
+        public static bool TryParseVersionTag(string? tag, out Version version)
+        {
+            version = new Version(0, 0, 0, 0);
+            if (string.IsNullOrWhiteSpace(tag)) return false;
+
+            string cleaned = tag.Trim();
+            if (cleaned.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+            {
+                cleaned = cleaned[1..];
+            }
+
+            // Pre-Release-Suffix (-beta.1, -rc1) oder Build-Metadaten (+abc) abtrennen
+            int sepIdx = cleaned.IndexOfAny(new[] { '-', '+' });
+            if (sepIdx > 0) cleaned = cleaned[..sepIdx];
+
+            if (!Version.TryParse(cleaned, out var raw)) return false;
+            version = NormalizeVersion(raw);
+            return true;
+        }
+
+        public static bool IsInstalledViaSetup()
+        {
+            string exePath = FileAssociationService.GetCurrentExecutablePath();
+            string? dir = Path.GetDirectoryName(exePath);
+            if (string.IsNullOrWhiteSpace(dir)) return false;
+            return File.Exists(Path.Combine(dir, "unins000.exe"));
+        }
+
+        public static bool IsNewerVersionAvailable(Version current, Version latest)
+        {
+            return NormalizeVersion(latest) > NormalizeVersion(current);
+        }
+
+        public async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
+        {
+            var current = GetCurrentAppVersion();
+            try
+            {
+                using var http = CreateHttpClient(TimeSpan.FromSeconds(12));
+                using var response = await http.GetAsync(LatestReleaseApiUrl, ct).ConfigureAwait(false);
+
+                if (response.StatusCode == HttpStatusCode.NotFound)
+                {
+                    return new UpdateCheckResult
+                    {
+                        Status = UpdateCheckStatus.NoPublicRelease,
+                        CurrentVersion = current,
+                        Message = $"Noch kein öffentliches Release unter {GitHubOwner}/{GitHubRepo} gefunden (oder Repository ist noch privat)."
+                    };
+                }
+
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    return new UpdateCheckResult
+                    {
+                        Status = UpdateCheckStatus.Error,
+                        CurrentVersion = current,
+                        Message = "GitHub-API-Limit kurzzeitig erreicht – bitte später erneut versuchen."
+                    };
+                }
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    return new UpdateCheckResult
+                    {
+                        Status = UpdateCheckStatus.Error,
+                        CurrentVersion = current,
+                        Message = $"Update-Prüfung fehlgeschlagen (HTTP {(int)response.StatusCode})."
+                    };
+                }
+
+                string json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                var release = ParseLatestReleaseJson(json);
+                if (release == null)
+                {
+                    return new UpdateCheckResult
+                    {
+                        Status = UpdateCheckStatus.NoPublicRelease,
+                        CurrentVersion = current,
+                        Message = "Kein gültiges Release-Format gefunden."
+                    };
+                }
+
+                if (IsNewerVersionAvailable(current, release.Version))
+                {
+                    return new UpdateCheckResult
+                    {
+                        Status = UpdateCheckStatus.UpdateAvailable,
+                        CurrentVersion = current,
+                        LatestRelease = release,
+                        Message = $"Neue Version {release.TagName} verfügbar (aktuell installiert: {FormatVersion(current)})."
+                    };
+                }
+
+                return new UpdateCheckResult
+                {
+                    Status = UpdateCheckStatus.UpToDate,
+                    CurrentVersion = current,
+                    LatestRelease = release,
+                    Message = $"QuizEngine ist auf dem neuesten Stand ({FormatVersion(current)})."
+                };
+            }
+            catch (OperationCanceledException)
+            {
+                return new UpdateCheckResult
+                {
+                    Status = UpdateCheckStatus.Error,
+                    CurrentVersion = current,
+                    Message = "Update-Prüfung abgebrochen."
+                };
+            }
+            catch (Exception ex)
+            {
+                return new UpdateCheckResult
+                {
+                    Status = UpdateCheckStatus.Error,
+                    CurrentVersion = current,
+                    Message = $"Keine Verbindung zur Update-Prüfung ({ex.Message})."
+                };
+            }
+        }
+
+        internal static UpdateReleaseInfo? ParseLatestReleaseJson(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            string tag = root.TryGetProperty("tag_name", out var tagProp) ? tagProp.GetString() ?? string.Empty : string.Empty;
+            if (!TryParseVersionTag(tag, out var parsedVersion)) return null;
+
+            string name = root.TryGetProperty("name", out var nameProp) ? nameProp.GetString() ?? tag : tag;
+            string body = root.TryGetProperty("body", out var bodyProp) ? bodyProp.GetString() ?? string.Empty : string.Empty;
+            string htmlUrl = root.TryGetProperty("html_url", out var urlProp) ? urlProp.GetString() ?? ReleasesPageUrl : ReleasesPageUrl;
+
+            DateTimeOffset? publishedAt = null;
+            if (root.TryGetProperty("published_at", out var pubProp) &&
+                pubProp.ValueKind == JsonValueKind.String &&
+                DateTimeOffset.TryParse(pubProp.GetString(), out var parsedDate))
+            {
+                publishedAt = parsedDate;
+            }
+
+            string? installerUrl = null;
+            long installerSize = 0;
+            string? portableUrl = null;
+            long portableSize = 0;
+
+            if (root.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var asset in assetsProp.EnumerateArray())
+                {
+                    string assetName = asset.TryGetProperty("name", out var aName) ? aName.GetString() ?? string.Empty : string.Empty;
+                    string dlUrl = asset.TryGetProperty("browser_download_url", out var aUrl) ? aUrl.GetString() ?? string.Empty : string.Empty;
+                    long size = asset.TryGetProperty("size", out var aSize) && aSize.TryGetInt64(out long s) ? s : 0;
+
+                    if (string.IsNullOrWhiteSpace(assetName) || string.IsNullOrWhiteSpace(dlUrl)) continue;
+                    if (!assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    if (assetName.Contains("setup", StringComparison.OrdinalIgnoreCase) ||
+                        assetName.Contains("installer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        installerUrl = dlUrl;
+                        installerSize = size;
+                    }
+                    else if (assetName.Contains("quizengine", StringComparison.OrdinalIgnoreCase))
+                    {
+                        portableUrl = dlUrl;
+                        portableSize = size;
+                    }
+                }
+            }
+
+            return new UpdateReleaseInfo
+            {
+                Version = parsedVersion,
+                TagName = tag,
+                ReleaseTitle = string.IsNullOrWhiteSpace(name) ? $"QuizEngine {tag}" : name,
+                ReleaseNotes = body.Trim(),
+                HtmlUrl = htmlUrl,
+                InstallerDownloadUrl = installerUrl,
+                InstallerSizeBytes = installerSize,
+                PortableDownloadUrl = portableUrl,
+                PortableSizeBytes = portableSize,
+                PublishedAt = publishedAt
+            };
+        }
+
+        public async Task<(bool Success, PreparedUpdate? Prepared, string ErrorMessage)> DownloadUpdateAsync(
+            UpdateReleaseInfo release,
+            IProgress<double>? progress = null,
+            CancellationToken ct = default)
+        {
+            if (release == null) return (false, null, "Keine Release-Informationen vorhanden.");
+
+            bool installed = IsInstalledViaSetup();
+            string currentExe = FileAssociationService.GetCurrentExecutablePath();
+            bool canSelfReplacePortable = !installed &&
+                                          !string.IsNullOrWhiteSpace(currentExe) &&
+                                          currentExe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                                          !string.IsNullOrWhiteSpace(release.PortableDownloadUrl);
+
+            bool useInstaller = (installed && !string.IsNullOrWhiteSpace(release.InstallerDownloadUrl)) ||
+                                (!canSelfReplacePortable && !string.IsNullOrWhiteSpace(release.InstallerDownloadUrl));
+
+            string? downloadUrl = useInstaller ? release.InstallerDownloadUrl : release.PortableDownloadUrl;
+            if (string.IsNullOrWhiteSpace(downloadUrl))
+            {
+                return (false, null, "In diesem Release wurde keine ausführbare Windows-Datei gefunden.");
+            }
+
+            string updateDir = Path.Combine(Path.GetTempPath(), "QuizEngine-Update");
+            Directory.CreateDirectory(updateDir);
+
+            string safeTag = release.TagName.Replace('/', '_').Replace('\\', '_').Replace(':', '_');
+            string fileName = useInstaller ? $"QuizEngine-Setup-{safeTag}.exe" : $"QuizEngine-{safeTag}.exe";
+            string targetPath = Path.Combine(updateDir, fileName);
+            string tempPath = targetPath + ".part";
+
+            try
+            {
+                using var http = CreateHttpClient(TimeSpan.FromMinutes(10));
+                using var response = await http.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return (false, null, $"Update-Download fehlgeschlagen (HTTP {(int)response.StatusCode}).");
+                }
+
+                long totalBytes = response.Content.Headers.ContentLength ?? (useInstaller ? release.InstallerSizeBytes : release.PortableSizeBytes);
+                await using (var src = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+                await using (var dst = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                {
+                    byte[] buffer = new byte[81920];
+                    long downloaded = 0;
+                    int read;
+                    while ((read = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                    {
+                        await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                        downloaded += read;
+                        if (totalBytes > 0)
+                        {
+                            progress?.Report(Math.Clamp((double)downloaded / totalBytes, 0.0, 1.0));
+                        }
+                    }
+                }
+
+                // Sicherheitscheck: gültige Windows-PE-Datei (MZ-Header & > 5 MB)
+                var fi = new FileInfo(tempPath);
+                if (!fi.Exists || fi.Length < 5_000_000)
+                {
+                    try { File.Delete(tempPath); } catch { }
+                    return (false, null, "Die heruntergeladene Update-Datei ist unvollständig.");
+                }
+
+                byte[] magic = new byte[2];
+                using (var fs = File.OpenRead(tempPath))
+                {
+                    if (fs.Read(magic, 0, 2) != 2 || magic[0] != (byte)'M' || magic[1] != (byte)'Z')
+                    {
+                        fs.Dispose();
+                        try { File.Delete(tempPath); } catch { }
+                        return (false, null, "Die heruntergeladene Datei ist keine gültige Windows-Ausführungsdatei.");
+                    }
+                }
+
+                File.Move(tempPath, targetPath, overwrite: true);
+                progress?.Report(1.0);
+
+                return (true, new PreparedUpdate
+                {
+                    IsInstaller = useInstaller,
+                    DownloadedFilePath = targetPath,
+                    TargetPortableExePath = currentExe,
+                    Release = release
+                }, string.Empty);
+            }
+            catch (OperationCanceledException)
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                return (false, null, "Download abgebrochen.");
+            }
+            catch (Exception ex)
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                return (false, null, $"Fehler beim Herunterladen: {ex.Message}");
+            }
+        }
+
+        public static bool LaunchPreparedUpdate(PreparedUpdate prepared, out string errorMessage)
+        {
+            errorMessage = string.Empty;
+            if (prepared == null || !File.Exists(prepared.DownloadedFilePath))
+            {
+                errorMessage = "Update-Datei wurde nicht gefunden.";
+                return false;
+            }
+
+            try
+            {
+                if (prepared.IsInstaller)
+                {
+                    // Inno Setup erkennt den bestehenden Installationspfad automatisch, aktualisiert alle Dateien sauber und startet QuizEngine per /RELAUNCH=1 neu.
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = prepared.DownloadedFilePath,
+                        Arguments = "/SILENT /CLOSEAPPLICATIONS /RELAUNCH=1",
+                        UseShellExecute = true
+                    };
+                    Process.Start(psi);
+                    return true;
+                }
+
+                // Portabler Modus: kleines temporäres Updater-Skript tauscht QuizEngine.exe sicher nach Beendigung aus und startet neu
+                int pid = Environment.ProcessId;
+                string scriptPath = Path.Combine(Path.GetTempPath(), "QuizEngine-Update", $"apply-update-{pid}.cmd");
+                string script = BuildPortableReplaceScript(pid, prepared.DownloadedFilePath, prepared.TargetPortableExePath);
+                File.WriteAllText(scriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                var cmdPsi = new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = $"/C \"\"{scriptPath}\"\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                Process.Start(cmdPsi);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                errorMessage = ex.Message;
+                return false;
+            }
+        }
+
+        internal static string BuildPortableReplaceScript(int currentPid, string newExePath, string targetExePath)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("@echo off");
+            sb.AppendLine("chcp 65001 >nul");
+            sb.AppendLine("setlocal");
+            sb.AppendLine($"set \"PID={currentPid}\"");
+            sb.AppendLine($"set \"SRC={newExePath}\"");
+            sb.AppendLine($"set \"DST={targetExePath}\"");
+            sb.AppendLine("set /a TRIES=0");
+            sb.AppendLine(":waitloop");
+            sb.AppendLine("tasklist /FI \"PID eq %PID%\" 2>nul | find \"%PID%\" >nul");
+            sb.AppendLine("if %ERRORLEVEL%==0 (");
+            sb.AppendLine("  set /a TRIES+=1");
+            sb.AppendLine("  if %TRIES% LSS 40 (");
+            sb.AppendLine("    timeout /t 1 /nobreak >nul");
+            sb.AppendLine("    goto waitloop");
+            sb.AppendLine("  )");
+            sb.AppendLine(")");
+            sb.AppendLine("move /Y \"%SRC%\" \"%DST%\" >nul 2>&1");
+            sb.AppendLine("if errorlevel 1 copy /Y \"%SRC%\" \"%DST%\" >nul 2>&1");
+            sb.AppendLine("start \"\" \"%DST%\"");
+            sb.AppendLine("del \"%~f0\" >nul 2>&1");
+            return sb.ToString();
+        }
+
+        private static HttpClient CreateHttpClient(TimeSpan timeout)
+        {
+            var http = new HttpClient { Timeout = timeout };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"QuizEngine/{FormatVersion(GetCurrentAppVersion())}");
+            http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+            return http;
+        }
+    }
+}

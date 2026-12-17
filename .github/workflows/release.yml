@@ -1,0 +1,125 @@
+name: Build & Publish QuizEngine Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release-Tag (z. B. v2.0.0 – leer lassen für Build-only ohne Release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: .NET 8 SDK einrichten
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Version & Release-Tag ermitteln
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          } elseif (-not [string]::IsNullOrWhiteSpace("${{ inputs.tag }}")) {
+            $tag = "${{ inputs.tag }}".Trim()
+          } else {
+            [xml]$csproj = Get-Content ".\QuizEngine\QuizEngine.csproj"
+            $projVer = ($csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
+            if ([string]::IsNullOrWhiteSpace($projVer)) { $projVer = "2.0.0" }
+            $tag = ""
+            "version=$projVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "tag=" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "publish_release=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            Write-Host "Manueller Test-Build ohne Release-Tag (Version $projVer)"
+            exit 0
+          }
+
+          if (-not $tag.StartsWith("v")) { $tag = "v$tag" }
+          $ver = $tag.TrimStart('v', 'V')
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "publish_release=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Release-Tag: $tag | Version: $ver"
+
+      - name: Inno Setup 6 sicherstellen
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            Write-Host "Installiere Inno Setup 6 via Chocolatey..."
+            choco install innosetup -y --no-progress
+          } else {
+            Write-Host "Inno Setup gefunden: $iscc"
+          }
+
+      - name: Tests, Single-File EXE, cloudflared & Windows-Installer bauen
+        shell: pwsh
+        run: |
+          .\build-installer.ps1 -Version "${{ steps.meta.outputs.version }}"
+
+      - name: Build-Artefakte als Workflow-Artifact speichern
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuizEngine-${{ steps.meta.outputs.version }}-win-x64
+          path: |
+            dist/QuizEngine-Setup.exe
+            dist/QuizEngine.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: GitHub Release erstellen & Downloads anhängen
+        if: steps.meta.outputs.publish_release == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $ver = "${{ steps.meta.outputs.version }}"
+
+          $notes = @"
+          ## QuizEngine $tag (Windows 10 / 11 · 64-Bit)
+
+          ### Downloads
+          - **``QuizEngine-Setup.exe`` (Empfohlen)** – Vollständiger Windows-Installer inkl. .NET 8 Laufzeit, gebündeltem ``cloudflared`` für den 1-Klick-Discord-Buzzer, Desktop- & Startmenü-Icon, ``.quiz``/``.qez``-Dateiverknüpfung und optionalem 1-Klick-Auto-Updater *(ohne Admin-Rechte installierbar)*.
+          - **``QuizEngine.exe`` (Portabel)** – Eigenständige Einzel-EXE zum direkten Starten ohne Installation.
+          - **``SHA256SUMS.txt``** – SHA-256 Prüfsummen für beide Dateien.
+
+          > **Hinweis zu Windows SmartScreen:** Bei unsignierten Indie-Releases zeigt Windows beim ersten Start ggf. eine blaue Sicherheitsmeldung → **„Weitere Informationen“ → „Trotzdem ausführen“**.
+          > **Hinweis zu Updates:** QuizEngine prüft optional auf neue Versionen – Updates sind niemals verpflichtend, bestehende Versionen laufen jederzeit weiter.
+          "@
+
+          $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          Set-Content -Path $notesFile -Value $notes -Encoding UTF8
+
+          $exists = $false
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { $exists = $true }
+
+          if ($exists) {
+            Write-Host "Release $tag existiert bereits – aktualisiere Assets..."
+            gh release upload $tag "dist/QuizEngine-Setup.exe" "dist/QuizEngine.exe" "dist/SHA256SUMS.txt" --clobber
+          } else {
+            Write-Host "Erstelle neues GitHub Release $tag..."
+            gh release create $tag `
+              "dist/QuizEngine-Setup.exe" `
+              "dist/QuizEngine.exe" `
+              "dist/SHA256SUMS.txt" `
+              --title "QuizEngine $tag" `
+              --notes-file $notesFile
+          }

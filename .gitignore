@@ -3,6 +3,7 @@ bin/
 obj/
 publish/
 publish-small/
+dist/
 out/
 TestResults/
 *.user
