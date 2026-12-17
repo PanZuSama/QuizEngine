@@ -21,10 +21,11 @@ Ein Fenster dient als aufgeräumte, dunkle **Host-Regie** (inkl. spoilerfreier L
   - Buzzer- & Steal-Steuerung nur sichtbar, wenn sie für die Show oder eine Sonderfrage aktiviert wurde.
 - **Flexible Spielregeln & Show-Sicherheit:**
   - Dynamisches Spielfeld (1–10 Kategorien × 1–10 Fragen), Drag-&-Drop-Kategorien/Kacheln, optionale Bonus-/Minuskategorie als Fixpunkt, Sonderfragen (`×2`, Risiko, Buzzer, Nur 1× Hören), ausgelostes Start-Team, 100-Schritt-Undo, Autosave & Live-Crash-Recovery.
-- **Portables Dateiformat & Doppelklick-Öffnen:**
-  - `.quiz` – Quiz-Projektdateien (kompatibel mit `.json`)
-  - `.qez` – Portable Quiz-Pakete inkl. aller eingebetteten Medien (kompatibel mit `.zip`)
-  - Per 1-Klick im Menü **`☰ Datei & Tools`** direkt für Windows (ohne Admin-Rechte) verknüpfbar.
+- **Teilbares Dateiformat, Savegames-Ordner & Doppelklick-Öffnen:**
+  - **`.qez` (Standard beim Speichern)** – Eine einzige, direkt teilbare Quiz-Datei inkl. aller eingebetteten Audio-, Video- und Bilddateien (kompatibel mit `.zip`).
+  - **`.quiz`** – Leichtgewichtige Quiz-Projektdateien (kompatibel mit `.json`).
+  - Automatischer **`Dokumente\QuizEngine\Savegames`**-Ordner als Standard-Speicherort (direkt per 1-Klick in der App zu öffnen).
+  - Vom Windows-Installer (oder per 1-Klick in **`☰ Datei & Tools`**) direkt mit Windows verknüpft, sodass Doppelklicks im Explorer sofort in QuizEngine starten.
 
 ---
 

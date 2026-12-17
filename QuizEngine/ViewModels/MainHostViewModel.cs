@@ -1026,6 +1026,7 @@ namespace QuizEngine.ViewModels
         public ICommand ExportCsvCommand { get; }
         public ICommand ImportCsvCommand { get; }
         public ICommand NewQuizCommand { get; }
+        public ICommand OpenSavegamesFolderCommand { get; }
         public ICommand ToggleFileAssociationsCommand { get; }
         public ICommand ShowAboutDialogCommand { get; }
         public ICommand CheckForUpdatesCommand { get; }
@@ -1398,13 +1399,14 @@ namespace QuizEngine.ViewModels
             {
                 ActiveOverlayDrawer = StudioOverlayDrawer.None;
                 if (p is string path && ConfirmCanDiscardChanges())
-                    LoadQuizFromPath(path);
+                    OpenQuizAnyFormat(path);
             });
             ExportZipCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ExportQuizZip(); });
             ImportZipCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ImportQuizZip(); });
             ExportCsvCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ExportQuizCsv(); });
             ImportCsvCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ImportQuizCsv(); });
             NewQuizCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; NewQuiz(); });
+            OpenSavegamesFolderCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; OpenSavegamesFolder(); });
             ToggleFileAssociationsCommand = new RelayCommand(_ => ToggleFileAssociations());
             ShowAboutDialogCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ShowAboutDialog(); });
             CheckForUpdatesCommand = new RelayCommand(_ => _ = CheckForUpdatesAsync(userInitiated: true), _ => !IsCheckingForUpdates && !IsDownloadingUpdate);
@@ -2471,6 +2473,65 @@ namespace QuizEngine.ViewModels
             }
         }
 
+        public string SavegamesFolderPath => UserSettingsService.SavegamesDirectory;
+
+        private string ResolveInitialSaveDirectory()
+        {
+            if (!string.IsNullOrWhiteSpace(_currentQuizFilePath))
+            {
+                string? currentDir = Path.GetDirectoryName(_currentQuizFilePath);
+                if (!string.IsNullOrWhiteSpace(currentDir) && Directory.Exists(currentDir))
+                    return currentDir;
+            }
+            return UserSettingsService.EnsureSavegamesDirectory();
+        }
+
+        private void OpenSavegamesFolder()
+        {
+            string dir = UserSettingsService.EnsureSavegamesDirectory();
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+                StatusMessage = $"📁 Savegames-Ordner geöffnet: {dir}";
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Savegames-Ordner ({dir}) konnte nicht geöffnet werden: {ex.Message}";
+            }
+        }
+
+        internal bool SaveQuizToPath(string targetPath)
+        {
+            try
+            {
+                if (FileAssociationService.IsArchiveExtension(targetPath))
+                {
+                    int mediaCount = _storage.ExportPackageAsZip(Package, Teams, targetPath);
+                    _currentQuizFilePath = targetPath;
+                    AddToRecentQuizzes(targetPath);
+                    UserSettingsService.ClearAutosaveDraft();
+                    IsDirty = false;
+                    StatusMessage = $"📦 Teilbares Quiz-Paket gespeichert ({mediaCount} Medien eingebettet): {Path.GetFileName(targetPath)}";
+                    return true;
+                }
+
+                _storage.SavePackage(Package, targetPath, Teams);
+                _currentQuizFilePath = targetPath;
+                AddToRecentQuizzes(targetPath);
+                UserSettingsService.ClearAutosaveDraft();
+                IsDirty = false;
+                StatusMessage = $"💾 Quiz-Projekt gespeichert (atomar + Backup): {Path.GetFileName(targetPath)}";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (Application.Current?.MainWindow != null)
+                    StudioDialogWindow.Show($"Speichern fehlgeschlagen:\n{ex.Message}", "Speicherfehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                StatusMessage = $"Speichern fehlgeschlagen: {ex.Message}";
+                return false;
+            }
+        }
+
         private bool SaveQuiz(bool forceSaveAs)
         {
             string? targetPath = forceSaveAs ? null : _currentQuizFilePath;
@@ -2478,30 +2539,17 @@ namespace QuizEngine.ViewModels
             {
                 var dlg = new SaveFileDialog
                 {
-                    Title = forceSaveAs ? "Quiz-Projekt speichern unter..." : "Quiz-Projekt speichern",
-                    Filter = "QuizEngine Projekt (*.quiz)|*.quiz|Quiz-JSON (*.json)|*.json",
-                    DefaultExt = ".quiz",
-                    FileName = $"{SanitizeFileName(Package.Title)}.quiz"
+                    Title = forceSaveAs ? "Quiz speichern unter… (Savegames)" : "Quiz speichern (Savegames)",
+                    InitialDirectory = ResolveInitialSaveDirectory(),
+                    Filter = "Teilbares Quiz-Paket inkl. Medien (*.qez)|*.qez|QuizEngine Projekt (*.quiz)|*.quiz|Quiz-JSON (*.json)|*.json",
+                    DefaultExt = ".qez",
+                    FileName = $"{SanitizeFileName(Package.Title)}.qez"
                 };
                 if (dlg.ShowDialog() != true) return false;
                 targetPath = dlg.FileName;
             }
 
-            try
-            {
-                _storage.SavePackage(Package, targetPath, Teams);
-                _currentQuizFilePath = targetPath;
-                AddToRecentQuizzes(targetPath);
-                UserSettingsService.ClearAutosaveDraft();
-                IsDirty = false;
-                StatusMessage = $"Quiz & Teams sicher gespeichert (atomar + Backup): {Path.GetFileName(targetPath)}";
-                return true;
-            }
-            catch (Exception ex)
-            {
-                StudioDialogWindow.Show($"Speichern fehlgeschlagen:\n{ex.Message}", "Speicherfehler", MessageBoxButton.OK, MessageBoxImage.Error);
-                return false;
-            }
+            return SaveQuizToPath(targetPath);
         }
 
         private void LoadQuiz()
@@ -2510,12 +2558,25 @@ namespace QuizEngine.ViewModels
 
             var dlg = new OpenFileDialog
             {
-                Title = "Quiz-Projekt öffnen",
-                Filter = "QuizEngine Dateien (*.quiz;*.json)|*.quiz;*.json|QuizEngine Projekt (*.quiz)|*.quiz|Quiz-JSON (*.json)|*.json"
+                Title = "Quiz öffnen (.qez / .quiz / .json)",
+                InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
+                Filter = "Alle QuizEngine Dateien (*.qez;*.quiz;*.json;*.zip)|*.qez;*.quiz;*.json;*.zip|Teilbares Quiz-Paket (*.qez)|*.qez|QuizEngine Projekt (*.quiz)|*.quiz|Quiz-JSON (*.json)|*.json"
             };
             if (dlg.ShowDialog() == true)
             {
-                LoadQuizFromPath(dlg.FileName);
+                OpenQuizAnyFormat(dlg.FileName);
+            }
+        }
+
+        private void OpenQuizAnyFormat(string filePath)
+        {
+            if (FileAssociationService.IsArchiveExtension(filePath))
+            {
+                ImportArchiveFromPath(filePath);
+            }
+            else
+            {
+                LoadQuizFromPath(filePath);
             }
         }
 
@@ -2586,8 +2647,9 @@ namespace QuizEngine.ViewModels
         {
             var dlg = new SaveFileDialog
             {
-                Title = "Portables Quiz-Paket mit allen Medien exportieren (.qez / .zip)",
-                Filter = "QuizEngine Paket (*.qez)|*.qez|ZIP-Archiv (*.zip)|*.zip",
+                Title = "Teilbares Quiz-Paket mit allen Medien speichern (.qez / .zip)",
+                InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
+                Filter = "Teilbares QuizEngine Paket (*.qez)|*.qez|ZIP-Archiv (*.zip)|*.zip",
                 DefaultExt = ".qez",
                 FileName = $"{SanitizeFileName(Package.Title)}.qez"
             };
@@ -2596,10 +2658,11 @@ namespace QuizEngine.ViewModels
             try
             {
                 int mediaCount = _storage.ExportPackageAsZip(Package, Teams, dlg.FileName);
-                StatusMessage = $"📦 Portables Paket exportiert ({mediaCount} Mediendateien eingebettet): {Path.GetFileName(dlg.FileName)}";
+                AddToRecentQuizzes(dlg.FileName);
+                StatusMessage = $"📦 Teilbares Paket gespeichert ({mediaCount} Mediendateien eingebettet): {Path.GetFileName(dlg.FileName)}";
                 StudioDialogWindow.Show(
-                    $"Das Quiz wurde erfolgreich mit {mediaCount} eingebetteten Mediendateien exportiert:\n{dlg.FileName}\n\nDu kannst diese Datei direkt weitergeben und auf jedem anderen PC per Doppelklick oder Import öffnen!",
-                    "Paket-Export erfolgreich",
+                    $"Das Quiz wurde erfolgreich mit {mediaCount} eingebetteten Mediendateien gespeichert:\n{dlg.FileName}\n\nDu kannst diese eine Datei direkt verschicken – auf jedem anderen PC lässt sie sich per Doppelklick oder über „Quiz öffnen“ direkt starten!",
+                    "Teilbares Paket gespeichert",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
             }
@@ -2616,6 +2679,7 @@ namespace QuizEngine.ViewModels
             var dlg = new OpenFileDialog
             {
                 Title = "Portables Quiz-Paket (.qez / .zip) importieren",
+                InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
                 Filter = "QuizEngine Pakete (*.qez;*.zip)|*.qez;*.zip|QuizEngine Paket (*.qez)|*.qez|ZIP-Archiv (*.zip)|*.zip"
             };
             if (dlg.ShowDialog() != true) return;
@@ -2629,14 +2693,30 @@ namespace QuizEngine.ViewModels
             {
                 string folderName = $"{Path.GetFileNameWithoutExtension(archivePath)}_{DateTime.Now:yyyyMMdd_HHmmss}";
                 string? sourceDir = Path.GetDirectoryName(archivePath);
-                string baseTarget = (!string.IsNullOrWhiteSpace(sourceDir) && CanWriteToDirectory(sourceDir))
-                    ? sourceDir
-                    : Path.Combine(UserSettingsService.AppDataDirectory, "Imported");
+                string tempRoot = Path.GetFullPath(Path.GetTempPath());
+                bool isTempArchive = !string.IsNullOrWhiteSpace(sourceDir) &&
+                                     Path.GetFullPath(sourceDir).StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase);
+
+                string baseTarget = isTempArchive
+                    ? sourceDir!
+                    : Path.Combine(UserSettingsService.EnsureSavegamesDirectory(), "Imported");
+                if (!CanWriteToDirectory(baseTarget))
+                {
+                    try { Directory.CreateDirectory(baseTarget); } catch { }
+                }
+                if (!CanWriteToDirectory(baseTarget))
+                {
+                    baseTarget = Path.Combine(UserSettingsService.AppDataDirectory, "Imported");
+                }
+
                 string extractDir = Path.Combine(baseTarget, folderName);
 
                 var (_, jsonPath) = _storage.ImportPackageFromZip(archivePath, extractDir);
                 LoadQuizFromPath(jsonPath);
-                StatusMessage = $"📦 Paket importiert & entpackt nach: {extractDir}";
+                // Beim erneuten Strg+S direkt wieder das ursprüngliche .qez-Paket aktualisieren und unter "Zuletzt" merken
+                _currentQuizFilePath = archivePath;
+                AddToRecentQuizzes(archivePath);
+                StatusMessage = $"📦 Quiz-Paket geladen ({Path.GetFileName(archivePath)} · Medien entpackt in Savegames\\Imported)";
                 return true;
             }
             catch (Exception ex)
@@ -2930,6 +3010,7 @@ namespace QuizEngine.ViewModels
                 "• Voll dynamisches Design-Studio & 16:9 Broadcast-Stream-Fenster\n" +
                 "• Echtzeit Web-Buzzer (Handy/Browser/Discord-Link) & Tastatur-Buzzer\n" +
                 "• Portables .qez-Paketformat, .quiz-Projekte & Excel/CSV-Import\n\n" +
+                $"Savegames-Ordner:\n{UserSettingsService.SavegamesDirectory}\n\n" +
                 $"Daten & Fehlerprotokolle:\n{UserSettingsService.AppDataDirectory}\n\n" +
                 "Lizenz: MIT License · © 2026 QuizEngine",
                 $"Über QuizEngine {AppVersionText}",
@@ -2958,6 +3039,7 @@ namespace QuizEngine.ViewModels
             var dlg = new SaveFileDialog
             {
                 Title = "Fragen als CSV für Excel / Google Sheets exportieren",
+                InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
                 Filter = "CSV-Tabelle (*.csv)|*.csv",
                 FileName = $"{SanitizeFileName(Package.Title)}.csv"
             };
@@ -2986,6 +3068,7 @@ namespace QuizEngine.ViewModels
             var dlg = new OpenFileDialog
             {
                 Title = "Fragen aus CSV/TSV-Tabelle importieren (Excel / Google Sheets)",
+                InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
                 Filter = "CSV / TSV Tabellen (*.csv;*.tsv;*.txt)|*.csv;*.tsv;*.txt|Alle Dateien (*.*)|*.*"
             };
             if (dlg.ShowDialog() != true) return;

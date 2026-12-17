@@ -1562,5 +1562,54 @@ namespace QuizEngine.Tests
             Assert.Equal(10, tile.CueStartSeconds);
             Assert.Equal(16, tile.CueEndSeconds);
         }
+
+        // ===== 13. SAVEGAMES-ORDNER & DIREKTES SPEICHERN ALS TEILBARE .qez-DATEI =====
+
+        [Fact]
+        public void SavegamesDirectoryAndDirectQezSave_EmbedMediaAndReloadCleanly()
+        {
+            Assert.EndsWith(Path.Combine("QuizEngine", "Savegames"), UserSettingsService.SavegamesDirectory, StringComparison.OrdinalIgnoreCase);
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "QuizEngineSaveQez_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                string mediaPath = Path.Combine(tempDir, "sample.mp3");
+                File.WriteAllText(mediaPath, "dummy-audio-bytes");
+
+                using var vm = new MainHostViewModel();
+                vm.Package.Title = "Teilbare Show";
+                var tile = vm.Package.Categories[0].Questions[0];
+                tile.AudioFilePath = mediaPath;
+                tile.RevealVideoFilePath = mediaPath;
+                tile.AnswerTitle = "Test-Song";
+                Assert.True(vm.IsDirty);
+
+                string qezOut = Path.Combine(tempDir, "Teilbare_Show.qez");
+                Assert.True(vm.SaveQuizToPath(qezOut));
+                Assert.False(vm.IsDirty);
+                Assert.True(File.Exists(qezOut));
+
+                // Prüfen, dass sowohl quiz.json als auch die eingebettete Mediendatei in der teilbaren .qez liegen
+                using (var zip = ZipFile.OpenRead(qezOut))
+                {
+                    Assert.Contains(zip.Entries, e => e.FullName.Equals("quiz.json", StringComparison.OrdinalIgnoreCase));
+                    Assert.Contains(zip.Entries, e => e.FullName.StartsWith("media/", StringComparison.OrdinalIgnoreCase) && e.Name.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase));
+                }
+
+                // Original-Mediendatei löschen -> gespeicherte .qez muss trotzdem komplett autark ladbar sein!
+                File.Delete(mediaPath);
+                using var vm2 = new MainHostViewModel();
+                Assert.True(vm2.OpenFileFromCommandLine(qezOut));
+                Assert.Equal("Teilbare Show", vm2.Package.Title);
+                var reloadedTile = vm2.Package.Categories[0].Questions[0];
+                Assert.Equal("Test-Song", reloadedTile.AnswerTitle);
+                Assert.True(File.Exists(reloadedTile.AudioFilePath));
+            }
+            finally
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
     }
 }

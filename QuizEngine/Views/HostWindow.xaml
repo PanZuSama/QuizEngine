@@ -292,13 +292,13 @@
                             </Button>
                             <Button Command="{Binding LoadQuizCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <DockPanel>
-                                    <TextBlock Text="📂  Quiz öffnen (.quiz / .json)" FontWeight="SemiBold" />
+                                    <TextBlock Text="📂  Quiz öffnen (.qez / .quiz)" FontWeight="SemiBold" />
                                 </DockPanel>
                             </Button>
                             <Button Command="{Binding SaveQuizCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#2A4A73">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Text="Strg+S" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
-                                    <TextBlock Text="💾  Speichern" FontWeight="Bold" Foreground="#7DD3FC" />
+                                    <TextBlock Text="💾  Speichern (.qez / .quiz)" FontWeight="Bold" Foreground="#7DD3FC" />
                                 </DockPanel>
                             </Button>
                             <Button Command="{Binding SaveQuizAsCommand}" Style="{StaticResource DrawerMenuItemButton}">
@@ -307,13 +307,19 @@
                                     <TextBlock Text="📝  Speichern unter…" FontWeight="SemiBold" />
                                 </DockPanel>
                             </Button>
+                            <Button Command="{Binding OpenSavegamesFolderCommand}" Style="{StaticResource DrawerMenuItemButton}"
+                                    ToolTip="{Binding SavegamesFolderPath}">
+                                <DockPanel>
+                                    <TextBlock Text="📁  Savegames-Ordner öffnen" FontWeight="SemiBold" Foreground="#BAE6FD" />
+                                </DockPanel>
+                            </Button>
 
-                            <TextBlock Text="QUALITÄT &amp; PORTABILITÄT" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,14,0,7" />
+                            <TextBlock Text="QUALITÄT &amp; TEILEN" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,14,0,7" />
                             <Button Command="{Binding RunQuizCheckCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1E513F">
                                 <TextBlock Text="✔  Quiz-Check ausführen (Medien &amp; Lösungen)" FontWeight="Bold" Foreground="#6EE7B7" />
                             </Button>
                             <Button Command="{Binding ExportZipCommand}" Style="{StaticResource DrawerMenuItemButton}">
-                                <TextBlock Text="📦  Portables Paket exportieren (.qez)" FontWeight="SemiBold" />
+                                <TextBlock Text="📦  Als teilbare Datei speichern (.qez)" FontWeight="SemiBold" />
                             </Button>
                             <Button Command="{Binding ImportZipCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="📥  Paket importieren (.qez / .zip)" FontWeight="SemiBold" />

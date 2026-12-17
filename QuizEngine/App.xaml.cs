@@ -19,6 +19,9 @@ namespace QuizEngine
 
             base.OnStartup(e);
 
+            // Standard-Savegames-Ordner (Dokumente\QuizEngine\Savegames) direkt bereitstellen
+            UserSettingsService.EnsureSavegamesDirectory();
+
             var hostVm = new MainHostViewModel();
             var hostWindow = new HostWindow
             {

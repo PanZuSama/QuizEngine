@@ -31,10 +31,36 @@ namespace QuizEngine.Services
         public static string AppDataDirectory { get; } =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuizEngine");
 
+        public static string SavegamesDirectory { get; } =
+            BuildDefaultSavegamesDirectory();
+
         public static string SettingsFilePath { get; } = Path.Combine(AppDataDirectory, "settings.json");
         public static string LiveSessionFilePath { get; } = Path.Combine(AppDataDirectory, "live_session.json");
         public static string AutosaveDraftFilePath { get; } = Path.Combine(AppDataDirectory, "autosave_draft.json");
         public static string CrashLogFilePath { get; } = Path.Combine(AppDataDirectory, "crash.log");
+
+        private static string BuildDefaultSavegamesDirectory()
+        {
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            if (!string.IsNullOrWhiteSpace(docs))
+                return Path.Combine(docs, "QuizEngine", "Savegames");
+            return Path.Combine(AppDataDirectory, "Savegames");
+        }
+
+        public static string EnsureSavegamesDirectory()
+        {
+            try
+            {
+                Directory.CreateDirectory(SavegamesDirectory);
+                return SavegamesDirectory;
+            }
+            catch
+            {
+                string fallback = Path.Combine(AppDataDirectory, "Savegames");
+                try { Directory.CreateDirectory(fallback); } catch { }
+                return fallback;
+            }
+        }
 
         public static bool HasAutosaveDraft() => File.Exists(AutosaveDraftFilePath);
 
