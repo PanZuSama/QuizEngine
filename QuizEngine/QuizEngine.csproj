@@ -8,9 +8,12 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyTitle>QuizEngine</AssemblyTitle>
     <Product>QuizEngine – Multi-Format Quiz Studio</Product>
-    <Company>QuizEngine</Company>
-    <Authors>QuizEngine</Authors>
-    <Copyright>Copyright © 2026 QuizEngine</Copyright>
+    <Company>PanZuSama</Company>
+    <Authors>PanZuSama</Authors>
+    <Copyright>Copyright © 2026 PanZuSama (GNU GPL-3.0-or-later)</Copyright>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/PanZuSama/QuizEngine</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/PanZuSama/QuizEngine</PackageProjectUrl>
     <Description>Dual-Window Quiz-Show-Engine für Audio/Video, Bilder-Quiz, Klassische Fragen &amp; Show-Mix mit Echtzeit-Web-Buzzer</Description>
     <NeutralLanguage>de-DE</NeutralLanguage>
     <Version>2.1.1</Version>

@@ -1,0 +1,35 @@
+QuizEngine
+Copyright (c) 2026 PanZuSama
+Original project: https://github.com/PanZuSama/QuizEngine
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License in the LICENSE file for more details.
+
+------------------------------------------------------------------------
+ATTRIBUTION & DERIVATIVE WORKS (GNU GPLv3 Sections 4, 5 & 7)
+------------------------------------------------------------------------
+If you copy, fork, modify, or redistribute QuizEngine (in source or
+binary form), you MUST:
+  1. Keep all existing copyright notices, SPDX file headers, this NOTICE
+     file, and the LICENSE file intact.
+  2. Clearly state any modifications you made along with their dates.
+  3. Preserve appropriate legal/attribution notices in interactive user
+     interfaces (e.g., the "About" dialog) crediting the original author
+     (PanZuSama – https://github.com/PanZuSama/QuizEngine).
+  4. License your modified or derived work under GNU GPLv3 or later and
+     provide its complete corresponding source code.
+
+------------------------------------------------------------------------
+THIRD-PARTY COMPONENTS
+------------------------------------------------------------------------
+- NAudio (https://github.com/naudio/NAudio) – MIT License
+- QRCoder (https://github.com/codebude/QRCoder) – MIT License
+- cloudflared (https://github.com/cloudflare/cloudflared) – Apache-2.0 License
+  (optional bundled binary in Windows Installer; GPLv3-compatible)

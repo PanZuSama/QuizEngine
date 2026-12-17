@@ -80,6 +80,11 @@ dotnet publish .\QuizEngine\QuizEngine.csproj -c Release -r win-x64 --self-conta
 
 ---
 
-## Lizenz
+## Lizenz & Urheberrecht
 
-Veröffentlicht unter der [MIT License](LICENSE).
+**Copyright © 2026 PanZuSama** · Original-Projekt: https://github.com/PanZuSama/QuizEngine
+
+Veröffentlicht unter der **[GNU General Public License v3.0 (GPL-3.0-or-later)](LICENSE)** – siehe auch **[NOTICE](NOTICE)**.
+
+- **Freie Nutzung & Weitergabe:** Du darfst QuizEngine kostenlos nutzen, testen und weitergeben.
+- **Urheber-Credits & Copyleft:** Wenn du den Code kopierst, veränderst oder eigene Versionen (Forks) veröffentlichst, **müssen** alle bestehenden Copyright-Hinweise (`PanZuSama`), SPDX-Datei-Header, [NOTICE](NOTICE) und die Lizenz erhalten bleiben – und die veränderte Version muss **ebenfalls unter GNU GPLv3 als Open Source** veröffentlicht werden.

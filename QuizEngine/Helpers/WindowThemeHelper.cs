@@ -1,3 +1,7 @@
+// Copyright (c) 2026 PanZuSama
+// Original project: https://github.com/PanZuSama/QuizEngine
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System;
 using System.Runtime.InteropServices;
 using System.Windows;

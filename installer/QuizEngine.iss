@@ -19,7 +19,7 @@
 #endif
 
 #define MyAppName "QuizEngine"
-#define MyAppPublisher "QuizEngine"
+#define MyAppPublisher "PanZuSama"
 #define MyAppURL "https://github.com/PanZuSama/QuizEngine"
 #define MyAppExeName "QuizEngine.exe"
 
@@ -77,6 +77,7 @@ Source: "{#SourcePublishDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreve
 Source: "{#SourcePublishDir}\cloudflared.exe"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

@@ -1,3 +1,7 @@
+// Copyright (c) 2026 PanZuSama
+// Original project: https://github.com/PanZuSama/QuizEngine
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -3005,14 +3009,15 @@ namespace QuizEngine.ViewModels
         {
             StudioDialogWindow.Show(
                 $"QuizEngine {AppVersionText}\n" +
-                "Multi-Format Quiz-Show-Engine für Discord, Streams & Live-Abende\n\n" +
+                "Entwickelt von PanZuSama · Multi-Format Quiz-Show-Engine\n\n" +
                 "• 4 Quiz-Formate: Audio/Video, Bilder-Quiz, Klassisch/MC & Show-Mix\n" +
                 "• Voll dynamisches Design-Studio & 16:9 Broadcast-Stream-Fenster\n" +
                 "• Echtzeit Web-Buzzer (Handy/Browser/Discord-Link) & Tastatur-Buzzer\n" +
-                "• Portables .qez-Paketformat, .quiz-Projekte & Excel/CSV-Import\n\n" +
+                "• Teilbare .qez-Pakete, Savegames-Ordner & Excel/CSV-Import\n\n" +
                 $"Savegames-Ordner:\n{UserSettingsService.SavegamesDirectory}\n\n" +
                 $"Daten & Fehlerprotokolle:\n{UserSettingsService.AppDataDirectory}\n\n" +
-                "Lizenz: MIT License · © 2026 QuizEngine",
+                "Original-Projekt: https://github.com/PanZuSama/QuizEngine\n" +
+                "Copyright © 2026 PanZuSama · Lizenz: GNU GPLv3 (GPL-3.0-or-later)",
                 $"Über QuizEngine {AppVersionText}",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
