@@ -1,0 +1,281 @@
+<UserControl x:Class="QuizEngine.Views.Controls.FormatStageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="1080" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16,14">
+
+            <!-- HEADER -->
+            <Border BorderThickness="1" CornerRadius="18"
+                    Padding="14,5" HorizontalAlignment="Center" Margin="0,0,0,12">
+                <Border.Background>
+                    <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
+                        <Binding Path="Design.CardSurfaceHex" />
+                        <Binding Path="Design.CardOpacity" />
+                    </MultiBinding>
+                </Border.Background>
+                <Border.BorderBrush>
+                    <MultiBinding Converter="{StaticResource DesignPanelBorder}">
+                        <Binding Path="Design.PrimaryAccentHex" />
+                        <Binding Path="Design.CardSurfaceHex" />
+                    </MultiBinding>
+                </Border.BorderBrush>
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="7" Height="7" Fill="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToBrush}}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="EBENE 1 VON 3  ·  QUIZ-FORMAT &amp; PROJEKT-HUB" FontSize="11" FontWeight="ExtraBold"
+                               Foreground="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToReadableBrush}}" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Welche Show möchtest du heute produzieren?" FontSize="31" FontWeight="Black"
+                       HorizontalAlignment="Center" Margin="0,0,0,6">
+                <TextBlock.Foreground>
+                    <MultiBinding Converter="{StaticResource DesignAccentGrad}">
+                        <Binding Path="Design.PrimaryAccentHex" />
+                        <Binding Path="Design.SecondaryAccentHex" />
+                    </MultiBinding>
+                </TextBlock.Foreground>
+            </TextBlock>
+            <TextBlock Text="Jedes Format blendet automatisch nur die passenden Werkzeuge ein – Design, Farben und Texte bleiben jederzeit voll dynamisch."
+                       FontSize="13.5" Foreground="#8B9BB8" HorizontalAlignment="Center" Margin="0,0,0,24" />
+
+            <!-- 2x2 MODERNE FORMAT-KARTEN -->
+            <UniformGrid Columns="2" Margin="0,0,0,18">
+                <!-- 1. Audio & Video -->
+                <Button Command="{Binding SelectFormatCommand}" CommandParameter="AudioVideo" Cursor="Hand" Margin="0,0,10,12" Padding="0"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        Background="{Binding SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=AudioVideo}"
+                        BorderBrush="{Binding SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=AudioVideo}"
+                        BorderThickness="1.8" Style="{StaticResource CleanButton}">
+                    <StackPanel Margin="20,18">
+                        <DockPanel Margin="0,0,0,10">
+                            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="11" Background="#10253B"
+                                    BorderBrush="#38BDF8" BorderThickness="1.2" Margin="0,0,12,0">
+                                <TextBlock Text="🎵" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="#38BDF8" BorderThickness="1"
+                                    CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
+                                    Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=AudioVideo}">
+                                <TextBlock Text="✔ AKTIV" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Audio &amp; Video" FontSize="17" FontWeight="ExtraBold" Foreground="#F8FAFC" />
+                                <TextBlock Text="Hörproben raten · Cinema-Video-Auflösung" FontSize="11.5" Foreground="#7DD3FC" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock Text="Spoilerfreies Audio-Rätsel mit echtem 28-Band-FFT-Visualizer, 5s-Vorlauf und integriertem Trimmer – danach startet direkt das Auflösungs-Video."
+                                   FontSize="12.5" Foreground="#B9C6DC" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,12" />
+                        <WrapPanel>
+                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="FFT-Visualizer" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="Audio/Video-Trimmer" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                                <TextBlock Text="Host-Monitor-Routing" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </Button>
+
+                <!-- 2. Bilder-Quiz -->
+                <Button Command="{Binding SelectFormatCommand}" CommandParameter="ImageQuiz" Cursor="Hand" Margin="10,0,0,12" Padding="0"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        Background="{Binding SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=ImageQuiz}"
+                        BorderBrush="{Binding SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=ImageQuiz}"
+                        BorderThickness="1.8" Style="{StaticResource CleanButton}">
+                    <StackPanel Margin="20,18">
+                        <DockPanel Margin="0,0,0,10">
+                            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="11" Background="#0D2B22"
+                                    BorderBrush="#10B981" BorderThickness="1.2" Margin="0,0,12,0">
+                                <TextBlock Text="🖼️" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="#38BDF8" BorderThickness="1"
+                                    CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
+                                    Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=ImageQuiz}">
+                                <TextBlock Text="✔ AKTIV" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Bilder-Quiz (Wer kennt's?)" FontSize="17" FontWeight="ExtraBold" Foreground="#F8FAFC" />
+                                <TextBlock Text="Blur · Zoom · Ausschnitt · Live-Tipps" FontSize="11.5" Foreground="#6EE7B7" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock Text="Zeige Screenshots, Orte, Filmstills oder Logos mit proportionalem WYSIWYG-Blur &amp; Zoom und gib während der Show live schärfere Tipps."
+                                   FontSize="12.5" Foreground="#B9C6DC" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,12" />
+                        <WrapPanel>
+                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="WYSIWYG Bildstudio" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="Live-Tipps (H/Z)" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                                <TextBlock Text="Separates Lösungsbild" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </Button>
+
+                <!-- 3. Klassisches Text-Quiz -->
+                <Button Command="{Binding SelectFormatCommand}" CommandParameter="TextClassic" Cursor="Hand" Margin="0,0,10,0" Padding="0"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        Background="{Binding SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=TextClassic}"
+                        BorderBrush="{Binding SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=TextClassic}"
+                        BorderThickness="1.8" Style="{StaticResource CleanButton}">
+                    <StackPanel Margin="20,18">
+                        <DockPanel Margin="0,0,0,10">
+                            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="11" Background="#1C1838"
+                                    BorderBrush="#818CF8" BorderThickness="1.2" Margin="0,0,12,0">
+                                <TextBlock Text="❓" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="#38BDF8" BorderThickness="1"
+                                    CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
+                                    Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=TextClassic}">
+                                <TextBlock Text="✔ AKTIV" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Klassisches Fragen-Quiz" FontSize="17" FontWeight="ExtraBold" Foreground="#F8FAFC" />
+                                <TextBlock Text="Jeopardy · Pub-Quiz · Multiple-Choice" FontSize="11.5" Foreground="#C4B5FD" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock Text="Aufgeräumte Text- &amp; Multiple-Choice-Fragen (A–D) mit Antwort-Timer, Excel/CSV-Import, Bonus-Runde und individuellem Show-Styling."
+                                   FontSize="12.5" Foreground="#B9C6DC" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,12" />
+                        <WrapPanel>
+                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="Multiple-Choice A–D" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="Excel / CSV Import" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                                <TextBlock Text="Antwort-Timer" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </Button>
+
+                <!-- 4. Show-Mix (Hybrid) -->
+                <Button Command="{Binding SelectFormatCommand}" CommandParameter="MixedShow" Cursor="Hand" Margin="10,0,0,0" Padding="0"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        Background="{Binding SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=MixedShow}"
+                        BorderBrush="{Binding SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=MixedShow}"
+                        BorderThickness="1.8" Style="{StaticResource CleanButton}">
+                    <StackPanel Margin="20,18">
+                        <DockPanel Margin="0,0,0,10">
+                            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="11" Background="#2B152B"
+                                    BorderBrush="#EC4899" BorderThickness="1.2" Margin="0,0,12,0">
+                                <TextBlock Text="✨" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="#38BDF8" BorderThickness="1"
+                                    CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
+                                    Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=MixedShow}">
+                                <TextBlock Text="✔ AKTIV" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="Show-Mix (Hybrid)" FontSize="17" FontWeight="ExtraBold" Foreground="#F8FAFC" />
+                                <TextBlock Text="Audio · Video · Bild · Text · MC frei mischen" FontSize="11.5" Foreground="#F9A8D4" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock Text="Maximale Freiheit für abwechslungsreiche Themen-Shows: Jede einzelne Kachel kann individuell Text, Bild, Audio, Video und A/B/C/D kombinieren."
+                                   FontSize="12.5" Foreground="#B9C6DC" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,12" />
+                        <WrapPanel>
+                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="Alle Medien pro Kachel" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                                <TextBlock Text="Sonderfragen &amp; Steal" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </Button>
+            </UniformGrid>
+
+            <!-- SCHNELLER PROJEKTSTART & NAVIGATION -->
+            <Border CornerRadius="14" BorderThickness="1.2" Padding="20,16">
+                <Border.Background>
+                    <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
+                        <Binding Path="Design.CardSurfaceHex" />
+                        <Binding Path="Design.CardOpacity" />
+                    </MultiBinding>
+                </Border.Background>
+                <Border.BorderBrush>
+                    <MultiBinding Converter="{StaticResource DesignPanelBorder}">
+                        <Binding Path="Design.PrimaryAccentHex" />
+                        <Binding Path="Design.CardSurfaceHex" />
+                    </MultiBinding>
+                </Border.BorderBrush>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,22,0">
+                        <TextBlock Text="SHOW-TITEL" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,5" />
+                        <TextBox Text="{Binding Package.Title, UpdateSourceTrigger=PropertyChanged}" FontSize="15" FontWeight="Bold" Padding="11,7" Margin="0,0,0,10" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="⚙ Board &amp; Teams konfigurieren" Command="{Binding OpenDrawerCommand}" CommandParameter="BoardSetup"
+                                    Style="{StaticResource DrawerTriggerPill}" Padding="10,4" FontSize="11.5" Margin="0,0,12,0" />
+                            <TextBlock Text="{Binding TotalQuestionsInfo}" FontSize="12" FontWeight="SemiBold" Foreground="#7E90B0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,8">
+                            <Button Content="📂 Öffnen" Command="{Binding LoadQuizCommand}" Style="{StaticResource DrawerTriggerPill}" Padding="11,7" Margin="0,0,6,0" ToolTip="Gespeichertes Quiz (.quiz / .json) öffnen" />
+                            <Button Content="📦 Paket" Command="{Binding ImportZipCommand}" Style="{StaticResource DrawerTriggerPill}" Padding="11,7" Margin="0,0,6,0" ToolTip="Portables Quiz-Paket (.qez / .zip) inkl. Medien importieren" />
+                            <Button Content="📊 CSV" Command="{Binding ImportCsvCommand}" Style="{StaticResource DrawerTriggerPill}" Padding="11,7" ToolTip="Fragen aus Excel/CSV importieren" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="Direkt zu ③ Board" Command="{Binding SelectStageCommand}" CommandParameter="2"
+                                    Style="{StaticResource CleanButton}" Padding="13,10" Margin="0,0,8,0" />
+                            <Button Content="Weiter zu ② Design-Studio →" Command="{Binding SelectStageCommand}" CommandParameter="1"
+                                    Style="{StaticResource PrimaryButton}" Padding="18,10" FontSize="13.5" FontWeight="Bold" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ZULETZT GEÖFFNETE QUIZZE -->
+            <Border CornerRadius="13" BorderThickness="1"
+                    Padding="16,12" Margin="0,12,0,0"
+                    Visibility="{Binding HasRecentQuizzes, Converter={StaticResource BoolToVis}}">
+                <Border.Background>
+                    <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
+                        <Binding Path="Design.CardSurfaceHex" />
+                        <Binding Path="Design.CardOpacity" />
+                    </MultiBinding>
+                </Border.Background>
+                <Border.BorderBrush>
+                    <MultiBinding Converter="{StaticResource DesignPanelBorder}">
+                        <Binding Path="Design.PrimaryAccentHex" />
+                        <Binding Path="Design.CardSurfaceHex" />
+                    </MultiBinding>
+                </Border.BorderBrush>
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="🕒 ZULETZT:" FontSize="10.5" FontWeight="ExtraBold" Foreground="#64748B"
+                               VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <ItemsControl ItemsSource="{Binding RecentQuizFiles}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding DataContext.OpenRecentQuizCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        CommandParameter="{Binding}" ToolTip="{Binding}"
+                                        Style="{StaticResource DrawerTriggerPill}" Padding="10,5" FontSize="11.5" Margin="0,0,6,4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="📄 " Foreground="#38BDF8" />
+                                        <TextBlock Text="{Binding Converter={StaticResource FileNameOnly}}" Foreground="#E2E8F0" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </DockPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

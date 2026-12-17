@@ -1,0 +1,204 @@
+using System;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using QuizEngine.Helpers;
+using QuizEngine.ViewModels;
+
+namespace QuizEngine.Views
+{
+    public partial class HostWindow : Window
+    {
+        private MainHostViewModel? _boundVm;
+
+        public HostWindow()
+        {
+            InitializeComponent();
+            WindowThemeHelper.EnableDarkTitleBar(this);
+            Closing += Window_Closing;
+            DataContextChanged += OnDataContextChanged;
+        }
+
+        private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (_boundVm != null)
+            {
+                _boundVm.OverlayDrawerChanged -= OnOverlayDrawerChanged;
+            }
+
+            _boundVm = DataContext as MainHostViewModel;
+            if (_boundVm != null)
+            {
+                _boundVm.OverlayDrawerChanged += OnOverlayDrawerChanged;
+            }
+        }
+
+        private void OnOverlayDrawerChanged(StudioOverlayDrawer drawer)
+        {
+            if (drawer == StudioOverlayDrawer.None) return;
+
+            Dispatcher.BeginInvoke(() =>
+            {
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                var dur = TimeSpan.FromMilliseconds(220);
+
+                DrawerBackdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(180)));
+
+                switch (drawer)
+                {
+                    case StudioOverlayDrawer.FileMenu:
+                        FileMenuDrawerTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(340, 0, dur) { EasingFunction = ease });
+                        break;
+                    case StudioOverlayDrawer.BoardSetup:
+                        BoardSetupDrawerTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-430, 0, dur) { EasingFunction = ease });
+                        break;
+                    case StudioOverlayDrawer.AudioShow:
+                        AudioShowDrawerTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(415, 0, dur) { EasingFunction = ease });
+                        break;
+                    case StudioOverlayDrawer.ShortcutsHelp:
+                        ShortcutsDrawerTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(22, 0, dur) { EasingFunction = ease });
+                        break;
+                }
+            });
+        }
+
+        private void DrawerBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (DataContext is MainHostViewModel vm)
+            {
+                vm.CloseDrawersCommand.Execute(null);
+            }
+        }
+
+        private void Window_Closing(object? sender, CancelEventArgs e)
+        {
+            if (DataContext is MainHostViewModel vm && !vm.ConfirmCanDiscardChanges())
+            {
+                e.Cancel = true;
+            }
+        }
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (DataContext is not MainHostViewModel vm) return;
+
+            bool isCtrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+            bool isShift = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
+            bool isAlt = (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt;
+
+            // F1 öffnet/schließt jederzeit den Shortcut-Spickzettel
+            if (e.Key == Key.F1)
+            {
+                vm.OpenDrawerCommand.Execute("ShortcutsHelp");
+                e.Handled = true;
+                return;
+            }
+
+            // Alt+← / Alt+→ wechselt im Editor blitzschnell zur vorherigen/nächsten Kachel (auch aus TextBoxen heraus!)
+            if (isAlt && vm.IsStageBoard && vm.IsEditorMode && !vm.IsAnyOverlayDrawerOpen)
+            {
+                Key actual = e.Key == Key.System ? e.SystemKey : e.Key;
+                if (actual == Key.Left)
+                {
+                    vm.NavigateSelectedTile(-1);
+                    e.Handled = true;
+                    return;
+                }
+                if (actual == Key.Right)
+                {
+                    vm.NavigateSelectedTile(+1);
+                    e.Handled = true;
+                    return;
+                }
+            }
+
+            // Escape schließt zuerst offene Drawers (funktioniert in allen Ebenen!)
+            if (e.Key == Key.Escape && vm.IsAnyOverlayDrawerOpen)
+            {
+                vm.CloseDrawersCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            // Strg+Umschalt+S = Speichern unter / Strg+S = Speichern (global)
+            if (isCtrl && e.Key == Key.S)
+            {
+                if (isShift)
+                {
+                    if (vm.SaveQuizAsCommand.CanExecute(null)) vm.SaveQuizAsCommand.Execute(null);
+                }
+                else
+                {
+                    if (vm.SaveQuizCommand.CanExecute(null)) vm.SaveQuizCommand.Execute(null);
+                }
+                e.Handled = true;
+                return;
+            }
+
+            // Übrige Regie-Shortcuts ignorieren bei Texteingabe, offenem Drawer oder Ebene 1/2
+            if (Keyboard.FocusedElement is TextBox or PasswordBox) return;
+            if (vm.IsAnyOverlayDrawerOpen || !vm.IsStageBoard) return;
+
+            // Lokale Team-Tastatur-Buzzer (z. B. Q / P / C / M) bei freigegebenem Buzzer
+            if (!isCtrl && !isShift && vm.HandleKeyboardBuzzer(e.Key))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (isCtrl && e.Key == Key.Z)
+            {
+                if (vm.UndoCommand.CanExecute(null)) vm.UndoCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Space && vm.ShowAudioVideoEditor)
+            {
+                vm.PlayPauseAudioCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.R && vm.ShowAudioVideoEditor)
+            {
+                if (vm.ReplayAudioCommand.CanExecute(null)) vm.ReplayAudioCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.T && vm.IsQuestionPhase)
+            {
+                if (vm.ToggleAnswerTimerCommand.CanExecute(null)) vm.ToggleAnswerTimerCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.H && vm.ShowLiveImageHintControls)
+            {
+                if (vm.LiveReduceImageBlurCommand.CanExecute(null)) vm.LiveReduceImageBlurCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Z && !isCtrl && vm.ShowLiveImageHintControls)
+            {
+                if (vm.LiveZoomOutImageCommand.CanExecute(null)) vm.LiveZoomOutImageCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key is Key.D1 or Key.NumPad1)
+            {
+                if (vm.AnswerCorrectCommand.CanExecute(null)) vm.AnswerCorrectCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key is Key.D2 or Key.NumPad2)
+            {
+                if (vm.AnswerWrongCommand.CanExecute(null)) vm.AnswerWrongCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Enter && vm.IsRevealPhase)
+            {
+                if (vm.ReturnToBoardCommand.CanExecute(null)) vm.ReturnToBoardCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                if (vm.CancelQuestionCommand.CanExecute(null)) vm.CancelQuestionCommand.Execute(null);
+                e.Handled = true;
+            }
+        }
+    }
+}

@@ -1,0 +1,782 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
+
+namespace QuizEngine.Models
+{
+    public enum TileState
+    {
+        Open,       // Spielbar
+        Active,     // Gerade geöffnet
+        Played      // Ausgegraut (abgeschlossen)
+    }
+
+    public class QuestionTile : INotifyPropertyChanged
+    {
+        private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".mp4", ".mov", ".wmv", ".avi", ".mkv", ".webm", ".m4v"
+        };
+
+        private string _id = Guid.NewGuid().ToString();
+        private int _points = 100;
+        private int _penaltyOnWrong;
+
+        // 1. Frage = immer Audio (spoilerfrei im Quiz)
+        private string _audioFilePath = string.Empty;
+        private double _cueStartSeconds;
+        private double _cueEndSeconds;
+        private double _cueDurationSeconds;
+        private float _audioVolume = 0.85f;
+
+        // 2. Auflösung = Video (bei Audio/Video-Quiz)
+        private string _revealVideoFilePath = string.Empty;
+        private double _revealStartSeconds;
+        private double _revealEndSeconds;
+        private float _revealVideoVolume = 0.85f;
+
+        // 3. Text- & Bilder-Quiz Felder (für Klassisches Quiz, Bilder-Quiz & Show-Mix)
+        private string _questionPromptText = string.Empty;
+        private string _questionImagePath = string.Empty;
+        private string _revealImagePath = string.Empty;
+        private bool _blurQuestionImage;
+        private double _imageBlurRadius;
+        private double _imageZoom = 1.0;
+        private double _imageOffsetX;
+        private double _imageOffsetY;
+
+        // 4. Multiple-Choice & Antwort-Timer (Klassisches Quiz / Show-Mix)
+        private bool _isMultipleChoice;
+        private string _optionA = string.Empty;
+        private string _optionB = string.Empty;
+        private string _optionC = string.Empty;
+        private string _optionD = string.Empty;
+        private int _correctOptionIndex;
+        private int _answerTimerSeconds;
+        private bool _hasCustomPoints;
+
+        private string _answerTitle = string.Empty;
+        private string _answerSubtitle = string.Empty;
+        private bool _isSpecialQuestion;
+        private bool _isDoublePoints;
+        private bool _isRiskQuestion;
+        private bool _isAllTeamsBuzzer;
+        private bool _isOneShotAudio;
+        private string _specialQuestionNote = string.Empty;
+        private TileState _state = TileState.Open;
+
+        public string Id
+        {
+            get => _id;
+            set { _id = value; OnPropertyChanged(); }
+        }
+
+        public int Points
+        {
+            get => _points;
+            set
+            {
+                _points = Math.Max(0, value);
+                if (_isSpecialQuestion && _isRiskQuestion && _penaltyOnWrong != _points)
+                {
+                    _penaltyOnWrong = _points;
+                    OnPropertyChanged(nameof(PenaltyOnWrong));
+                    OnPropertyChanged(nameof(HasPenalty));
+                }
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectivePoints));
+                OnPropertyChanged(nameof(EffectivePenalty));
+            }
+        }
+
+        public int PenaltyOnWrong
+        {
+            get => _penaltyOnWrong;
+            set
+            {
+                _penaltyOnWrong = Math.Max(0, value);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasPenalty));
+                OnPropertyChanged(nameof(EffectivePenalty));
+            }
+        }
+
+        // ===== FRAGE-AUDIO =====
+        public string AudioFilePath
+        {
+            get => _audioFilePath;
+            set
+            {
+                _audioFilePath = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasAudio));
+                OnPropertyChanged(nameof(IsAudioSourceVideo));
+                OnPropertyChanged(nameof(AudioFileName));
+                OnPropertyChanged(nameof(TrimSummary));
+                OnPropertyChanged(nameof(MediaReadinessTooltip));
+            }
+        }
+
+        public double CueStartSeconds
+        {
+            get => _cueStartSeconds;
+            set
+            {
+                _cueStartSeconds = Math.Max(0, value);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveCueDurationSeconds));
+                OnPropertyChanged(nameof(HasTrimRange));
+                OnPropertyChanged(nameof(TrimSummary));
+            }
+        }
+
+        public double CueEndSeconds
+        {
+            get => _cueEndSeconds;
+            set
+            {
+                _cueEndSeconds = Math.Max(0, value);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveCueDurationSeconds));
+                OnPropertyChanged(nameof(HasTrimRange));
+                OnPropertyChanged(nameof(TrimSummary));
+            }
+        }
+
+        public double CueDurationSeconds
+        {
+            get => _cueDurationSeconds;
+            set
+            {
+                _cueDurationSeconds = Math.Max(0, value);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveCueDurationSeconds));
+                OnPropertyChanged(nameof(HasTrimRange));
+                OnPropertyChanged(nameof(TrimSummary));
+            }
+        }
+
+        public float AudioVolume
+        {
+            get => _audioVolume;
+            set
+            {
+                _audioVolume = Math.Clamp(value, 0f, 1f);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(AudioVolumePercent));
+            }
+        }
+
+        [JsonIgnore]
+        public int AudioVolumePercent => (int)Math.Round(AudioVolume * 100f);
+
+        // ===== AUFLÖSUNGS-VIDEO =====
+        public string RevealVideoFilePath
+        {
+            get => _revealVideoFilePath;
+            set
+            {
+                _revealVideoFilePath = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasRevealVideo));
+                OnPropertyChanged(nameof(RevealVideoFileName));
+                OnPropertyChanged(nameof(RevealTrimSummary));
+                OnPropertyChanged(nameof(MediaReadinessTooltip));
+            }
+        }
+
+        public double RevealStartSeconds
+        {
+            get => _revealStartSeconds;
+            set
+            {
+                _revealStartSeconds = Math.Max(0, value);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveRevealDurationSeconds));
+                OnPropertyChanged(nameof(RevealTrimSummary));
+            }
+        }
+
+        public double RevealEndSeconds
+        {
+            get => _revealEndSeconds;
+            set
+            {
+                _revealEndSeconds = Math.Max(0, value);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveRevealDurationSeconds));
+                OnPropertyChanged(nameof(RevealTrimSummary));
+            }
+        }
+
+        public float RevealVideoVolume
+        {
+            get => _revealVideoVolume;
+            set
+            {
+                _revealVideoVolume = Math.Clamp(value, 0f, 1f);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(RevealVideoVolumePercent));
+            }
+        }
+
+        [JsonIgnore]
+        public int RevealVideoVolumePercent => (int)Math.Round(RevealVideoVolume * 100f);
+
+        // ===== TEXT- & BILDER-QUIZ FELDER =====
+        public string QuestionPromptText
+        {
+            get => _questionPromptText;
+            set
+            {
+                _questionPromptText = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasQuestionPrompt));
+                OnPropertyChanged(nameof(MediaReadinessTooltip));
+            }
+        }
+
+        public string QuestionImagePath
+        {
+            get => _questionImagePath;
+            set
+            {
+                _questionImagePath = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasQuestionImage));
+                OnPropertyChanged(nameof(QuestionImageFileName));
+                OnPropertyChanged(nameof(MediaReadinessTooltip));
+            }
+        }
+
+        public string RevealImagePath
+        {
+            get => _revealImagePath;
+            set
+            {
+                _revealImagePath = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasRevealImage));
+                OnPropertyChanged(nameof(RevealImageFileName));
+                OnPropertyChanged(nameof(MediaReadinessTooltip));
+            }
+        }
+
+        public bool BlurQuestionImage
+        {
+            get => _blurQuestionImage;
+            set
+            {
+                _blurQuestionImage = value;
+                if (value && _imageBlurRadius < 1.0)
+                {
+                    _imageBlurRadius = 20.0;
+                    OnPropertyChanged(nameof(ImageBlurRadius));
+                }
+                else if (!value && _imageBlurRadius > 0.0)
+                {
+                    _imageBlurRadius = 0.0;
+                    OnPropertyChanged(nameof(ImageBlurRadius));
+                }
+                OnPropertyChanged();
+            }
+        }
+
+        public double ImageBlurRadius
+        {
+            get => _imageBlurRadius;
+            set
+            {
+                _imageBlurRadius = Math.Clamp(value, 0.0, 45.0);
+                bool shouldBlur = _imageBlurRadius > 0.5;
+                if (_blurQuestionImage != shouldBlur)
+                {
+                    _blurQuestionImage = shouldBlur;
+                    OnPropertyChanged(nameof(BlurQuestionImage));
+                }
+                OnPropertyChanged();
+            }
+        }
+
+        public double ImageZoom
+        {
+            get => _imageZoom;
+            set
+            {
+                _imageZoom = Math.Clamp(value, 1.0, 3.5);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ImageZoomPercent));
+            }
+        }
+
+        [JsonIgnore]
+        public int ImageZoomPercent => (int)Math.Round(ImageZoom * 100.0);
+
+        public double ImageOffsetX
+        {
+            get => _imageOffsetX;
+            set { _imageOffsetX = Math.Clamp(value, -1.0, 1.0); OnPropertyChanged(); }
+        }
+
+        public double ImageOffsetY
+        {
+            get => _imageOffsetY;
+            set { _imageOffsetY = Math.Clamp(value, -1.0, 1.0); OnPropertyChanged(); }
+        }
+
+        public void ResetImageAdjustments()
+        {
+            ImageBlurRadius = 0;
+            ImageZoom = 1.0;
+            ImageOffsetX = 0;
+            ImageOffsetY = 0;
+        }
+
+        // ===== MULTIPLE CHOICE & TIMER =====
+        public bool IsMultipleChoice
+        {
+            get => _isMultipleChoice;
+            set { _isMultipleChoice = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasMultipleChoiceOptions)); }
+        }
+
+        public string OptionA { get => _optionA; set { _optionA = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(HasMultipleChoiceOptions)); } }
+        public string OptionB { get => _optionB; set { _optionB = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(HasMultipleChoiceOptions)); } }
+        public string OptionC { get => _optionC; set { _optionC = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(HasMultipleChoiceOptions)); } }
+        public string OptionD { get => _optionD; set { _optionD = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(HasMultipleChoiceOptions)); } }
+
+        public int CorrectOptionIndex
+        {
+            get => _correctOptionIndex;
+            set { _correctOptionIndex = Math.Clamp(value, 0, 3); OnPropertyChanged(); OnPropertyChanged(nameof(CorrectOptionLetter)); }
+        }
+
+        [JsonIgnore]
+        public string CorrectOptionLetter => CorrectOptionIndex switch { 0 => "A", 1 => "B", 2 => "C", 3 => "D", _ => "A" };
+
+        [JsonIgnore]
+        public bool HasMultipleChoiceOptions =>
+            IsMultipleChoice && (!string.IsNullOrWhiteSpace(OptionA) || !string.IsNullOrWhiteSpace(OptionB)
+                              || !string.IsNullOrWhiteSpace(OptionC) || !string.IsNullOrWhiteSpace(OptionD));
+
+        public int AnswerTimerSeconds
+        {
+            get => _answerTimerSeconds;
+            set { _answerTimerSeconds = Math.Clamp(value, 0, 300); OnPropertyChanged(); }
+        }
+
+        public bool HasCustomPoints
+        {
+            get => _hasCustomPoints;
+            set { _hasCustomPoints = value; OnPropertyChanged(); }
+        }
+
+        public (bool IsReady, string TooltipText) EvaluateReadiness(QuizFormat format)
+        {
+            var issues = new List<string>();
+            if (string.IsNullOrWhiteSpace(AnswerTitle))
+                issues.Add("Lösungstitel fehlt");
+
+            switch (format)
+            {
+                case QuizFormat.AudioVideo:
+                    if (!HasAudio) issues.Add("Frage-Audio fehlt");
+                    else if (!File.Exists(AudioFilePath)) issues.Add("Frage-Audio nicht gefunden");
+                    if (!HasRevealVideo) issues.Add("Auflösungs-Video fehlt");
+                    else if (!File.Exists(RevealVideoFilePath)) issues.Add("Auflösungs-Video nicht gefunden");
+                    break;
+
+                case QuizFormat.ImageQuiz:
+                    if (!HasQuestionImage) issues.Add("Frage-Bild fehlt");
+                    else if (!File.Exists(QuestionImagePath)) issues.Add("Frage-Bild nicht gefunden");
+                    if (HasRevealImage && !File.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
+                    break;
+
+                case QuizFormat.TextClassic:
+                    if (!HasQuestionPrompt) issues.Add("Fragetext fehlt");
+                    if (HasRevealImage && !File.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
+                    break;
+
+                case QuizFormat.MixedShow:
+                    if (!HasAnyQuestionContent) issues.Add("Kein Frage-Inhalt (Text, Bild oder Audio)");
+                    if (HasAudio && !File.Exists(AudioFilePath)) issues.Add("Audio-Datei nicht gefunden");
+                    if (HasRevealVideo && !File.Exists(RevealVideoFilePath)) issues.Add("Video-Datei nicht gefunden");
+                    if (HasQuestionImage && !File.Exists(QuestionImagePath)) issues.Add("Frage-Bild nicht gefunden");
+                    if (HasRevealImage && !File.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
+                    break;
+            }
+
+            if (issues.Count == 0)
+            {
+                return (true, $"✔ Kachel komplett ({Points} Pkt · {AnswerTitle})");
+            }
+
+            return (false, "⚠ Unvollständig: " + string.Join(" · ", issues));
+        }
+
+        private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif"
+        };
+
+        public static bool IsImageExtension(string? filePath) =>
+            !string.IsNullOrWhiteSpace(filePath) && ImageExtensions.Contains(Path.GetExtension(filePath));
+
+        [JsonIgnore] public bool HasQuestionPrompt => !string.IsNullOrWhiteSpace(QuestionPromptText);
+        [JsonIgnore] public bool HasQuestionImage => !string.IsNullOrWhiteSpace(QuestionImagePath);
+        [JsonIgnore] public bool HasRevealImage => !string.IsNullOrWhiteSpace(RevealImagePath);
+        [JsonIgnore] public string QuestionImageFileName => HasQuestionImage ? Path.GetFileName(QuestionImagePath) : "Kein Frage-Bild";
+        [JsonIgnore] public string RevealImageFileName => HasRevealImage ? Path.GetFileName(RevealImagePath) : "Kein Auflösungs-Bild";
+        [JsonIgnore] public bool HasAnyQuestionContent => HasAudio || HasQuestionImage || HasQuestionPrompt;
+        [JsonIgnore] public bool HasAnyRevealMedia => HasRevealVideo || HasRevealImage;
+
+        public string AnswerTitle
+        {
+            get => _answerTitle;
+            set
+            {
+                _answerTitle = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(MediaReadinessTooltip));
+            }
+        }
+
+        public string AnswerSubtitle
+        {
+            get => _answerSubtitle;
+            set { _answerSubtitle = value ?? string.Empty; OnPropertyChanged(); }
+        }
+
+        // Setzt alle Inhalte einer Kachel auf leer zurück (Punktwert & Bonus-Regel bleiben erhalten)
+        public void ClearContent()
+        {
+            AudioFilePath = string.Empty;
+            CueStartSeconds = 0;
+            CueEndSeconds = 0;
+            CueDurationSeconds = 0;
+            AudioVolume = 0.85f;
+            RevealVideoFilePath = string.Empty;
+            RevealStartSeconds = 0;
+            RevealEndSeconds = 0;
+            RevealVideoVolume = 0.85f;
+            QuestionPromptText = string.Empty;
+            QuestionImagePath = string.Empty;
+            RevealImagePath = string.Empty;
+            ResetImageAdjustments();
+            IsMultipleChoice = false;
+            OptionA = string.Empty;
+            OptionB = string.Empty;
+            OptionC = string.Empty;
+            OptionD = string.Empty;
+            CorrectOptionIndex = 0;
+            AnswerTimerSeconds = 0;
+            AnswerTitle = string.Empty;
+            AnswerSubtitle = string.Empty;
+            IsSpecialQuestion = false;
+            IsDoublePoints = false;
+            IsRiskQuestion = false;
+            IsAllTeamsBuzzer = false;
+            IsOneShotAudio = false;
+            SpecialQuestionNote = string.Empty;
+        }
+
+        // Tauscht den gesamten Fragen- & Medien-Inhalt zwischen zwei Kacheln (Punktwerte/Position bleiben je Kachel erhalten)
+        public static void SwapContent(QuestionTile a, QuestionTile b)
+        {
+            if (ReferenceEquals(a, b)) return;
+
+            (a.AudioFilePath, b.AudioFilePath) = (b.AudioFilePath, a.AudioFilePath);
+            (a.CueStartSeconds, b.CueStartSeconds) = (b.CueStartSeconds, a.CueStartSeconds);
+            (a.CueEndSeconds, b.CueEndSeconds) = (b.CueEndSeconds, a.CueEndSeconds);
+            (a.CueDurationSeconds, b.CueDurationSeconds) = (b.CueDurationSeconds, a.CueDurationSeconds);
+            (a.AudioVolume, b.AudioVolume) = (b.AudioVolume, a.AudioVolume);
+
+            (a.RevealVideoFilePath, b.RevealVideoFilePath) = (b.RevealVideoFilePath, a.RevealVideoFilePath);
+            (a.RevealStartSeconds, b.RevealStartSeconds) = (b.RevealStartSeconds, a.RevealStartSeconds);
+            (a.RevealEndSeconds, b.RevealEndSeconds) = (b.RevealEndSeconds, a.RevealEndSeconds);
+            (a.RevealVideoVolume, b.RevealVideoVolume) = (b.RevealVideoVolume, a.RevealVideoVolume);
+
+            (a.QuestionPromptText, b.QuestionPromptText) = (b.QuestionPromptText, a.QuestionPromptText);
+            (a.QuestionImagePath, b.QuestionImagePath) = (b.QuestionImagePath, a.QuestionImagePath);
+            (a.RevealImagePath, b.RevealImagePath) = (b.RevealImagePath, a.RevealImagePath);
+            (a.ImageBlurRadius, b.ImageBlurRadius) = (b.ImageBlurRadius, a.ImageBlurRadius);
+            (a.ImageZoom, b.ImageZoom) = (b.ImageZoom, a.ImageZoom);
+            (a.ImageOffsetX, b.ImageOffsetX) = (b.ImageOffsetX, a.ImageOffsetX);
+            (a.ImageOffsetY, b.ImageOffsetY) = (b.ImageOffsetY, a.ImageOffsetY);
+
+            (a.IsMultipleChoice, b.IsMultipleChoice) = (b.IsMultipleChoice, a.IsMultipleChoice);
+            (a.OptionA, b.OptionA) = (b.OptionA, a.OptionA);
+            (a.OptionB, b.OptionB) = (b.OptionB, a.OptionB);
+            (a.OptionC, b.OptionC) = (b.OptionC, a.OptionC);
+            (a.OptionD, b.OptionD) = (b.OptionD, a.OptionD);
+            (a.CorrectOptionIndex, b.CorrectOptionIndex) = (b.CorrectOptionIndex, a.CorrectOptionIndex);
+            (a.AnswerTimerSeconds, b.AnswerTimerSeconds) = (b.AnswerTimerSeconds, a.AnswerTimerSeconds);
+
+            (a.AnswerTitle, b.AnswerTitle) = (b.AnswerTitle, a.AnswerTitle);
+            (a.AnswerSubtitle, b.AnswerSubtitle) = (b.AnswerSubtitle, a.AnswerSubtitle);
+
+            bool aSpec = a.IsSpecialQuestion, bSpec = b.IsSpecialQuestion;
+            bool aDbl = a.IsDoublePoints, bDbl = b.IsDoublePoints;
+            bool aRisk = a.IsRiskQuestion, bRisk = b.IsRiskQuestion;
+            bool aBuzz = a.IsAllTeamsBuzzer, bBuzz = b.IsAllTeamsBuzzer;
+            bool aOne = a.IsOneShotAudio, bOne = b.IsOneShotAudio;
+            string aNote = a.SpecialQuestionNote, bNote = b.SpecialQuestionNote;
+
+            a.IsDoublePoints = bDbl; a.IsRiskQuestion = bRisk; a.IsAllTeamsBuzzer = bBuzz; a.IsOneShotAudio = bOne; a.SpecialQuestionNote = bNote; a.IsSpecialQuestion = bSpec;
+            b.IsDoublePoints = aDbl; b.IsRiskQuestion = aRisk; b.IsAllTeamsBuzzer = aBuzz; b.IsOneShotAudio = aOne; b.SpecialQuestionNote = aNote; b.IsSpecialQuestion = aSpec;
+        }
+
+        // Kopiert alle Inhalte aus einer Quell-Kachel (behält Ziel-ID, Punkte, Status & Position bei)
+        public void CopyContentFrom(QuestionTile source)
+        {
+            if (source == null || ReferenceEquals(this, source)) return;
+
+            AudioFilePath = source.AudioFilePath;
+            CueStartSeconds = source.CueStartSeconds;
+            CueEndSeconds = source.CueEndSeconds;
+            CueDurationSeconds = source.CueDurationSeconds;
+            AudioVolume = source.AudioVolume;
+
+            RevealVideoFilePath = source.RevealVideoFilePath;
+            RevealStartSeconds = source.RevealStartSeconds;
+            RevealEndSeconds = source.RevealEndSeconds;
+            RevealVideoVolume = source.RevealVideoVolume;
+
+            QuestionPromptText = source.QuestionPromptText;
+            QuestionImagePath = source.QuestionImagePath;
+            RevealImagePath = source.RevealImagePath;
+            ImageBlurRadius = source.ImageBlurRadius;
+            ImageZoom = source.ImageZoom;
+            ImageOffsetX = source.ImageOffsetX;
+            ImageOffsetY = source.ImageOffsetY;
+
+            IsMultipleChoice = source.IsMultipleChoice;
+            OptionA = source.OptionA;
+            OptionB = source.OptionB;
+            OptionC = source.OptionC;
+            OptionD = source.OptionD;
+            CorrectOptionIndex = source.CorrectOptionIndex;
+            AnswerTimerSeconds = source.AnswerTimerSeconds;
+
+            AnswerTitle = source.AnswerTitle;
+            AnswerSubtitle = source.AnswerSubtitle;
+
+            IsDoublePoints = source.IsDoublePoints;
+            IsRiskQuestion = source.IsRiskQuestion;
+            IsAllTeamsBuzzer = source.IsAllTeamsBuzzer;
+            IsOneShotAudio = source.IsOneShotAudio;
+            SpecialQuestionNote = source.SpecialQuestionNote;
+            IsSpecialQuestion = source.IsSpecialQuestion;
+        }
+
+        // ===== SONDERFRAGE-OPTIONEN =====
+        public bool IsSpecialQuestion
+        {
+            get => _isSpecialQuestion;
+            set
+            {
+                if (_isSpecialQuestion == value) return;
+                _isSpecialQuestion = value;
+                OnPropertyChanged();
+                NotifySpecialSummaryChanged();
+            }
+        }
+
+        public bool IsDoublePoints
+        {
+            get => _isDoublePoints;
+            set
+            {
+                if (_isDoublePoints == value) return;
+                _isDoublePoints = value;
+                if (value && !_isSpecialQuestion) IsSpecialQuestion = true;
+                OnPropertyChanged();
+                NotifySpecialSummaryChanged();
+            }
+        }
+
+        public bool IsRiskQuestion
+        {
+            get => _isRiskQuestion;
+            set
+            {
+                if (_isRiskQuestion == value) return;
+                _isRiskQuestion = value;
+                if (value && !_isSpecialQuestion) IsSpecialQuestion = true;
+                OnPropertyChanged();
+                NotifySpecialSummaryChanged();
+            }
+        }
+
+        public bool IsAllTeamsBuzzer
+        {
+            get => _isAllTeamsBuzzer;
+            set
+            {
+                if (_isAllTeamsBuzzer == value) return;
+                _isAllTeamsBuzzer = value;
+                if (value && !_isSpecialQuestion) IsSpecialQuestion = true;
+                OnPropertyChanged();
+                NotifySpecialSummaryChanged();
+            }
+        }
+
+        public bool IsOneShotAudio
+        {
+            get => _isOneShotAudio;
+            set
+            {
+                if (_isOneShotAudio == value) return;
+                _isOneShotAudio = value;
+                if (value && !_isSpecialQuestion) IsSpecialQuestion = true;
+                OnPropertyChanged();
+                NotifySpecialSummaryChanged();
+            }
+        }
+
+        public string SpecialQuestionNote
+        {
+            get => _specialQuestionNote;
+            set
+            {
+                _specialQuestionNote = value ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(_specialQuestionNote) && !_isSpecialQuestion)
+                {
+                    IsSpecialQuestion = true;
+                }
+                OnPropertyChanged();
+                NotifySpecialSummaryChanged();
+            }
+        }
+
+        [JsonIgnore]
+        public TileState State
+        {
+            get => _state;
+            set { _state = value; OnPropertyChanged(); }
+        }
+
+        [JsonIgnore]
+        public bool HasPenalty => EffectivePenalty > 0;
+
+        [JsonIgnore]
+        public int EffectivePoints => (IsSpecialQuestion && IsDoublePoints) ? Points * 2 : Points;
+
+        [JsonIgnore]
+        public int EffectivePenalty
+        {
+            get
+            {
+                int basePen = PenaltyOnWrong;
+                if (basePen <= 0) return 0;
+                return (IsSpecialQuestion && IsDoublePoints) ? basePen * 2 : basePen;
+            }
+        }
+
+        [JsonIgnore]
+        public string SpecialSummary
+        {
+            get
+            {
+                if (!IsSpecialQuestion) return string.Empty;
+                var tags = new List<string>();
+                if (IsDoublePoints) tags.Add("×2 Punkte");
+                if (IsRiskQuestion) tags.Add("Risiko-Minus");
+                if (IsAllTeamsBuzzer) tags.Add("Alle Teams / Buzzer");
+                if (IsOneShotAudio) tags.Add("Nur 1× Hören");
+                if (!string.IsNullOrWhiteSpace(SpecialQuestionNote)) tags.Add(SpecialQuestionNote.Trim());
+                return tags.Count > 0 ? string.Join(" · ", tags) : "Sonderfrage";
+            }
+        }
+
+        [JsonIgnore]
+        public bool HasAudio => !string.IsNullOrWhiteSpace(AudioFilePath);
+
+        [JsonIgnore]
+        public bool HasRevealVideo => !string.IsNullOrWhiteSpace(RevealVideoFilePath);
+
+        [JsonIgnore]
+        public bool IsAudioSourceVideo => IsVideoExtension(AudioFilePath);
+
+        public static bool IsVideoExtension(string? filePath) =>
+            !string.IsNullOrWhiteSpace(filePath) && VideoExtensions.Contains(Path.GetExtension(filePath));
+
+        [JsonIgnore]
+        public double EffectiveCueDurationSeconds =>
+            CueEndSeconds > CueStartSeconds
+                ? CueEndSeconds - CueStartSeconds
+                : CueDurationSeconds;
+
+        [JsonIgnore]
+        public double EffectiveRevealDurationSeconds =>
+            RevealEndSeconds > RevealStartSeconds
+                ? RevealEndSeconds - RevealStartSeconds
+                : 0;
+
+        [JsonIgnore]
+        public bool HasTrimRange =>
+            CueStartSeconds > 0.01 || CueEndSeconds > 0.01 || CueDurationSeconds > 0.01;
+
+        [JsonIgnore]
+        public string TrimSummary => FormatTrimSummary(HasAudio, CueStartSeconds, CueEndSeconds, CueDurationSeconds);
+
+        [JsonIgnore]
+        public string RevealTrimSummary => FormatTrimSummary(HasRevealVideo, RevealStartSeconds, RevealEndSeconds, 0);
+
+        [JsonIgnore]
+        public string AudioFileName =>
+            string.IsNullOrWhiteSpace(AudioFilePath) ? "Kein Frage-Audio" : Path.GetFileName(AudioFilePath);
+
+        [JsonIgnore]
+        public string RevealVideoFileName =>
+            string.IsNullOrWhiteSpace(RevealVideoFilePath) ? "Kein Auflösungs-Video" : Path.GetFileName(RevealVideoFilePath);
+
+        [JsonIgnore]
+        public string MediaReadinessTooltip =>
+            $"🎵 Audio: {AudioFileName}\n🎬 Video: {RevealVideoFileName}\n🖼️ Frage-Bild: {QuestionImageFileName}\n❓ Fragetext: {(HasQuestionPrompt ? "Vorhanden" : "Leer")}";
+
+        private static string FormatTrimSummary(bool hasFile, double start, double end, double fallbackDuration)
+        {
+            if (!hasFile) return "Keine Datei zugewiesen";
+            if (end > start)
+            {
+                double len = end - start;
+                return $"✂ {FormatTime(start)} → {FormatTime(end)} ({len:0.0}s)";
+            }
+            if (start > 0.01 && fallbackDuration > 0.01)
+            {
+                double computedEnd = start + fallbackDuration;
+                return $"✂ {FormatTime(start)} → {FormatTime(computedEnd)} ({fallbackDuration:0.0}s)";
+            }
+            if (start > 0.01)
+            {
+                return $"✂ Ab {FormatTime(start)} → Ende";
+            }
+            if (fallbackDuration > 0.01)
+            {
+                return $"✂ 00:00.0 → {FormatTime(fallbackDuration)} ({fallbackDuration:0.0}s)";
+            }
+            return "Volle Länge (ungeschnitten)";
+        }
+
+        private static string FormatTime(double seconds)
+        {
+            var ts = TimeSpan.FromSeconds(Math.Max(0, seconds));
+            return $"{(int)ts.TotalMinutes:00}:{ts.Seconds:00}.{ts.Milliseconds / 100}";
+        }
+
+        private void NotifySpecialSummaryChanged()
+        {
+            OnPropertyChanged(nameof(SpecialSummary));
+            OnPropertyChanged(nameof(EffectivePoints));
+            OnPropertyChanged(nameof(EffectivePenalty));
+            OnPropertyChanged(nameof(HasPenalty));
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+        protected void OnPropertyChanged([CallerMemberName] string? name = null) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+}

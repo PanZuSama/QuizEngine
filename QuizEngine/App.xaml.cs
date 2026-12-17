@@ -1,0 +1,81 @@
+using System;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
+using QuizEngine.Services;
+using QuizEngine.ViewModels;
+using QuizEngine.Views;
+
+namespace QuizEngine
+{
+    public partial class App : Application
+    {
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            // Globaler Absturz-Schutz für Live-Shows (protokolliert Fehler und verhindert stillen Datenverlust)
+            DispatcherUnhandledException += OnDispatcherUnhandledException;
+            AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+            TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+
+            base.OnStartup(e);
+
+            var hostVm = new MainHostViewModel();
+            var hostWindow = new HostWindow
+            {
+                DataContext = hostVm
+            };
+            hostWindow.Closed += (_, _) => hostVm.Dispose();
+            hostWindow.Show();
+
+            // Falls eine .quiz / .qez / .json / .zip / .csv Datei per Doppelklick übergeben wurde -> direkt öffnen!
+            bool openedFromArgs = false;
+            if (e.Args != null && e.Args.Length > 0)
+            {
+                string? candidate = null;
+                foreach (var arg in e.Args)
+                {
+                    if (!string.IsNullOrWhiteSpace(arg) && System.IO.File.Exists(arg) && FileAssociationService.IsSupportedOpenExtension(arg))
+                    {
+                        candidate = arg;
+                        break;
+                    }
+                }
+
+                if (candidate != null)
+                {
+                    openedFromArgs = hostVm.OpenFileFromCommandLine(candidate);
+                }
+            }
+
+            // Sonst prüfen, ob eine unterbrochene Live-Show oder ein Autosave-Entwurf wiederhergestellt werden kann
+            if (!openedFromArgs)
+            {
+                hostVm.CheckAndOfferStartupRecovery();
+            }
+        }
+
+        private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+        {
+            UserSettingsService.LogException("DispatcherUnhandledException", e.Exception);
+            StudioDialogWindow.Show(
+                $"Es ist ein unerwarteter Fehler aufgetreten:\n\n{e.Exception.Message}\n\n" +
+                $"Details wurden im Fehlerprotokoll gespeichert:\n{UserSettingsService.CrashLogFilePath}\n\n" +
+                "Die Anwendung versucht weiterzulaufen, damit dein Spielstand erhalten bleibt.",
+                "Fehler abgefangen",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            e.Handled = true;
+        }
+
+        private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+        {
+            UserSettingsService.LogException("AppDomainUnhandledException", e.ExceptionObject as Exception);
+        }
+
+        private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            UserSettingsService.LogException("UnobservedTaskException", e.Exception);
+            e.SetObserved();
+        }
+    }
+}

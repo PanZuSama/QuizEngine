@@ -1,0 +1,20 @@
+# .NET / Visual Studio / Build Artifacts
+bin/
+obj/
+publish/
+publish-small/
+out/
+TestResults/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.vscode/settings.json
+*.log
+
+# OS & Temp files
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.tmp

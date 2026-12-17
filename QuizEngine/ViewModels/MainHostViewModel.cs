@@ -1,0 +1,2792 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using QuizEngine.Helpers;
+using QuizEngine.Models;
+using QuizEngine.Services;
+using QuizEngine.Views;
+using Microsoft.Win32;
+
+namespace QuizEngine.ViewModels
+{
+    public enum StudioOverlayDrawer
+    {
+        None,
+        FileMenu,
+        BoardSetup,
+        AudioShow,
+        ShortcutsHelp
+    }
+
+    public class MainHostViewModel : ObservableObject, IDisposable
+    {
+        private readonly GameEngine _engine = new();
+        private readonly AudioEngine _audio = new();
+        private readonly SoundEffectEngine _sfx = new();
+        private readonly QuizStorageService _storage = new();
+        private readonly UserSettingsService _settingsService = new();
+        private readonly BuzzerWebServer _buzzerServer = new();
+        private readonly BuzzerTunnelService _buzzerTunnel = new();
+        private readonly UserAppSettings _userSettings;
+        private readonly DispatcherTimer _autosaveTimer;
+        private BitmapImage? _buzzerQrBitmap;
+        private bool _isTunnelStarting;
+
+        private StreamWindow? _streamWindow;
+        private QuizPackage _package = new();
+        private QuestionTile? _selectedTile;
+        private string? _currentQuizFilePath;
+        private bool _isDirty;
+        private bool _suppressDirtyTracking;
+        private int _activeStage; // 0 = Quiz-Format, 1 = Design-Studio, 2 = Editor-Board & Regie
+        private bool _isEditorMode = true;
+        private StudioOverlayDrawer _activeOverlayDrawer = StudioOverlayDrawer.None;
+        private bool _isTileInspectorOpen = true;
+        private int _tileInspectorTab; // 0 = Frage & Medien, 1 = Lösung & Regeln
+        private bool _useAudioCountdown;
+        private int _defaultQuestionTimerSeconds;
+
+        private AudioOutputDeviceInfo? _selectedStreamOutputDevice;
+        private AudioOutputDeviceInfo? _selectedHostMonitorDevice;
+        private double _audioPositionSeconds;
+        private double _audioDurationSeconds;
+        private double _audioPeakPercent;
+        private string _statusMessage = "Bereit – Wähle dein Quiz-Format, gestalte das Design oder lade ein Quiz-Paket.";
+
+        public StreamViewModel StreamVM { get; } = new();
+        public DesignStudioViewModel DesignStudio { get; }
+        public TileEditorViewModel TileEditor { get; }
+        public LiveShowController LiveShow { get; }
+
+        public ObservableCollection<Team> Teams { get; } = new();
+        public ObservableCollection<AudioOutputDeviceInfo> AvailableOutputDevices { get; } = new();
+        public ObservableCollection<string> RecentQuizFiles { get; } = new();
+        public ObservableCollection<Team> EligibleStealTeams => LiveShow.EligibleStealTeams;
+        public List<int> TimerPresetOptions { get; } = new() { 0, 15, 30, 45, 60 };
+        public List<string> MultipleChoiceLetters { get; } = new() { "A", "B", "C", "D" };
+
+        public QuizPackage Package
+        {
+            get => _package;
+            private set
+            {
+                if (ReferenceEquals(_package, value)) return;
+                DetachPackageSubscriptions(_package);
+                _package = value;
+                AttachPackageSubscriptions(_package);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(Design));
+                OnPropertyChanged(nameof(SelectedFormat));
+                OnPropertyChanged(nameof(WindowTitle));
+                DesignStudio?.RefreshFromPackage();
+            }
+        }
+
+        public QuizDesignSettings Design => Package.Design;
+
+        public bool IsDirty
+        {
+            get => _isDirty;
+            private set
+            {
+                if (_isDirty == value) return;
+                _isDirty = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(WindowTitle));
+            }
+        }
+
+        public string WindowTitle => string.IsNullOrWhiteSpace(Package.Title)
+            ? $"QuizEngine{(IsDirty ? " *" : "")}"
+            : $"QuizEngine – {Package.Title.Trim()}{(IsDirty ? " *" : "")}";
+
+        public string AppVersionText
+        {
+            get
+            {
+                var v = Assembly.GetExecutingAssembly().GetName().Version;
+                return v != null ? $"v{v.Major}.{v.Minor}.{v.Build}" : "v2.0.0";
+            }
+        }
+
+        public bool AreFileAssociationsRegistered => FileAssociationService.AreFileAssociationsRegistered();
+        public string FileAssociationButtonLabel => AreFileAssociationsRegistered
+            ? "✔  .quiz / .qez mit Windows verknüpft"
+            : "🔗  .quiz / .qez mit Windows verknüpfen";
+        public bool HasRecentQuizzes => RecentQuizFiles.Count > 0;
+        public bool IsStreamWindowOpen => _streamWindow != null && _streamWindow.IsLoaded;
+        public string StreamButtonLabel => IsStreamWindowOpen ? "🟢 Stream aktiv" : "📺 Stream";
+
+        // ===== 3-EBENEN NAVIGATION =====
+        public int ActiveStage
+        {
+            get => _activeStage;
+            set
+            {
+                int clamped = Math.Clamp(value, 0, 2);
+                if (_activeStage == clamped) return;
+                _activeStage = clamped;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsStageFormat));
+                OnPropertyChanged(nameof(IsStageDesign));
+                OnPropertyChanged(nameof(IsStageBoard));
+                if (_activeStage == 1) DesignStudio.LoadSlidersFromActiveColorSlot();
+            }
+        }
+
+        public bool IsStageFormat => ActiveStage == 0;
+        public bool IsStageDesign => ActiveStage == 1;
+        public bool IsStageBoard => ActiveStage == 2;
+
+        // ===== DRAWERS & INSPECTOR-TABS =====
+        public event Action<StudioOverlayDrawer>? OverlayDrawerChanged;
+
+        public StudioOverlayDrawer ActiveOverlayDrawer
+        {
+            get => _activeOverlayDrawer;
+            set
+            {
+                if (_activeOverlayDrawer == value) return;
+                _activeOverlayDrawer = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsAnyOverlayDrawerOpen));
+                OnPropertyChanged(nameof(IsFileMenuDrawerOpen));
+                OnPropertyChanged(nameof(IsBoardSetupDrawerOpen));
+                OnPropertyChanged(nameof(IsAudioShowDrawerOpen));
+                OnPropertyChanged(nameof(IsShortcutsDrawerOpen));
+                OverlayDrawerChanged?.Invoke(_activeOverlayDrawer);
+            }
+        }
+
+        public bool IsAnyOverlayDrawerOpen => ActiveOverlayDrawer != StudioOverlayDrawer.None;
+        public bool IsFileMenuDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.FileMenu;
+        public bool IsBoardSetupDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.BoardSetup;
+        public bool IsAudioShowDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.AudioShow;
+        public bool IsShortcutsDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.ShortcutsHelp;
+
+        public bool IsTileInspectorOpen
+        {
+            get => _isTileInspectorOpen;
+            set
+            {
+                if (_isTileInspectorOpen == value) return;
+                _isTileInspectorOpen = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowDockedTileInspector));
+            }
+        }
+
+        public bool ShowDockedTileInspector => IsEditorMode && IsTileInspectorOpen;
+
+        public int TileInspectorTab
+        {
+            get => _tileInspectorTab;
+            set
+            {
+                int c = Math.Clamp(value, 0, 1);
+                if (_tileInspectorTab == c) return;
+                _tileInspectorTab = c;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsInspectorTabMedia));
+                OnPropertyChanged(nameof(IsInspectorTabRules));
+            }
+        }
+
+        public bool IsInspectorTabMedia => TileInspectorTab == 0;
+        public bool IsInspectorTabRules => TileInspectorTab == 1;
+        public bool IsLiveActionDockVisible => IsLiveShowMode && (IsQuestionPhase || IsRevealPhase);
+
+        // ===== EBENE 1: QUIZ-FORMAT =====
+        public QuizFormat SelectedFormat
+        {
+            get => Package.Format;
+            set
+            {
+                if (Package.Format == value) return;
+                Package.Format = value;
+                ApplyDefaultCategoryTitlesIfUntouched(value);
+                MarkDirty();
+                OnPropertyChanged();
+                NotifyFormatProperties();
+                StatusMessage = $"Quiz-Format gewählt: {SelectedFormatDisplayName}";
+                SyncAll();
+            }
+        }
+
+        public string SelectedFormatDisplayName => SelectedFormat switch
+        {
+            QuizFormat.ImageQuiz => "🖼️ Bilder-Quiz",
+            QuizFormat.TextClassic => "❓ Klassisches Quiz",
+            QuizFormat.MixedShow => "✨ Show-Mix (Hybrid)",
+            _ => "🎵 Audio & Video"
+        };
+
+        public bool ShowAudioVideoEditor => SelectedFormat is QuizFormat.AudioVideo or QuizFormat.MixedShow;
+        public bool ShowImageEditor => SelectedFormat is QuizFormat.ImageQuiz or QuizFormat.MixedShow;
+        public bool ShowTextPromptEditor => SelectedFormat is QuizFormat.TextClassic or QuizFormat.MixedShow;
+        public bool ShowRevealImageEditor => SelectedFormat is QuizFormat.ImageQuiz or QuizFormat.TextClassic or QuizFormat.MixedShow;
+        public bool ShowLiveImageHintControls => (SelectedFormat is QuizFormat.ImageQuiz or QuizFormat.MixedShow) && IsQuestionPhase && (ActiveQuestion?.HasQuestionImage ?? false);
+
+        public string ShortcutFooterText => ShowAudioVideoEditor
+            ? "Leertaste: Play/Pause · R: Replay · T: Timer · 1/2: Richtig/Falsch · Enter: Weiter · Esc: Abbruch · Strg+Z/S"
+            : "T: Timer · H/Z: Bild-Tipps · 1/2: Richtig/Falsch · Enter: Weiter · Esc: Abbruch · Strg+Z/S";
+
+        // ===== AUDIO-GERÄTE & SFX =====
+        public AudioOutputDeviceInfo? SelectedStreamOutputDevice
+        {
+            get => _selectedStreamOutputDevice;
+            set
+            {
+                if (ReferenceEquals(_selectedStreamOutputDevice, value)) return;
+                _selectedStreamOutputDevice = value;
+                int dev = value?.DeviceNumber ?? -1;
+                _audio.OutputDeviceNumber = dev;
+                _sfx.OutputDeviceNumber = dev;
+                _userSettings.StreamOutputDeviceNumber = dev;
+                _settingsService.Save(_userSettings);
+                OnPropertyChanged();
+            }
+        }
+
+        public AudioOutputDeviceInfo? SelectedHostMonitorDevice
+        {
+            get => _selectedHostMonitorDevice;
+            set
+            {
+                if (ReferenceEquals(_selectedHostMonitorDevice, value)) return;
+                _selectedHostMonitorDevice = value;
+                _userSettings.HostMonitorDeviceNumber = value?.DeviceNumber ?? -1;
+                _settingsService.Save(_userSettings);
+                OnPropertyChanged();
+            }
+        }
+
+        public bool EnableSoundEffects
+        {
+            get => _sfx.IsEnabled;
+            set
+            {
+                if (_sfx.IsEnabled == value) return;
+                _sfx.IsEnabled = value;
+                _userSettings.EnableSoundEffects = value;
+                _settingsService.Save(_userSettings);
+                OnPropertyChanged();
+            }
+        }
+
+        public float SoundEffectsVolume
+        {
+            get => _sfx.Volume;
+            set
+            {
+                float c = Math.Clamp(value, 0f, 1f);
+                _sfx.Volume = c;
+                _userSettings.SoundEffectsVolume = c;
+                _settingsService.Save(_userSettings);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SoundEffectsVolumePercent));
+            }
+        }
+
+        public int SoundEffectsVolumePercent => (int)Math.Round(SoundEffectsVolume * 100f);
+
+        public bool StreamWindowTopmost
+        {
+            get => StreamVM.IsAlwaysOnTop;
+            set
+            {
+                StreamVM.IsAlwaysOnTop = value;
+                _userSettings.StreamWindowTopmost = value;
+                _settingsService.Save(_userSettings);
+                OnPropertyChanged();
+            }
+        }
+
+        public int DefaultQuestionTimerSeconds
+        {
+            get => _defaultQuestionTimerSeconds;
+            set
+            {
+                _defaultQuestionTimerSeconds = Math.Clamp(value, 0, 300);
+                _userSettings.DefaultQuestionTimerSeconds = _defaultQuestionTimerSeconds;
+                _settingsService.Save(_userSettings);
+                OnPropertyChanged();
+            }
+        }
+
+        // Proxy-Properties an LiveShowController für schlanke XAML-Bindings
+        public bool IsAnswerTimerRunning => LiveShow.IsAnswerTimerRunning;
+        public string AnswerTimerToggleLabel => LiveShow.AnswerTimerToggleLabel;
+        public bool IsAudioCountdownActive => LiveShow.IsAudioCountdownActive;
+        public string CountdownStatusText => LiveShow.CountdownStatusText;
+        public bool IsRollingStartingTeam => LiveShow.IsRollingStartingTeam;
+        public string StartingTeamStatusText => LiveShow.StartingTeamStatusText;
+        public bool IsOneShotReplayBlocked => LiveShow.IsOneShotReplayBlocked;
+
+        // ===== SELECTED TILE & EDITOR =====
+        public QuestionTile? SelectedTile
+        {
+            get => _selectedTile;
+            set
+            {
+                if (_selectedTile != null) _selectedTile.PropertyChanged -= OnSelectedTilePropertyChanged;
+                _selectedTile = value;
+                if (_selectedTile != null) _selectedTile.PropertyChanged += OnSelectedTilePropertyChanged;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsSelectedTileInBonusCategory));
+                OnPropertyChanged(nameof(IsSelectedTileRegular));
+                OnPropertyChanged(nameof(SelectedTileCategoryTitle));
+                OnPropertyChanged(nameof(SelectedTileContextHeader));
+                OnPropertyChanged(nameof(SelectedTileIndexLabel));
+            }
+        }
+
+        public string SelectedTileCategoryTitle
+        {
+            get
+            {
+                if (SelectedTile == null) return "–";
+                var cat = Package.Categories.FirstOrDefault(c => c.Questions.Contains(SelectedTile));
+                return string.IsNullOrWhiteSpace(cat?.Title) ? "Kategorie" : cat.Title;
+            }
+        }
+
+        public string SelectedTileContextHeader => SelectedTile == null
+            ? "Keine Kachel"
+            : $"{SelectedTileCategoryTitle} · {SelectedTile.Points} Pkt";
+
+        public string SelectedTileIndexLabel
+        {
+            get
+            {
+                var all = Package.AllTiles.ToList();
+                if (SelectedTile == null || all.Count == 0) return string.Empty;
+                int idx = all.IndexOf(SelectedTile);
+                return idx >= 0 ? $"Kachel {idx + 1} / {all.Count}" : string.Empty;
+            }
+        }
+
+        // ===== LIVE SHOW-READINESS & FORTSCHRITT =====
+        public int TotalTilesCount => Package.AllTiles.Count();
+        public int ReadyTilesCount => Package.AllTiles.Count(t => t.EvaluateReadiness(SelectedFormat).IsReady);
+        public bool AreAllTilesReady => TotalTilesCount > 0 && ReadyTilesCount == TotalTilesCount;
+        public string ReadinessPillLabel => AreAllTilesReady
+            ? $"✔ {ReadyTilesCount}/{TotalTilesCount} bereit"
+            : $"⚠ {ReadyTilesCount}/{TotalTilesCount} bereit";
+        public string LiveProgressSummary => $"Gespielt: {_engine.PlayedQuestionsCount} / {_engine.TotalQuestionsCount}";
+        public bool HasLiveShowProgress => !IsSetupPhase && (_engine.PlayedQuestionsCount > 0 || Teams.Any(t => t.Score != 0));
+        public bool ShowTeamBuzzerKeyBadges => EnableKeyboardBuzzer && (EnableGlobalBuzzer || EnableAnswerSteal || IsBuzzerActiveForCurrentQuestion || IsStealRoundActive);
+        public string PreviewAudioButtonLabel => IsAudioPlaying && IsEditorMode ? "⏹ Stopp" : "🎧 Hören";
+
+        private void OnSelectedTilePropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(QuestionTile.State)) return;
+            MarkDirty();
+            NotifyReadinessChanged();
+
+            if (e.PropertyName == nameof(QuestionTile.Points))
+            {
+                OnPropertyChanged(nameof(SelectedTileContextHeader));
+                if (SelectedTile != null && IsSelectedTileRegular)
+                {
+                    SelectedTile.HasCustomPoints = true;
+                }
+            }
+
+            if (e.PropertyName is nameof(QuestionTile.IsSpecialQuestion) or nameof(QuestionTile.IsRiskQuestion))
+            {
+                Package.ApplyRightmostBonusRule(forceUpdateRightmost: false);
+                StreamVM.SyncFromEngine(_engine);
+            }
+            else if (e.PropertyName is nameof(QuestionTile.IsDoublePoints)
+                or nameof(QuestionTile.IsAllTeamsBuzzer)
+                or nameof(QuestionTile.IsOneShotAudio)
+                or nameof(QuestionTile.SpecialQuestionNote)
+                or nameof(QuestionTile.IsMultipleChoice)
+                or nameof(QuestionTile.OptionA)
+                or nameof(QuestionTile.OptionB)
+                or nameof(QuestionTile.OptionC)
+                or nameof(QuestionTile.OptionD)
+                or nameof(QuestionTile.CorrectOptionIndex))
+            {
+                StreamVM.SyncFromEngine(_engine);
+            }
+            else if (e.PropertyName == nameof(QuestionTile.AudioVolume) && SelectedTile != null)
+            {
+                if (IsEditorMode || IsSetupPhase || ReferenceEquals(ActiveQuestion, SelectedTile))
+                {
+                    SyncHostAudioVolume(SelectedTile.AudioVolume);
+                }
+            }
+            else if (e.PropertyName == nameof(QuestionTile.RevealVideoVolume) && SelectedTile != null)
+            {
+                if (IsRevealPhase && ReferenceEquals(ActiveQuestion, SelectedTile))
+                {
+                    StreamVM.SetRevealVideoVolume(SelectedTile.RevealVideoVolume);
+                    SyncHostAudioVolume(SelectedTile.RevealVideoVolume);
+                }
+            }
+        }
+
+        public bool IsSelectedTileInBonusCategory => Package.IsTileInRightmostCategory(SelectedTile);
+        public bool IsSelectedTileRegular => SelectedTile != null && !IsSelectedTileInBonusCategory;
+
+        public bool IsEditorMode
+        {
+            get => _isEditorMode;
+            set
+            {
+                if (_isEditorMode == value) return;
+                _isEditorMode = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsLiveShowMode));
+                OnPropertyChanged(nameof(ShowDockedTileInspector));
+                OnPropertyChanged(nameof(IsLiveActionDockVisible));
+                OnPropertyChanged(nameof(PreviewAudioButtonLabel));
+            }
+        }
+
+        public bool IsLiveShowMode => !IsEditorMode;
+
+        public bool UseAudioCountdown
+        {
+            get => _useAudioCountdown;
+            set
+            {
+                _useAudioCountdown = value;
+                _userSettings.UseAudioCountdown = value;
+                _settingsService.Save(_userSettings);
+                OnPropertyChanged();
+                StatusMessage = value
+                    ? "Frage-Audio startet ab sofort mit 5-Sekunden-Vorlauf (Countdown)."
+                    : "Frage-Audio startet manuell per Leertaste / ▶ Play (kein Autostart).";
+            }
+        }
+
+        public bool IsAudioTestRunning => _audio.IsAudioTestRunning;
+        public string AudioTestButtonLabel => IsAudioTestRunning ? "⏹ Audio-Test stoppen" : "🔊 Stream Audio-Test";
+
+        // ===== BOARD DIMENSIONEN =====
+        public int CategoryCount
+        {
+            get => Package.Categories.Count;
+            set
+            {
+                if (!IsSetupPhase && !IsEditorMode) return;
+                Package.ResizeBoard(value, QuestionsPerCategory);
+                if (SelectedTile == null || !Package.AllTiles.Contains(SelectedTile))
+                    SelectedTile = Package.AllTiles.FirstOrDefault();
+                MarkDirty();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(TotalQuestionsInfo));
+                OnPropertyChanged(nameof(IsSelectedTileInBonusCategory));
+                OnPropertyChanged(nameof(IsSelectedTileRegular));
+                StatusMessage = HasBonusCategory
+                    ? $"Board auf {Package.Categories.Count} Kategorien angepasst (Bonus-Kategorie bleibt ganz rechts)."
+                    : $"Board auf {Package.Categories.Count} Kategorien angepasst.";
+                SyncAll();
+            }
+        }
+
+        public int QuestionsPerCategory
+        {
+            get => Package.Categories.FirstOrDefault()?.Questions.Count ?? 5;
+            set
+            {
+                Package.ResizeBoard(CategoryCount, value);
+                if (SelectedTile == null || !Package.AllTiles.Contains(SelectedTile))
+                    SelectedTile = Package.AllTiles.FirstOrDefault();
+                MarkDirty();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(TotalQuestionsInfo));
+                OnPropertyChanged(nameof(IsSelectedTileInBonusCategory));
+                OnPropertyChanged(nameof(IsSelectedTileRegular));
+                SyncAll();
+            }
+        }
+
+        public int PointStep
+        {
+            get => Package.PointStep;
+            set
+            {
+                int clamped = Math.Max(10, value);
+                if (Package.PointStep == clamped) return;
+
+                bool overwriteCustom = false;
+                if (Package.HasAnyCustomPointTiles())
+                {
+                    var res = StudioDialogWindow.Show(
+                        "Einzelne Kacheln haben manuell angepasste Punktwerte.\nSollen auch diese Kacheln auf die neue Punktestaffel zurückgesetzt werden?",
+                        "Manuelle Punktwerte beibehalten?",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Question);
+                    overwriteCustom = res == MessageBoxResult.Yes;
+                }
+
+                Package.PointStep = clamped;
+                Package.RecalculatePointsAndPenalties(overwriteCustom);
+                MarkDirty();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(StepPlusLabel));
+                OnPropertyChanged(nameof(StepMinusLabel));
+                SyncAll();
+            }
+        }
+
+        public string StepPlusLabel => $"+{PointStep}";
+        public string StepMinusLabel => $"-{PointStep}";
+
+        public bool HasBonusCategory
+        {
+            get => Package.HasBonusCategory;
+            set
+            {
+                if (Package.HasBonusCategory == value) return;
+                Package.HasBonusCategory = value;
+                Package.ApplyRightmostBonusRule(forceUpdateRightmost: true);
+                MarkDirty();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsSelectedTileInBonusCategory));
+                OnPropertyChanged(nameof(IsSelectedTileRegular));
+                StatusMessage = value
+                    ? $"Bonus-Kategorie (ganz rechts) aktiviert – alle Fragen dort haben Wert {Package.MinusValue} (±)."
+                    : "Bonus-Kategorie deaktiviert – alle Kategorien laufen regulär ohne automatische Minuspunkte.";
+                SyncAll();
+            }
+        }
+
+        public int MinusValue
+        {
+            get => Package.MinusValue;
+            set
+            {
+                Package.MinusValue = value;
+                Package.ApplyRightmostBonusRule(forceUpdateRightmost: true);
+                MarkDirty();
+                OnPropertyChanged();
+                StatusMessage = $"Minus-Wert der ganz rechten Bonus-Kategorie auf {Package.MinusValue} gesetzt.";
+                SyncAll();
+            }
+        }
+
+        public string TotalQuestionsInfo =>
+            $"{CategoryCount} Kategorien × {QuestionsPerCategory} Fragen = {Package.AllTiles.Count()} Kacheln";
+
+        public GamePhase Phase => _engine.Phase;
+        public bool IsSetupPhase => Phase == GamePhase.Setup;
+        public bool IsBoardPhase => Phase == GamePhase.Board;
+        public bool IsQuestionPhase => Phase == GamePhase.Question;
+        public bool IsRevealPhase => Phase == GamePhase.Reveal;
+        public bool IsFinishedPhase => Phase == GamePhase.Finished;
+        public bool CanMoveCategories => !IsQuestionPhase && !IsRevealPhase;
+
+        // ===== BUZZER & SPOILERFREIES ANTWORT-KLAUEN (STEAL) =====
+        public bool EnableAnswerSteal
+        {
+            get => Package.EnableAnswerSteal;
+            set
+            {
+                if (Package.EnableAnswerSteal == value) return;
+                Package.EnableAnswerSteal = value;
+                MarkDirty();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowStealOrBuzzerPanel));
+                StatusMessage = value
+                    ? "⚡ Antwort klauen (Steal) aktiviert: Bei falscher Antwort bleibt die Lösung verdeckt und andere Teams können abstauben!"
+                    : "Antwort klauen deaktiviert – nach falscher Antwort erfolgt direkt die Auflösung.";
+                SyncAll();
+            }
+        }
+
+        public bool StealHalfPoints
+        {
+            get => Package.StealHalfPoints;
+            set
+            {
+                if (Package.StealHalfPoints == value) return;
+                Package.StealHalfPoints = value;
+                MarkDirty();
+                OnPropertyChanged();
+                StatusMessage = value
+                    ? "Abstauber-Regel: Erfolgreiches Antwort-Klauen bringt 50% der Punkte."
+                    : "Abstauber-Regel: Erfolgreiches Antwort-Klauen bringt 100% der Punkte.";
+            }
+        }
+
+        public bool EnableGlobalBuzzer
+        {
+            get => Package.EnableGlobalBuzzer;
+            set
+            {
+                if (Package.EnableGlobalBuzzer == value) return;
+                Package.EnableGlobalBuzzer = value;
+                MarkDirty();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsBuzzerActiveForCurrentQuestion));
+                OnPropertyChanged(nameof(ShowStealOrBuzzerPanel));
+                StatusMessage = value
+                    ? "🔔 Globaler Buzzer-Modus aktiv: Alle Teams können bei jeder Frage buzzern!"
+                    : "Globaler Buzzer-Modus aus (Buzzer nur noch bei Sonderfragen „Alle Teams“ oder im Steal).";
+                SyncAll();
+            }
+        }
+
+        public bool PauseAudioOnBuzz
+        {
+            get => Package.PauseAudioOnBuzz;
+            set
+            {
+                if (Package.PauseAudioOnBuzz == value) return;
+                Package.PauseAudioOnBuzz = value;
+                MarkDirty();
+                OnPropertyChanged();
+            }
+        }
+
+        public bool EnableKeyboardBuzzer
+        {
+            get => Package.EnableKeyboardBuzzer;
+            set
+            {
+                if (Package.EnableKeyboardBuzzer == value) return;
+                Package.EnableKeyboardBuzzer = value;
+                MarkDirty();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowTeamBuzzerKeyBadges));
+            }
+        }
+
+        public bool IsBuzzerActiveForCurrentQuestion => IsQuestionPhase && LiveShow.IsBuzzerModeQuestion(ActiveQuestion);
+        public bool IsStealRoundActive => LiveShow.IsStealRoundActive;
+        public bool IsBuzzerArmed => LiveShow.IsBuzzerArmed;
+        public bool HasBuzzerWinner => LiveShow.HasBuzzerWinner;
+        public BuzzerEntry? ActiveBuzzerWinner => LiveShow.ActiveBuzzerWinner;
+        public ObservableCollection<BuzzerEntry> BuzzerQueue => LiveShow.BuzzerQueue;
+        public string BuzzerDockHeadline => LiveShow.BuzzerDockHeadline;
+        public string BuzzerWinnerSummary => LiveShow.BuzzerWinnerSummary;
+        public string BuzzerArmToggleLabel => LiveShow.BuzzerArmToggleLabel;
+
+        // Wird STRIKT nur angezeigt, wenn Buzzer (global oder Sonderfrage) oder Steal-Runde tatsächlich aktiv ist!
+        public bool ShowStealOrBuzzerPanel =>
+            IsQuestionPhase && (IsBuzzerActiveForCurrentQuestion || IsStealRoundActive);
+
+        public bool ShowLiveMultipleChoicePanel =>
+            IsQuestionPhase && (ActiveQuestion?.HasMultipleChoiceOptions ?? false);
+
+        public int SelectedMultipleChoiceIndex => StreamVM.SelectedMultipleChoiceIndex;
+        public bool HasSelectedMultipleChoice => StreamVM.HasSelectedMultipleChoice;
+
+        public string SelectedMcHostHint
+        {
+            get
+            {
+                if (ActiveQuestion == null || SelectedMultipleChoiceIndex < 0)
+                    return "1. Klick = Antwort einloggen";
+                string letter = SelectedMultipleChoiceIndex switch { 0 => "A", 1 => "B", 2 => "C", 3 => "D", _ => "?" };
+                return SelectedMultipleChoiceIndex == ActiveQuestion.CorrectOptionIndex
+                    ? $"Eingeloggt: {letter} (✔ richtig)"
+                    : $"Eingeloggt: {letter} (✖ falsch)";
+            }
+        }
+
+        public bool IsSelectedMcCorrect =>
+            ActiveQuestion != null && SelectedMultipleChoiceIndex >= 0 && SelectedMultipleChoiceIndex == ActiveQuestion.CorrectOptionIndex;
+
+        public bool CanEvaluatePrimaryAnswer => IsQuestionPhase && (!IsStealRoundActive || HasBuzzerWinner);
+        public bool CanEvaluateWrongAnswer => CanEvaluatePrimaryAnswer || (IsQuestionPhase && IsStealRoundActive && HasSelectedMultipleChoice);
+
+        public string AnswerCorrectButtonLabel => ActiveBuzzerWinner != null
+            ? $"✔ Richtig: {ActiveBuzzerWinner.TeamName}"
+            : "✔ Richtig (1)";
+
+        public string AnswerWrongButtonLabel => ActiveBuzzerWinner != null
+            ? $"✖ Falsch: {ActiveBuzzerWinner.TeamName}"
+            : "✖ Falsch (2)";
+
+        // ===== WEB-BUZZER SERVER, QR-CODE & DISCORD-TUNNEL =====
+        public bool IsBuzzerServerRunning => _buzzerServer.IsRunning;
+        public string BuzzerServerButtonLabel => IsBuzzerServerRunning ? "⏹ Web-Buzzer stoppen" : "▶ Web-Buzzer starten";
+        public string BuzzerLanUrl => _buzzerServer.LocalLanUrl;
+        public string BuzzerPublicUrl => _buzzerTunnel.PublicUrl;
+        public bool HasBuzzerPublicUrl => !string.IsNullOrWhiteSpace(BuzzerPublicUrl);
+        public string BuzzerActiveJoinUrl => HasBuzzerPublicUrl ? BuzzerPublicUrl : BuzzerLanUrl;
+        public bool HasBuzzerJoinUrl => !string.IsNullOrWhiteSpace(BuzzerActiveJoinUrl);
+        public string BuzzerTunnelStatus => _buzzerTunnel.StatusText;
+        public bool IsBuzzerTunnelRunning => _buzzerTunnel.IsRunning;
+        public bool IsTunnelStarting { get => _isTunnelStarting; private set { if (_isTunnelStarting != value) { _isTunnelStarting = value; OnPropertyChanged(); OnPropertyChanged(nameof(BuzzerTunnelButtonLabel)); } } }
+        public string BuzzerTunnelButtonLabel => IsTunnelStarting
+            ? "⏳ Verbinde Tunnel…"
+            : (IsBuzzerTunnelRunning ? "⏹ Discord-Link stoppen" : "🌐 Discord-Internet-Link");
+        public BitmapImage? BuzzerQrBitmap { get => _buzzerQrBitmap; private set { if (!ReferenceEquals(_buzzerQrBitmap, value)) { _buzzerQrBitmap = value; OnPropertyChanged(); } } }
+        public int ConnectedBuzzerPlayersCount => _buzzerServer.ConnectedPlayersCount;
+        public string ConnectedBuzzerPlayersBadge => IsBuzzerServerRunning
+            ? (ConnectedBuzzerPlayersCount == 1 ? "🟢 1 Buzzer verbunden" : $"🟢 {ConnectedBuzzerPlayersCount} Buzzer verbunden")
+            : "⚪ Server gestoppt";
+
+        public bool ShowBuzzerQrOnStream
+        {
+            get => StreamVM.ShowBuzzerQrOverlay;
+            set
+            {
+                if (StreamVM.ShowBuzzerQrOverlay == value) return;
+                StreamVM.ShowBuzzerQrOverlay = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public Team? CurrentTeam =>
+            (Teams.Count > 0 && _engine.CurrentTeamIndex < Teams.Count)
+                ? Teams[_engine.CurrentTeamIndex]
+                : null;
+
+        public QuestionTile? ActiveQuestion => _engine.ActiveQuestion;
+        public bool CanUndo => _engine.CanUndo;
+        public bool IsAudioPlaying => _audio.IsPlaying;
+        public string PlayPauseLabel => IsAudioPlaying ? "⏸ Pause" : "▶ Play";
+
+        public double AudioPeakPercent { get => _audioPeakPercent; private set { _audioPeakPercent = value; OnPropertyChanged(); } }
+
+        public float AudioVolume
+        {
+            get => _audio.Volume;
+            set
+            {
+                float clamped = Math.Clamp(value, 0f, 1f);
+                _audio.Volume = clamped;
+                StreamVM.SetRevealVideoVolume(clamped);
+
+                if ((IsEditorMode || IsSetupPhase) && !IsAudioTestRunning && SelectedTile != null && Math.Abs(SelectedTile.AudioVolume - clamped) > 0.005f)
+                {
+                    SelectedTile.AudioVolume = clamped;
+                }
+
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(AudioVolumePercent));
+            }
+        }
+
+        public int AudioVolumePercent => (int)Math.Round(AudioVolume * 100f);
+
+        public double AudioPositionSeconds
+        {
+            get => _audioPositionSeconds;
+            set
+            {
+                if (Math.Abs(_audioPositionSeconds - value) > 0.25)
+                {
+                    if (IsRevealPhase && StreamVM.HasRevealVideo)
+                        StreamVM.SeekRevealVideo(value);
+                    else
+                        _audio.Seek(value);
+                }
+                _audioPositionSeconds = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(AudioTimeFormatted));
+            }
+        }
+
+        public double AudioDurationSeconds
+        {
+            get => _audioDurationSeconds;
+            private set { _audioDurationSeconds = value; OnPropertyChanged(); OnPropertyChanged(nameof(AudioTimeFormatted)); }
+        }
+
+        public string AudioTimeFormatted =>
+            $"{TimeSpan.FromSeconds(AudioPositionSeconds):mm\\:ss} / {TimeSpan.FromSeconds(AudioDurationSeconds):mm\\:ss}";
+
+        public string StatusMessage { get => _statusMessage; set { _statusMessage = value; OnPropertyChanged(); } }
+
+        // ===== COMMANDS =====
+        public ICommand OpenStreamWindowCommand { get; }
+        public ICommand ToggleStreamBorderlessCommand { get; }
+        public ICommand SelectStageCommand { get; }
+        public ICommand SelectFormatCommand { get; }
+        public ICommand OpenDrawerCommand { get; }
+        public ICommand CloseDrawersCommand { get; }
+        public ICommand ToggleTileInspectorCommand { get; }
+        public ICommand SelectInspectorTabCommand { get; }
+        public ICommand SelectPreviousTileCommand { get; }
+        public ICommand SelectNextTileCommand { get; }
+        public ICommand JumpToNextIncompleteTileCommand { get; }
+        public ICommand CopyTileCommand { get; }
+        public ICommand PasteTileCommand { get; }
+        public ICommand ToggleTileSpecialCommand { get; }
+        public ICommand ClearSpecificTileCommand { get; }
+        public ICommand TrimSpecificTileCommand { get; }
+        public ICommand ToggleTilePlayedStateCommand { get; }
+        public ICommand AutoGainSelectedTileAudioCommand { get; }
+        public ICommand SetEditorModeCommand { get; }
+        public ICommand BrowseQuestionImageCommand { get; }
+        public ICommand ClearQuestionImageCommand { get; }
+        public ICommand ResetImageAdjustmentsCommand { get; }
+        public ICommand LiveReduceImageBlurCommand { get; }
+        public ICommand LiveZoomOutImageCommand { get; }
+        public ICommand BrowseRevealImageCommand { get; }
+        public ICommand ClearRevealImageCommand { get; }
+        public ICommand ClearSelectedTileCommand { get; }
+        public ICommand RollStartingTeamCommand { get; }
+        public ICommand ToggleAudioTestCommand { get; }
+        public ICommand AddTeamCommand { get; }
+        public ICommand RemoveTeamCommand { get; }
+        public ICommand CycleTeamColorCommand { get; }
+        public ICommand CycleCategoryColorCommand { get; }
+        public ICommand StartGameCommand { get; }
+        public ICommand BackToSetupCommand { get; }
+        public ICommand TileClickCommand { get; }
+        public ICommand AnswerCorrectCommand { get; }
+        public ICommand AnswerWrongCommand { get; }
+        public ICommand SelectMultipleChoiceOptionCommand { get; }
+        public ICommand AwardTeamDirectlyCommand { get; }
+        public ICommand RevealWithoutWinnerCommand { get; }
+        public ICommand ToggleBuzzerArmCommand { get; }
+        public ICommand ResetBuzzerCommand { get; }
+        public ICommand ToggleBuzzerServerCommand { get; }
+        public ICommand ToggleBuzzerTunnelCommand { get; }
+        public ICommand CopyBuzzerUrlCommand { get; }
+        public ICommand CancelQuestionCommand { get; }
+        public ICommand ReturnToBoardCommand { get; }
+        public ICommand UndoCommand { get; }
+        public ICommand ActivateTeamCommand { get; }
+        public ICommand AddStepPointsCommand { get; }
+        public ICommand SubtractStepPointsCommand { get; }
+        public ICommand PlayPauseAudioCommand { get; }
+        public ICommand ReplayAudioCommand { get; }
+        public ICommand StopAudioCommand { get; }
+        public ICommand ForceUnlockOneShotCommand { get; }
+        public ICommand ToggleAnswerTimerCommand { get; }
+        public ICommand ResetAnswerTimerCommand { get; }
+        public ICommand BrowseAudioForSelectedTileCommand { get; }
+        public ICommand PreviewSelectedTileAudioCommand { get; }
+        public ICommand TrimSelectedTileMediaCommand { get; }
+        public ICommand BrowseRevealVideoForSelectedTileCommand { get; }
+        public ICommand TrimSelectedTileRevealVideoCommand { get; }
+        public ICommand MoveCategoryLeftCommand { get; }
+        public ICommand MoveCategoryRightCommand { get; }
+        public ICommand IncrementCategoryCountCommand { get; }
+        public ICommand DecrementCategoryCountCommand { get; }
+        public ICommand IncrementQuestionsPerCategoryCommand { get; }
+        public ICommand DecrementQuestionsPerCategoryCommand { get; }
+        public ICommand IncrementPointStepCommand { get; }
+        public ICommand DecrementPointStepCommand { get; }
+        public ICommand IncrementMinusValueCommand { get; }
+        public ICommand DecrementMinusValueCommand { get; }
+        public ICommand RunQuizCheckCommand { get; }
+        public ICommand SaveQuizCommand { get; }
+        public ICommand SaveQuizAsCommand { get; }
+        public ICommand LoadQuizCommand { get; }
+        public ICommand OpenRecentQuizCommand { get; }
+        public ICommand ExportZipCommand { get; }
+        public ICommand ImportZipCommand { get; }
+        public ICommand ExportCsvCommand { get; }
+        public ICommand ImportCsvCommand { get; }
+        public ICommand NewQuizCommand { get; }
+        public ICommand ToggleFileAssociationsCommand { get; }
+        public ICommand ShowAboutDialogCommand { get; }
+
+        public MainHostViewModel()
+        {
+            _userSettings = _settingsService.Load();
+            _useAudioCountdown = _userSettings.UseAudioCountdown;
+            _defaultQuestionTimerSeconds = _userSettings.DefaultQuestionTimerSeconds;
+            _sfx.IsEnabled = _userSettings.EnableSoundEffects;
+            _sfx.Volume = _userSettings.SoundEffectsVolume;
+            StreamVM.IsAlwaysOnTop = _userSettings.StreamWindowTopmost;
+
+            foreach (var recent in _userSettings.RecentQuizFiles)
+                RecentQuizFiles.Add(recent);
+
+            foreach (var dev in AudioEngine.GetOutputDevices())
+                AvailableOutputDevices.Add(dev);
+
+            _selectedStreamOutputDevice = AvailableOutputDevices.FirstOrDefault(d => d.DeviceNumber == _userSettings.StreamOutputDeviceNumber)
+                                          ?? AvailableOutputDevices.FirstOrDefault();
+            _selectedHostMonitorDevice = AvailableOutputDevices.FirstOrDefault(d => d.DeviceNumber == _userSettings.HostMonitorDeviceNumber)
+                                         ?? AvailableOutputDevices.FirstOrDefault();
+            _audio.OutputDeviceNumber = _selectedStreamOutputDevice?.DeviceNumber ?? -1;
+            _sfx.OutputDeviceNumber = _audio.OutputDeviceNumber;
+
+            DesignStudio = new DesignStudioViewModel(
+                () => Package.Design,
+                msg => StatusMessage = msg,
+                () => { MarkDirty(); SyncAll(); });
+
+            LiveShow = new LiveShowController(
+                _engine,
+                _audio,
+                _sfx,
+                StreamVM,
+                Teams,
+                () => Package,
+                msg => StatusMessage = msg,
+                SyncAll,
+                () => OnPropertyChanged(nameof(CurrentTeam)));
+
+            LiveShow.PropertyChanged += (_, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.PropertyName))
+                    OnPropertyChanged(e.PropertyName);
+                if (e.PropertyName is nameof(LiveShowController.ActiveBuzzerWinner)
+                    or nameof(LiveShowController.IsStealRoundActive)
+                    or nameof(LiveShowController.IsBuzzerArmed))
+                {
+                    OnPropertyChanged(nameof(ShowStealOrBuzzerPanel));
+                    OnPropertyChanged(nameof(CanEvaluatePrimaryAnswer));
+                    OnPropertyChanged(nameof(AnswerCorrectButtonLabel));
+                    OnPropertyChanged(nameof(AnswerWrongButtonLabel));
+                }
+            };
+
+            LiveShow.BuzzerLocked += _ =>
+            {
+                if (PauseAudioOnBuzz && _audio.IsPlaying)
+                {
+                    _audio.TogglePlayPause();
+                }
+                SyncAll();
+            };
+
+            LiveShow.BuzzerStateChanged += PushBuzzerWebState;
+
+            _buzzerServer.BuzzReceived += (teamId, playerName, ticks) =>
+            {
+                void Process()
+                {
+                    LiveShow.TryRegisterBuzz(teamId, playerName, "Web", ticks);
+                }
+
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess())
+                    dispatcher.BeginInvoke(Process);
+                else
+                    Process();
+            };
+
+            _buzzerServer.ConnectedPlayersChanged += count =>
+            {
+                void UpdateCount()
+                {
+                    StreamVM.ConnectedBuzzerPlayersCount = count;
+                    OnPropertyChanged(nameof(ConnectedBuzzerPlayersCount));
+                    OnPropertyChanged(nameof(ConnectedBuzzerPlayersBadge));
+                    PushBuzzerWebState();
+                }
+
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess())
+                    dispatcher.BeginInvoke(UpdateCount);
+                else
+                    UpdateCount();
+            };
+
+            _buzzerTunnel.StatusChanged += _ =>
+            {
+                void Notify()
+                {
+                    OnPropertyChanged(nameof(BuzzerTunnelStatus));
+                    OnPropertyChanged(nameof(IsBuzzerTunnelRunning));
+                    OnPropertyChanged(nameof(BuzzerTunnelButtonLabel));
+                }
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess()) dispatcher.BeginInvoke(Notify);
+                else Notify();
+            };
+
+            _buzzerTunnel.TunnelStopped += () =>
+            {
+                void Notify() => RefreshBuzzerJoinLinksAndQr();
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess()) dispatcher.BeginInvoke(Notify);
+                else Notify();
+            };
+
+            TileEditor = new TileEditorViewModel(
+                () => SelectedTile,
+                t => SelectedTile = t,
+                () => Package,
+                _audio,
+                () => _selectedHostMonitorDevice?.DeviceNumber ?? -1,
+                () => LiveShow.CancelAudioCountdown(),
+                SyncHostAudioVolume,
+                msg => StatusMessage = msg,
+                MarkDirty,
+                SyncAll);
+
+            Teams.CollectionChanged += OnTeamsCollectionChanged;
+
+            _autosaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+            _autosaveTimer.Tick += (_, _) => SaveDraftAutosaveIfDirty();
+            _autosaveTimer.Start();
+
+            _audio.PlaybackStateChanged += () =>
+            {
+                OnPropertyChanged(nameof(IsAudioPlaying));
+                OnPropertyChanged(nameof(PlayPauseLabel));
+                OnPropertyChanged(nameof(PreviewAudioButtonLabel));
+                OnPropertyChanged(nameof(IsAudioTestRunning));
+                OnPropertyChanged(nameof(AudioTestButtonLabel));
+                StreamVM.IsAudioPlaying = _audio.IsPlaying;
+                StreamVM.IsAudioTestRunning = _audio.IsAudioTestRunning;
+                CommandManager.InvalidateRequerySuggested();
+            };
+
+            _audio.PlaybackCompleted += () => LiveShow.NotifyAudioPlaybackFinishedInQuestion();
+
+            _audio.ProgressUpdated += (pos, dur, peak, bands) =>
+            {
+                _audioPositionSeconds = pos;
+                AudioDurationSeconds = dur;
+                AudioPeakPercent = Math.Clamp(peak * 100.0, 0.0, 100.0);
+                OnPropertyChanged(nameof(AudioPositionSeconds));
+                OnPropertyChanged(nameof(AudioTimeFormatted));
+                StreamVM.UpdateVisualizer(peak, bands);
+            };
+
+            // Reveal-Video Fortschritt vom StreamWindow live im Host-Media-Player anzeigen!
+            StreamVM.RevealVideoProgressReported += (pos, dur) =>
+            {
+                if (!IsRevealPhase || !StreamVM.HasRevealVideo) return;
+                _audioPositionSeconds = pos;
+                AudioDurationSeconds = dur;
+                OnPropertyChanged(nameof(AudioPositionSeconds));
+                OnPropertyChanged(nameof(AudioTimeFormatted));
+            };
+
+            _suppressDirtyTracking = true;
+            Teams.Add(new Team { Id = 1, Name = "Rotes Team", ColorHex = "#F43F5E", BuzzerKey = Team.GetDefaultBuzzerKey(0) });
+            Teams.Add(new Team { Id = 2, Name = "Blaues Team", ColorHex = "#38BDF8", BuzzerKey = Team.GetDefaultBuzzerKey(1) });
+            Teams.Add(new Team { Id = 3, Name = "Grünes Team", ColorHex = "#22C55E", BuzzerKey = Team.GetDefaultBuzzerKey(2) });
+
+            Package = _storage.CreateDefaultPackage(5, 5);
+            SelectedTile = Package.AllTiles.FirstOrDefault();
+            _engine.InitializePreview(Package, Teams.ToList());
+            _suppressDirtyTracking = false;
+
+            // Commands
+            OpenStreamWindowCommand = new RelayCommand(_ => OpenStreamWindow());
+            ToggleStreamBorderlessCommand = new RelayCommand(_ =>
+            {
+                StreamVM.IsBorderlessFullscreen = !StreamVM.IsBorderlessFullscreen;
+                StatusMessage = StreamVM.IsBorderlessFullscreen
+                    ? "Stream-Fenster auf randloses 16:9-Vollbild umgestellt (F11 zum Beenden)."
+                    : "Stream-Fenster im normalen Fenstermodus.";
+            });
+            SelectStageCommand = new RelayCommand(p => { if (p != null && int.TryParse(p.ToString(), out int stage)) { ActiveOverlayDrawer = StudioOverlayDrawer.None; ActiveStage = stage; } });
+            SelectFormatCommand = new RelayCommand(p => { if (p != null && Enum.TryParse<QuizFormat>(p.ToString(), true, out var fmt)) SelectedFormat = fmt; });
+            OpenDrawerCommand = new RelayCommand(p =>
+            {
+                if (p != null && Enum.TryParse<StudioOverlayDrawer>(p.ToString(), true, out var drawer))
+                {
+                    ActiveOverlayDrawer = ActiveOverlayDrawer == drawer ? StudioOverlayDrawer.None : drawer;
+                }
+            });
+            CloseDrawersCommand = new RelayCommand(_ => ActiveOverlayDrawer = StudioOverlayDrawer.None);
+            ToggleTileInspectorCommand = new RelayCommand(_ => IsTileInspectorOpen = !IsTileInspectorOpen);
+            SelectInspectorTabCommand = new RelayCommand(p => { if (p != null && int.TryParse(p.ToString(), out int tab)) TileInspectorTab = tab; });
+            SelectPreviousTileCommand = new RelayCommand(_ => NavigateSelectedTile(-1), _ => TotalTilesCount > 1);
+            SelectNextTileCommand = new RelayCommand(_ => NavigateSelectedTile(+1), _ => TotalTilesCount > 1);
+            JumpToNextIncompleteTileCommand = new RelayCommand(_ => JumpToNextIncompleteTile());
+            CopyTileCommand = new RelayCommand(p => TileEditor.CopyTileContent(p as QuestionTile ?? SelectedTile), p => (p as QuestionTile ?? SelectedTile) != null);
+            PasteTileCommand = new RelayCommand(p => TileEditor.PasteTileContent(p as QuestionTile ?? SelectedTile), p => TileEditor.HasCopiedTile && (p as QuestionTile ?? SelectedTile) != null);
+            ToggleTileSpecialCommand = new RelayCommand(p => TileEditor.ToggleSpecialQuestion(p as QuestionTile ?? SelectedTile), p => (p as QuestionTile ?? SelectedTile) != null);
+            ClearSpecificTileCommand = new RelayCommand(p => TileEditor.ClearTile(p as QuestionTile ?? SelectedTile), p => (p as QuestionTile ?? SelectedTile) != null);
+            TrimSpecificTileCommand = new RelayCommand(p =>
+            {
+                if (p is QuestionTile tile) SelectedTile = tile;
+                if (SelectedTile?.HasAudio == true) TileEditor.OpenAudioTrimmer();
+                else if (SelectedTile?.HasRevealVideo == true) TileEditor.OpenRevealVideoTrimmer();
+            }, p =>
+            {
+                var t = p as QuestionTile ?? SelectedTile;
+                return t != null && (t.HasAudio || t.HasRevealVideo);
+            });
+            ToggleTilePlayedStateCommand = new RelayCommand(p =>
+            {
+                if (p is QuestionTile tile && _engine.ToggleTilePlayedState(tile))
+                {
+                    StatusMessage = tile.State == TileState.Played
+                        ? $"Kachel ({tile.Points} Pkt) manuell als gespielt markiert."
+                        : $"Kachel ({tile.Points} Pkt) wieder als offen freigegeben.";
+                    SyncAll();
+                    PersistLiveSessionIfPlaying();
+                }
+            }, p => p is QuestionTile && IsBoardPhase);
+            AutoGainSelectedTileAudioCommand = new RelayCommand(_ => _ = TileEditor.AutoGainSelectedTileAudioAsync(), _ => SelectedTile != null && SelectedTile.HasAudio);
+            SetEditorModeCommand = new RelayCommand(p =>
+            {
+                if (p != null && bool.TryParse(p.ToString(), out bool editor))
+                {
+                    IsEditorMode = editor;
+                    if (!editor) ActiveOverlayDrawer = StudioOverlayDrawer.None;
+                }
+            });
+
+            BrowseQuestionImageCommand = new RelayCommand(_ => TileEditor.BrowseQuestionImage(), _ => SelectedTile != null);
+            ClearQuestionImageCommand = new RelayCommand(_ => TileEditor.ClearQuestionImage(), _ => SelectedTile != null && SelectedTile.HasQuestionImage);
+            ResetImageAdjustmentsCommand = new RelayCommand(_ => TileEditor.ResetImageAdjustments(), _ => SelectedTile != null && SelectedTile.HasQuestionImage);
+            LiveReduceImageBlurCommand = new RelayCommand(_ => { StreamVM.ReduceLiveImageBlur(); StatusMessage = $"Tipp: Bildschärfe erhöht ({StreamVM.LiveImageStatusText})."; }, _ => ShowLiveImageHintControls && StreamVM.ActiveImageBlurRadius > 0.5);
+            LiveZoomOutImageCommand = new RelayCommand(_ => { StreamVM.ReduceLiveImageZoom(); StatusMessage = $"Tipp: Bild weiter rausgezoomt ({StreamVM.LiveImageStatusText})."; }, _ => ShowLiveImageHintControls && StreamVM.ActiveImageZoom > 1.05);
+            BrowseRevealImageCommand = new RelayCommand(_ => TileEditor.BrowseRevealImage(), _ => SelectedTile != null);
+            ClearRevealImageCommand = new RelayCommand(_ => TileEditor.ClearRevealImage(), _ => SelectedTile != null && SelectedTile.HasRevealImage);
+            ClearSelectedTileCommand = new RelayCommand(_ => TileEditor.ClearSelectedTile(), _ => SelectedTile != null && IsEditorMode);
+
+            RollStartingTeamCommand = new RelayCommand(_ => LiveShow.StartTeamRoll(), _ => Teams.Count >= 2 && !IsRollingStartingTeam && IsSetupPhase);
+            ToggleAudioTestCommand = new RelayCommand(_ => ToggleAudioTest(), _ => !IsQuestionPhase && !IsRevealPhase);
+            AddTeamCommand = new RelayCommand(_ => AddTeam(), _ => IsSetupPhase && Teams.Count < 6);
+            RemoveTeamCommand = new RelayCommand(p => RemoveTeam(p as Team), _ => IsSetupPhase && Teams.Count > 2);
+            CycleTeamColorCommand = new RelayCommand(p =>
+            {
+                if (p is Team team)
+                {
+                    team.ColorHex = ColorPaletteHelper.GetNextColorFromPalette(team.ColorHex, ColorPaletteHelper.TeamColorPalette);
+                    MarkDirty();
+                    SyncAll();
+                }
+            });
+            CycleCategoryColorCommand = new RelayCommand(p =>
+            {
+                if (p is QuizCategory cat)
+                {
+                    cat.AccentColorHex = ColorPaletteHelper.GetNextColorFromPalette(cat.AccentColorHex, QuizPackage.CategoryColorPalette);
+                    MarkDirty();
+                    SyncAll();
+                }
+            });
+
+            StartGameCommand = new RelayCommand(_ => StartGame());
+            BackToSetupCommand = new RelayCommand(_ => BackToSetup());
+            TileClickCommand = new RelayCommand(p => HandleTileClick(p as QuestionTile));
+            AnswerCorrectCommand = new RelayCommand(_ => EvaluateAnswer(true), _ => CanEvaluatePrimaryAnswer);
+            AnswerWrongCommand = new RelayCommand(_ => EvaluateAnswer(false), _ => CanEvaluateWrongAnswer);
+            SelectMultipleChoiceOptionCommand = new RelayCommand(p =>
+            {
+                if (p != null && int.TryParse(p.ToString(), out int idx))
+                    SelectMultipleChoiceOption(idx);
+            }, p =>
+            {
+                if (!ShowLiveMultipleChoicePanel || p == null || !int.TryParse(p.ToString(), out int idx)) return false;
+                return !StreamVM.IsMultipleChoiceOptionEliminated(idx);
+            });
+            AwardTeamDirectlyCommand = new RelayCommand(p => AwardPointsDirectly(p as Team), p => p is Team && IsQuestionPhase && ShowStealOrBuzzerPanel);
+            RevealWithoutWinnerCommand = new RelayCommand(_ => RevealWithoutWinner(), _ => IsQuestionPhase && ShowStealOrBuzzerPanel);
+            ToggleBuzzerArmCommand = new RelayCommand(_ => LiveShow.ToggleManualBuzzerArm(), _ => IsQuestionPhase);
+            ResetBuzzerCommand = new RelayCommand(_ => LiveShow.ResetBuzzerForRemainingTeams(arm: true), _ => IsQuestionPhase && (HasBuzzerWinner || ShowStealOrBuzzerPanel));
+            ToggleBuzzerServerCommand = new RelayCommand(_ => ToggleBuzzerServer());
+            ToggleBuzzerTunnelCommand = new RelayCommand(_ => _ = ToggleBuzzerTunnelAsync(), _ => IsBuzzerServerRunning && !IsTunnelStarting);
+            CopyBuzzerUrlCommand = new RelayCommand(_ => CopyBuzzerUrl(), _ => HasBuzzerJoinUrl);
+            CancelQuestionCommand = new RelayCommand(_ => CancelQuestion(), _ => IsQuestionPhase);
+            ReturnToBoardCommand = new RelayCommand(_ => ReturnToBoard(), _ => IsRevealPhase);
+            UndoCommand = new RelayCommand(_ => Undo(), _ => CanUndo);
+            ActivateTeamCommand = new RelayCommand(p => ActivateTeam(p as Team));
+            AddStepPointsCommand = new RelayCommand(p => AdjustScore(p as Team, PointStep));
+            SubtractStepPointsCommand = new RelayCommand(p => AdjustScore(p as Team, -PointStep));
+
+            PlayPauseAudioCommand = new RelayCommand(_ => ExecutePlayPauseAudio());
+            ReplayAudioCommand = new RelayCommand(_ => ExecuteReplayAudio(), _ => !IsOneShotReplayBlocked);
+            StopAudioCommand = new RelayCommand(_ =>
+            {
+                LiveShow.CancelAudioCountdown();
+                if (IsRevealPhase && StreamVM.HasRevealVideo) StreamVM.StopRevealVideoPlayback();
+                else _audio.Stop();
+            });
+            ForceUnlockOneShotCommand = new RelayCommand(_ => LiveShow.UnlockOneShotReplay(), _ => IsOneShotReplayBlocked);
+
+            ToggleAnswerTimerCommand = new RelayCommand(_ => LiveShow.ToggleAnswerTimer(), _ => IsQuestionPhase && StreamVM.AnswerTimerTotalSeconds > 0);
+            ResetAnswerTimerCommand = new RelayCommand(_ => LiveShow.ResetAnswerTimer(), _ => IsQuestionPhase && StreamVM.AnswerTimerTotalSeconds > 0);
+
+            BrowseAudioForSelectedTileCommand = new RelayCommand(_ => TileEditor.BrowseAudio(), _ => SelectedTile != null);
+            PreviewSelectedTileAudioCommand = new RelayCommand(_ => TileEditor.PreviewSelectedTileAudio(), _ => SelectedTile != null && SelectedTile.HasAudio);
+            TrimSelectedTileMediaCommand = new RelayCommand(_ => TileEditor.OpenAudioTrimmer(), _ => SelectedTile != null && SelectedTile.HasAudio);
+            BrowseRevealVideoForSelectedTileCommand = new RelayCommand(_ => TileEditor.BrowseRevealVideo(), _ => SelectedTile != null);
+            TrimSelectedTileRevealVideoCommand = new RelayCommand(_ => TileEditor.OpenRevealVideoTrimmer(), _ => SelectedTile != null && SelectedTile.HasRevealVideo);
+
+            MoveCategoryLeftCommand = new RelayCommand(p => MoveCategoryByOffset(p as QuizCategory, -1), p => CanMoveCategory(p as QuizCategory, -1));
+            MoveCategoryRightCommand = new RelayCommand(p => MoveCategoryByOffset(p as QuizCategory, +1), p => CanMoveCategory(p as QuizCategory, +1));
+            IncrementCategoryCountCommand = new RelayCommand(_ => CategoryCount = Math.Min(10, CategoryCount + 1), _ => CategoryCount < 10);
+            DecrementCategoryCountCommand = new RelayCommand(_ => CategoryCount = Math.Max(1, CategoryCount - 1), _ => CategoryCount > 1);
+            IncrementQuestionsPerCategoryCommand = new RelayCommand(_ => QuestionsPerCategory = Math.Min(10, QuestionsPerCategory + 1), _ => QuestionsPerCategory < 10);
+            DecrementQuestionsPerCategoryCommand = new RelayCommand(_ => QuestionsPerCategory = Math.Max(1, QuestionsPerCategory - 1), _ => QuestionsPerCategory > 1);
+            IncrementPointStepCommand = new RelayCommand(_ => PointStep += 50);
+            DecrementPointStepCommand = new RelayCommand(_ => PointStep = Math.Max(10, PointStep - 50), _ => PointStep > 10);
+            IncrementMinusValueCommand = new RelayCommand(_ => MinusValue += 50, _ => HasBonusCategory);
+            DecrementMinusValueCommand = new RelayCommand(_ => MinusValue = Math.Max(0, MinusValue - 50), _ => HasBonusCategory && MinusValue > 0);
+
+            RunQuizCheckCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; RunQuizCheck(); });
+            SaveQuizCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; SaveQuiz(forceSaveAs: false); });
+            SaveQuizAsCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; SaveQuiz(forceSaveAs: true); });
+            LoadQuizCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; LoadQuiz(); });
+            OpenRecentQuizCommand = new RelayCommand(p =>
+            {
+                ActiveOverlayDrawer = StudioOverlayDrawer.None;
+                if (p is string path && ConfirmCanDiscardChanges())
+                    LoadQuizFromPath(path);
+            });
+            ExportZipCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ExportQuizZip(); });
+            ImportZipCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ImportQuizZip(); });
+            ExportCsvCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ExportQuizCsv(); });
+            ImportCsvCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ImportQuizCsv(); });
+            NewQuizCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; NewQuiz(); });
+            ToggleFileAssociationsCommand = new RelayCommand(_ => ToggleFileAssociations());
+            ShowAboutDialogCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ShowAboutDialog(); });
+
+            SyncAll();
+            DesignStudio.RefreshFromPackage();
+            IsDirty = false;
+        }
+
+        // ===== ZENTRALISIERTES DIRTY-TRACKING (OHNE EVENT-LEAKS!) =====
+        private void AttachPackageSubscriptions(QuizPackage pkg)
+        {
+            pkg.PropertyChanged += OnPackagePropertyChanged;
+            pkg.Design.PropertyChanged += OnDesignPropertyChanged;
+            pkg.Categories.CollectionChanged += OnCategoriesCollectionChanged;
+            foreach (var cat in pkg.Categories)
+            {
+                cat.PropertyChanged += OnCategoryPropertyChanged;
+            }
+        }
+
+        private void DetachPackageSubscriptions(QuizPackage pkg)
+        {
+            pkg.PropertyChanged -= OnPackagePropertyChanged;
+            pkg.Design.PropertyChanged -= OnDesignPropertyChanged;
+            pkg.Categories.CollectionChanged -= OnCategoriesCollectionChanged;
+            foreach (var cat in pkg.Categories)
+            {
+                cat.PropertyChanged -= OnCategoryPropertyChanged;
+            }
+        }
+
+        private void OnPackagePropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(QuizPackage.Title))
+            {
+                MarkDirty();
+                OnPropertyChanged(nameof(WindowTitle));
+                StreamVM.SyncFromEngine(_engine);
+            }
+        }
+
+        private void OnDesignPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            MarkDirty();
+            if (!_suppressDirtyTracking &&
+                e.PropertyName is not nameof(QuizDesignSettings.PresetName) &&
+                e.PropertyName is nameof(QuizDesignSettings.BgGradientAngle)
+                    or nameof(QuizDesignSettings.TileCornerRadius)
+                    or nameof(QuizDesignSettings.TileFontSize)
+                    or nameof(QuizDesignSettings.CardOpacity)
+                    or nameof(QuizDesignSettings.BgImageDimOpacity)
+                    or nameof(QuizDesignSettings.ShowAmbientSpotlights)
+                    or nameof(QuizDesignSettings.UseCategoryColors))
+            {
+                if (Package.Design.PresetName != "Benutzerdefiniert")
+                    Package.Design.PresetName = "Benutzerdefiniert";
+            }
+        }
+
+        private void OnCategoriesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (e.OldItems != null)
+                foreach (QuizCategory cat in e.OldItems) cat.PropertyChanged -= OnCategoryPropertyChanged;
+            if (e.NewItems != null)
+                foreach (QuizCategory cat in e.NewItems) cat.PropertyChanged += OnCategoryPropertyChanged;
+        }
+
+        private void OnCategoryPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(QuizCategory.Title) or nameof(QuizCategory.AccentColorHex))
+            {
+                MarkDirty();
+                if (e.PropertyName == nameof(QuizCategory.Title))
+                {
+                    OnPropertyChanged(nameof(SelectedTileCategoryTitle));
+                    OnPropertyChanged(nameof(SelectedTileContextHeader));
+                }
+            }
+        }
+
+        private void OnTeamsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (e.OldItems != null)
+                foreach (Team t in e.OldItems) t.PropertyChanged -= OnTeamPropertyChanged;
+            if (e.NewItems != null)
+                foreach (Team t in e.NewItems) t.PropertyChanged += OnTeamPropertyChanged;
+        }
+
+        private void OnTeamPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(Team.Name) or nameof(Team.ColorHex) or nameof(Team.BuzzerKey))
+            {
+                MarkDirty();
+                PushBuzzerWebState();
+            }
+        }
+
+        private void MarkDirty()
+        {
+            if (!_suppressDirtyTracking) IsDirty = true;
+        }
+
+        // ===== STARTUP RECOVERY (LIVE-SESSION + AUTOSAVE-ENTWURF) =====
+        public void CheckAndOfferStartupRecovery()
+        {
+            // 1. Unterbrochene Live-Show hat Vorrang
+            var snap = _storage.TryLoadLiveSession();
+            if (snap != null && snap.Teams.Count > 0)
+            {
+                var res = StudioDialogWindow.Show(
+                    $"Es wurde eine unterbrochene Live-Show gefunden:\n\n" +
+                    $"• Show: {snap.Package.Title}\n" +
+                    $"• Gespeichert: {snap.SavedAtUtc.ToLocalTime():dd.MM.yyyy HH:mm}\n" +
+                    $"• Gespielt: {snap.Package.AllTiles.Count(t => t.State == TileState.Played)} / {snap.Package.AllTiles.Count()} Kacheln\n\n" +
+                    "Möchtest du diese Show genau an der letzten Stelle fortsetzen?",
+                    "Unterbrochene Live-Show fortsetzen?",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+
+                if (res == MessageBoxResult.Yes)
+                {
+                    _suppressDirtyTracking = true;
+                    _currentQuizFilePath = snap.SourcePackagePath;
+                    Package = snap.Package;
+                    Teams.Clear();
+                    foreach (var t in snap.Teams) Teams.Add(t);
+                    SelectedTile = Package.AllTiles.FirstOrDefault();
+                    _engine.RestoreSession(Package, Teams.ToList(), snap.Phase, snap.CurrentTeamIndex, snap.ActiveQuestionId);
+                    IsEditorMode = false;
+                    ActiveStage = 2;
+                    _suppressDirtyTracking = false;
+                    IsDirty = false;
+                    NotifyPackageMetadataChanged();
+                    SyncAll();
+                    ReloadActiveQuestionAudioIfNeeded();
+                    StatusMessage = $"Live-Show „{Package.Title}“ erfolgreich wiederhergestellt!";
+                    return;
+                }
+                else
+                {
+                    _storage.ClearLiveSession();
+                }
+            }
+
+            // 2. Ungespeicherten Autosave-Entwurf prüfen (falls Editor abgestürzt war)
+            if (UserSettingsService.HasAutosaveDraft())
+            {
+                DateTime draftTime = File.GetLastWriteTime(UserSettingsService.AutosaveDraftFilePath);
+                var res = StudioDialogWindow.Show(
+                    $"Es wurde ein automatisch gesicherter Entwurf vom {draftTime:dd.MM.yyyy HH:mm} gefunden.\n\n" +
+                    "Möchtest du diesen Entwurf wiederherstellen?",
+                    "Autosave-Entwurf wiederherstellen?",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+
+                if (res == MessageBoxResult.Yes)
+                {
+                    LoadQuizFromPath(UserSettingsService.AutosaveDraftFilePath, markAsDraft: true);
+                    StatusMessage = "Autosave-Entwurf wiederhergestellt (bitte regulär speichern!).";
+                }
+                else
+                {
+                    UserSettingsService.ClearAutosaveDraft();
+                }
+            }
+        }
+
+        public bool ConfirmCanDiscardChanges()
+        {
+            if (!IsDirty)
+            {
+                UserSettingsService.ClearAutosaveDraft();
+                return true;
+            }
+
+            var res = StudioDialogWindow.Show(
+                "Du hast ungespeicherte Änderungen am aktuellen Quiz.\nMöchtest du sie vorher speichern?",
+                "Ungespeicherte Änderungen",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Warning);
+
+            if (res == MessageBoxResult.Cancel) return false;
+            if (res == MessageBoxResult.Yes) return SaveQuiz(forceSaveAs: false);
+
+            UserSettingsService.ClearAutosaveDraft();
+            return true;
+        }
+
+        private void SaveDraftAutosaveIfDirty()
+        {
+            if (!IsDirty) return;
+            try
+            {
+                _storage.SavePackage(Package, UserSettingsService.AutosaveDraftFilePath, Teams);
+            }
+            catch { }
+        }
+
+        private void PersistLiveSessionIfPlaying()
+        {
+            if (Phase is GamePhase.Board or GamePhase.Question or GamePhase.Reveal)
+                _storage.SaveLiveSession(_engine, _currentQuizFilePath);
+            else
+                _storage.ClearLiveSession();
+        }
+
+        // ===== STREAM-FENSTER =====
+        public void OpenStreamWindow()
+        {
+            if (_streamWindow == null || !_streamWindow.IsLoaded)
+            {
+                _streamWindow = new StreamWindow { DataContext = StreamVM };
+                _streamWindow.Closed += (_, _) =>
+                {
+                    _streamWindow = null;
+                    OnPropertyChanged(nameof(IsStreamWindowOpen));
+                    OnPropertyChanged(nameof(StreamButtonLabel));
+                };
+                _streamWindow.Show();
+                OnPropertyChanged(nameof(IsStreamWindowOpen));
+                OnPropertyChanged(nameof(StreamButtonLabel));
+                StatusMessage = "Stream-Fenster geöffnet (16:9 Broadcast-Bühne bereit für Discord/OBS · F11 = Vollbild).";
+            }
+            else
+            {
+                _streamWindow.Activate();
+            }
+        }
+
+        // ===== AUDIO-STEUERUNG (INKL. NUR-1×-HÖREN & TIMER-AUTOSTART) =====
+        private void ExecutePlayPauseAudio()
+        {
+            if (IsRevealPhase && StreamVM.HasRevealVideo)
+            {
+                StreamVM.ToggleRevealVideoPlayPause();
+                return;
+            }
+
+            if (LiveShow.IsAudioCountdownActive)
+            {
+                LiveShow.CancelAudioCountdown();
+                if (!_audio.IsPlaying)
+                {
+                    _audio.TogglePlayPause();
+                    StatusMessage = $"Audio sofort gestartet ({ActiveQuestion?.AudioFileName}).";
+                }
+                return;
+            }
+
+            if (!_audio.IsPlaying && IsOneShotReplayBlocked)
+            {
+                StatusMessage = "🎧 Nur 1× Hören aktiv: Clip lief bereits (nutze „🔓 Entsperren“ bei Bedarf).";
+                return;
+            }
+
+            _audio.TogglePlayPause();
+        }
+
+        private void ExecuteReplayAudio()
+        {
+            if (IsOneShotReplayBlocked)
+            {
+                StatusMessage = "🎧 Nur 1× Hören aktiv: Replay ist gesperrt.";
+                return;
+            }
+
+            LiveShow.CancelAudioCountdown();
+            if (IsRevealPhase && StreamVM.HasRevealVideo)
+                StreamVM.ReplayRevealVideo();
+            else
+                _audio.Replay();
+        }
+
+        private void SyncHostAudioVolume(float vol)
+        {
+            _audio.Volume = vol;
+            OnPropertyChanged(nameof(AudioVolume));
+            OnPropertyChanged(nameof(AudioVolumePercent));
+        }
+
+        private void ReloadActiveQuestionAudioIfNeeded()
+        {
+            if (!IsQuestionPhase || ActiveQuestion == null) return;
+
+            LiveShow.ConfigureBuzzerForOpenedQuestion(ActiveQuestion);
+            LiveShow.SetupAnswerTimerForTile(ActiveQuestion, DefaultQuestionTimerSeconds);
+            if (ActiveQuestion.HasAudio && ShowAudioVideoEditor)
+            {
+                SyncHostAudioVolume(ActiveQuestion.AudioVolume);
+                _audio.LoadPaused(
+                    ActiveQuestion.AudioFilePath,
+                    ActiveQuestion.CueStartSeconds,
+                    ActiveQuestion.EffectiveCueDurationSeconds,
+                    _selectedStreamOutputDevice?.DeviceNumber ?? -1);
+            }
+        }
+
+        // ===== SPIELABLAUF =====
+        private void AddTeam()
+        {
+            if (!IsSetupPhase) return;
+            int nextId = Teams.Count == 0 ? 1 : Teams.Max(t => t.Id) + 1;
+            Teams.Add(new Team
+            {
+                Id = nextId,
+                Name = $"Team {nextId}",
+                ColorHex = ColorPaletteHelper.TeamColorPalette[(nextId - 1) % ColorPaletteHelper.TeamColorPalette.Length],
+                BuzzerKey = Team.GetDefaultBuzzerKey(Teams.Count)
+            });
+            MarkDirty();
+            LiveShow.ResetStartingTeamRoll();
+            _engine.InitializePreview(Package, Teams.ToList());
+            SyncAll();
+        }
+
+        private void RemoveTeam(Team? team)
+        {
+            if (!IsSetupPhase || team == null || Teams.Count <= 2) return;
+            Teams.Remove(team);
+            if (LiveShow.StartingTeamIndex >= Teams.Count) LiveShow.StartingTeamIndex = 0;
+            MarkDirty();
+            LiveShow.ResetStartingTeamRoll();
+            _engine.InitializePreview(Package, Teams.ToList());
+            SyncAll();
+        }
+
+        private void ToggleAudioTest()
+        {
+            if (_audio.IsAudioTestRunning)
+            {
+                _audio.Stop();
+                StatusMessage = "Stream Audio-Test gestoppt.";
+            }
+            else
+            {
+                LiveShow.CancelAudioCountdown();
+                bool ok = _audio.StartAudioTest(_selectedStreamOutputDevice?.DeviceNumber ?? -1);
+                StatusMessage = ok
+                    ? $"🔊 Stream Audio-Test läuft ({AudioVolumePercent}% Pegel über {_selectedStreamOutputDevice?.Name})."
+                    : "Audio-Test konnte nicht gestartet werden.";
+            }
+            OnPropertyChanged(nameof(IsAudioTestRunning));
+            OnPropertyChanged(nameof(AudioTestButtonLabel));
+        }
+
+        private void StartGame()
+        {
+            if (HasLiveShowProgress && Application.Current?.MainWindow != null)
+            {
+                var confirmRestart = StudioDialogWindow.Show(
+                    $"Die laufende Show hat bereits Fortschritt ({LiveProgressSummary}).\nMöchtest du wirklich ein komplett neues Spiel starten und alle Punkte zurücksetzen?",
+                    "Show neu starten?",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+                if (confirmRestart != MessageBoxResult.Yes) return;
+            }
+
+            var missing = _storage.ValidateAudioFiles(Package);
+            if (missing.Count > 0)
+            {
+                var result = StudioDialogWindow.Show(
+                    $"Folgende Media-Dateien wurden nicht gefunden:\n\n{string.Join("\n", missing.Take(6))}\n\nTrotzdem starten?",
+                    "Fehlende Dateien",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+
+                if (result == MessageBoxResult.No) return;
+            }
+
+            LiveShow.CancelAudioCountdown();
+            LiveShow.StopAnswerTimer();
+            LiveShow.ResetQuestionTransientState();
+            if (_audio.IsAudioTestRunning) _audio.Stop();
+
+            int startIdx = LiveShow.ResolveStartingTeamForGameStart(IsSetupPhase);
+            StreamVM.ClearTeamRollState();
+            StreamVM.ResetMultipleChoiceLiveState();
+            ActiveOverlayDrawer = StudioOverlayDrawer.None;
+            IsEditorMode = false;
+            StreamVM.ClearLastAnswerResult();
+            _engine.StartNewGame(Package, Teams.ToList(), startIdx);
+            StatusMessage = $"🎲 Quiz gestartet! {CurrentTeam?.Name} beginnt (danach reihum weiter).";
+            SyncAll();
+            PersistLiveSessionIfPlaying();
+        }
+
+        private void BackToSetup()
+        {
+            if (HasLiveShowProgress && Application.Current?.MainWindow != null)
+            {
+                var confirmSetup = StudioDialogWindow.Show(
+                    $"Die laufende Show hat bereits Fortschritt ({LiveProgressSummary}).\nMöchtest du wirklich ins Setup zurückkehren? (Punktestände werden beim nächsten Start zurückgesetzt.)",
+                    "Zurück ins Setup?",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (confirmSetup != MessageBoxResult.Yes) return;
+            }
+
+            LiveShow.CancelAudioCountdown();
+            LiveShow.StopAnswerTimer();
+            LiveShow.ResetQuestionTransientState();
+            LiveShow.ResetStartingTeamRoll();
+            _audio.Stop();
+            StreamVM.ClearLastAnswerResult();
+            StreamVM.ResetMultipleChoiceLiveState();
+            IsEditorMode = true;
+            _engine.ReturnToSetup();
+            _storage.ClearLiveSession();
+            StatusMessage = "Zurück im Setup- & Editor-Modus.";
+            SyncAll();
+        }
+
+        private void HandleTileClick(QuestionTile? tile)
+        {
+            if (tile == null) return;
+            SelectedTile = tile;
+
+            if (IsEditorMode || IsSetupPhase)
+            {
+                if (IsEditorMode) IsTileInspectorOpen = true;
+                StatusMessage = $"Kachel ausgewählt ({tile.Points} Punkte) – bereit zur Bearbeitung.";
+                return;
+            }
+
+            if (Phase != GamePhase.Board) return;
+
+            if (tile.State == TileState.Played)
+            {
+                var res = StudioDialogWindow.Show(
+                    "Diese Kachel wurde bereits gespielt.\nMöchtest du sie trotzdem erneut öffnen?",
+                    "Kachel erneut öffnen",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+
+                if (res == MessageBoxResult.No) return;
+            }
+
+            LiveShow.CancelAudioCountdown();
+            LiveShow.StopAnswerTimer();
+            StreamVM.ClearLastAnswerResult();
+            StreamVM.ResetMultipleChoiceLiveState();
+            _engine.OpenQuestion(tile);
+            LiveShow.ConfigureBuzzerForOpenedQuestion(tile);
+            LiveShow.SetupAnswerTimerForTile(tile, DefaultQuestionTimerSeconds);
+            SyncAll();
+            PersistLiveSessionIfPlaying();
+
+            if (tile.HasAudio && ShowAudioVideoEditor)
+            {
+                SyncHostAudioVolume(tile.AudioVolume);
+                bool ok = _audio.LoadPaused(tile.AudioFilePath, tile.CueStartSeconds, tile.EffectiveCueDurationSeconds, _selectedStreamOutputDevice?.DeviceNumber ?? -1);
+                if (!ok)
+                {
+                    StatusMessage = $"Audio-Datei konnte nicht geladen werden: {tile.AudioFilePath}";
+                }
+                else if (UseAudioCountdown)
+                {
+                    LiveShow.StartAudioCountdown(5);
+                    StatusMessage = $"Frage geöffnet ({tile.EffectivePoints} Pkt) – Audio startet nach 5s Vorlauf (Leertaste = sofort).";
+                }
+                else
+                {
+                    StatusMessage = $"Frage geöffnet ({tile.EffectivePoints} Pkt) – Audio bereit ({tile.AudioVolumePercent}% · Leertaste / ▶ Play zum Starten).";
+                }
+            }
+            else if (tile.HasQuestionImage)
+            {
+                StatusMessage = $"Bilder-Frage geöffnet ({tile.EffectivePoints} Punkte) – {tile.QuestionImageFileName}";
+                if (StreamVM.AnswerTimerTotalSeconds > 0) LiveShow.StartAnswerTimer();
+            }
+            else if (tile.HasQuestionPrompt || tile.HasMultipleChoiceOptions)
+            {
+                StatusMessage = $"Frage geöffnet ({tile.EffectivePoints} Punkte).";
+                if (StreamVM.AnswerTimerTotalSeconds > 0) LiveShow.StartAnswerTimer();
+            }
+            else
+            {
+                StatusMessage = $"Frage geöffnet ({tile.EffectivePoints} Punkte) – noch kein Frage-Inhalt hinterlegt.";
+            }
+        }
+
+        public bool SelectMultipleChoiceOption(int index)
+        {
+            if (!ShowLiveMultipleChoicePanel || ActiveQuestion == null) return false;
+            string optText = index switch
+            {
+                0 => ActiveQuestion.OptionA,
+                1 => ActiveQuestion.OptionB,
+                2 => ActiveQuestion.OptionC,
+                3 => ActiveQuestion.OptionD,
+                _ => string.Empty
+            };
+            if (string.IsNullOrWhiteSpace(optText)) return false;
+            if (!StreamVM.SelectMultipleChoiceOption(index)) return false;
+
+            if (StreamVM.SelectedMultipleChoiceIndex == index)
+            {
+                string letter = index switch { 0 => "A", 1 => "B", 2 => "C", 3 => "D", _ => "?" };
+                _sfx.Play(SoundEffectType.OptionLockIn);
+                StatusMessage = $"🔒 Antwort {letter} eingeloggt – jetzt per ✔ Richtig (1) oder ✖ Falsch (2) auflösen!";
+            }
+            else
+            {
+                StatusMessage = "Antwort-Auswahl zurückgesetzt.";
+            }
+
+            NotifyMultipleChoiceSelectionChanged();
+            CommandManager.InvalidateRequerySuggested();
+            return true;
+        }
+
+        private void NotifyMultipleChoiceSelectionChanged()
+        {
+            OnPropertyChanged(nameof(ShowLiveMultipleChoicePanel));
+            OnPropertyChanged(nameof(SelectedMultipleChoiceIndex));
+            OnPropertyChanged(nameof(HasSelectedMultipleChoice));
+            OnPropertyChanged(nameof(SelectedMcHostHint));
+            OnPropertyChanged(nameof(IsSelectedMcCorrect));
+            OnPropertyChanged(nameof(CanEvaluateWrongAnswer));
+        }
+
+        private void EvaluateAnswer(bool isCorrect)
+        {
+            if (ActiveQuestion == null) return;
+            if (isCorrect && !CanEvaluatePrimaryAnswer) return;
+            if (!isCorrect && !CanEvaluateWrongAnswer) return;
+
+            LiveShow.CancelAudioCountdown();
+
+            // Spezialfall: Mündlicher Steal ohne Buzzer – eingeloggt MC-Option ist falsch -> ausgrauen & spoilerfrei weiter!
+            if (!isCorrect && IsStealRoundActive && !HasBuzzerWinner && HasSelectedMultipleChoice)
+            {
+                int wrongOpt = StreamVM.SelectedMultipleChoiceIndex;
+                string wrongLetter = wrongOpt switch { 0 => "A", 1 => "B", 2 => "C", 3 => "D", _ => "?" };
+                StreamVM.EliminateMultipleChoiceOption(wrongOpt);
+                _sfx.Play(SoundEffectType.Wrong);
+                StatusMessage = $"✖ Option {wrongLetter} war falsch und wurde ausgegraut – nächstes Team darf raten!";
+                SyncAll();
+                return;
+            }
+
+            var buzzWinner = ActiveBuzzerWinner;
+            var targetTeam = buzzWinner != null
+                ? Teams.FirstOrDefault(t => t.Id == buzzWinner.TeamId)
+                : CurrentTeam;
+            if (targetTeam == null) return;
+
+            bool isStealAttempt = IsStealRoundActive;
+            int gain = isStealAttempt ? _engine.GetStealPoints(ActiveQuestion) : _engine.GetEffectivePoints(ActiveQuestion);
+            int penalty = _engine.GetEffectivePenalty(ActiveQuestion);
+            string teamName = targetTeam.Name;
+            float revealVol = ActiveQuestion.RevealVideoVolume;
+
+            if (isCorrect)
+            {
+                LiveShow.StopAnswerTimer();
+                _audio.Stop();
+                SyncHostAudioVolume(revealVol);
+                StreamVM.SetRevealVideoVolume(revealVol);
+                StreamVM.ClearSelectedMultipleChoice();
+
+                if (buzzWinner != null || isStealAttempt)
+                    _engine.EvaluateAnswerForTeam(targetTeam.Id, true, isStealAward: isStealAttempt);
+                else
+                    _engine.EvaluateAnswer(true);
+
+                LiveShow.ResetQuestionTransientState();
+                StreamVM.SetLastAnswerResult(true, teamName, gain, isSteal: isStealAttempt);
+                StreamVM.NotifyScoreDelta(teamName, gain);
+                _sfx.Play(SoundEffectType.Correct);
+
+                StatusMessage = isStealAttempt
+                    ? $"⚡ Steal! +{gain} Punkte für {teamName}."
+                    : $"✔ Richtig! +{gain} Punkte für {teamName}.";
+                SyncAll();
+                PersistLiveSessionIfPlaying();
+                return;
+            }
+
+            // ===== FALSCHE ANTWORT: SPOILERFREIE ABSTAUBER-RUNDE vs. DIREKTE AUFLÖSUNG =====
+            int chosenMcIdx = StreamVM.SelectedMultipleChoiceIndex;
+            string eliminatedHint = string.Empty;
+            if (chosenMcIdx >= 0)
+            {
+                StreamVM.EliminateMultipleChoiceOption(chosenMcIdx);
+                string wrongLetter = chosenMcIdx switch { 0 => "A", 1 => "B", 2 => "C", 3 => "D", _ => "?" };
+                eliminatedHint = $" (Option {wrongLetter} ausgegraut)";
+            }
+
+            bool shouldOfferSpoilerFreeSteal = EnableAnswerSteal || IsBuzzerActiveForCurrentQuestion;
+            int remainingOtherTeams = Teams.Count(t => t.Id != targetTeam.Id && !LiveShow.LockedOutTeamIds.Contains(t.Id));
+
+            if (shouldOfferSpoilerFreeSteal && remainingOtherTeams > 0)
+            {
+                // Spoilerfrei bleiben! Ggf. Risiko-/Bonus-Minuspunkte abziehen, Frage bleibt OFFEN!
+                _engine.RecordWrongAttemptKeepQuestionOpen(targetTeam.Id);
+                if (penalty > 0)
+                {
+                    StreamVM.NotifyScoreDelta(teamName, -penalty);
+                }
+
+                LiveShow.EnterSpoilerFreeStealRound(targetTeam.Id, StealHalfPoints);
+                _sfx.Play(SoundEffectType.Wrong);
+                _sfx.Play(SoundEffectType.StealOpen);
+
+                string penText = penalty > 0 ? $" (-{penalty} Pkt)" : "";
+                StatusMessage = $"✖ {teamName} lag falsch{penText}{eliminatedHint} – ⚡ ABSTAUBER-RUNDE OFFEN (spoilerfrei!).";
+                SyncAll();
+                PersistLiveSessionIfPlaying();
+                return;
+            }
+
+            // Kein Steal aktiviert ODER kein weiteres Team mehr übrig -> direkt auflösen!
+            LiveShow.StopAnswerTimer();
+            _audio.Stop();
+            SyncHostAudioVolume(revealVol);
+            StreamVM.SetRevealVideoVolume(revealVol);
+
+            if (buzzWinner != null || isStealAttempt)
+                _engine.EvaluateAnswerForTeam(targetTeam.Id, false);
+            else
+                _engine.EvaluateAnswer(false);
+
+            LiveShow.ResetQuestionTransientState();
+            StreamVM.SetLastAnswerResult(false, teamName, -penalty);
+            if (penalty > 0) StreamVM.NotifyScoreDelta(teamName, -penalty);
+            _sfx.Play(SoundEffectType.Wrong);
+
+            StatusMessage = penalty > 0
+                ? $"✖ Falsch! -{penalty} Punkte für {teamName}{eliminatedHint} – Auflösung wird gezeigt."
+                : $"✖ Falsch ({teamName}){eliminatedHint} – Auflösung wird gezeigt.";
+            SyncAll();
+            PersistLiveSessionIfPlaying();
+        }
+
+        private void AwardPointsDirectly(Team? team)
+        {
+            if (team == null || ActiveQuestion == null || !IsQuestionPhase) return;
+            if (LiveShow.LockedOutTeamIds.Contains(team.Id)) return;
+
+            LiveShow.CancelAudioCountdown();
+            LiveShow.StopAnswerTimer();
+            _audio.Stop();
+
+            bool isSteal = IsStealRoundActive;
+            int gain = isSteal ? _engine.GetStealPoints(ActiveQuestion) : _engine.GetEffectivePoints(ActiveQuestion);
+            float revealVol = ActiveQuestion.RevealVideoVolume;
+            SyncHostAudioVolume(revealVol);
+            StreamVM.SetRevealVideoVolume(revealVol);
+
+            _engine.EvaluateAnswerForTeam(team.Id, true, isStealAward: isSteal);
+            LiveShow.ResetQuestionTransientState();
+            StreamVM.ClearSelectedMultipleChoice();
+            StreamVM.SetLastAnswerResult(true, team.Name, gain, isSteal: isSteal);
+            StreamVM.NotifyScoreDelta(team.Name, gain);
+            _sfx.Play(SoundEffectType.Correct);
+            StatusMessage = isSteal
+                ? $"⚡ Steal! +{gain} Punkte für {team.Name}."
+                : $"🔔 Buzzer-Treffer! +{gain} Punkte für {team.Name}.";
+            SyncAll();
+            PersistLiveSessionIfPlaying();
+        }
+
+        private void RevealWithoutWinner()
+        {
+            if (ActiveQuestion == null || !IsQuestionPhase) return;
+
+            LiveShow.CancelAudioCountdown();
+            LiveShow.StopAnswerTimer();
+            _audio.Stop();
+
+            float revealVol = ActiveQuestion.RevealVideoVolume;
+            SyncHostAudioVolume(revealVol);
+            StreamVM.SetRevealVideoVolume(revealVol);
+
+            _engine.RevealActiveQuestionWithoutWinner();
+            LiveShow.ResetQuestionTransientState();
+            StreamVM.ClearSelectedMultipleChoice();
+            StreamVM.SetLastAnswerResult(false, "Kein Team", 0);
+            StatusMessage = "👁 Niemand hat geklaut – Auflösung wird gezeigt.";
+            SyncAll();
+            PersistLiveSessionIfPlaying();
+        }
+
+        public bool HandleKeyboardBuzzer(Key key)
+        {
+            if (!IsStageBoard || !IsLiveShowMode || !IsQuestionPhase || !EnableKeyboardBuzzer || !IsBuzzerArmed)
+                return false;
+
+            string keyName = key.ToString();
+            var match = Teams.FirstOrDefault(t =>
+                !string.IsNullOrWhiteSpace(t.BuzzerKey) &&
+                t.BuzzerKey.Equals(keyName, StringComparison.OrdinalIgnoreCase));
+
+            if (match == null) return false;
+            return LiveShow.TryRegisterBuzz(match.Id, string.Empty, $"Taste {match.BuzzerKey}");
+        }
+
+        private void ToggleBuzzerServer()
+        {
+            if (_buzzerServer.IsRunning)
+            {
+                _buzzerTunnel.Stop();
+                _buzzerServer.Stop();
+                StreamVM.ShowBuzzerQrOverlay = false;
+                OnPropertyChanged(nameof(ShowBuzzerQrOnStream));
+                RefreshBuzzerJoinLinksAndQr();
+                StatusMessage = "Web-Buzzer-Server gestoppt.";
+                return;
+            }
+
+            if (_buzzerServer.Start(5842, out string err))
+            {
+                PushBuzzerWebState();
+                RefreshBuzzerJoinLinksAndQr();
+                StatusMessage = $"🔔 Web-Buzzer gestartet! LAN-Adresse: {BuzzerLanUrl}";
+            }
+            else
+            {
+                StatusMessage = $"Web-Buzzer konnte nicht gestartet werden: {err}";
+            }
+        }
+
+        private async Task ToggleBuzzerTunnelAsync()
+        {
+            if (!_buzzerServer.IsRunning || IsTunnelStarting) return;
+
+            if (_buzzerTunnel.IsRunning)
+            {
+                _buzzerTunnel.Stop();
+                RefreshBuzzerJoinLinksAndQr();
+                StatusMessage = "Discord-Internet-Link beendet (LAN-Buzzer bleibt aktiv).";
+                return;
+            }
+
+            IsTunnelStarting = true;
+            StatusMessage = "🌐 Starte öffentlichen Discord-Buzzer-Link…";
+            try
+            {
+                var (ok, urlOrErr) = await _buzzerTunnel.StartAsync(_buzzerServer.Port);
+                RefreshBuzzerJoinLinksAndQr();
+                StatusMessage = ok
+                    ? $"🌐 Discord-Buzzer-Link bereit: {urlOrErr} (per Klick kopierbar!)"
+                    : $"Internet-Link nicht verfügbar: {urlOrErr}";
+            }
+            finally
+            {
+                IsTunnelStarting = false;
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        private void CopyBuzzerUrl()
+        {
+            if (!HasBuzzerJoinUrl) return;
+            try
+            {
+                Clipboard.SetText(BuzzerActiveJoinUrl);
+                StatusMessage = $"📋 Buzzer-Link in Zwischenablage kopiert: {BuzzerActiveJoinUrl}";
+            }
+            catch
+            {
+            }
+        }
+
+        private void RefreshBuzzerJoinLinksAndQr()
+        {
+            string activeUrl = BuzzerActiveJoinUrl;
+            BuzzerQrBitmap = string.IsNullOrWhiteSpace(activeUrl) ? null : QrCodeHelper.GenerateQrBitmap(activeUrl, pixelsPerModule: 8);
+            StreamVM.BuzzerJoinUrl = activeUrl;
+            StreamVM.BuzzerQrBitmap = BuzzerQrBitmap;
+            StreamVM.ConnectedBuzzerPlayersCount = _buzzerServer.ConnectedPlayersCount;
+
+            OnPropertyChanged(nameof(IsBuzzerServerRunning));
+            OnPropertyChanged(nameof(BuzzerServerButtonLabel));
+            OnPropertyChanged(nameof(BuzzerLanUrl));
+            OnPropertyChanged(nameof(BuzzerPublicUrl));
+            OnPropertyChanged(nameof(HasBuzzerPublicUrl));
+            OnPropertyChanged(nameof(BuzzerActiveJoinUrl));
+            OnPropertyChanged(nameof(HasBuzzerJoinUrl));
+            OnPropertyChanged(nameof(BuzzerTunnelStatus));
+            OnPropertyChanged(nameof(IsBuzzerTunnelRunning));
+            OnPropertyChanged(nameof(BuzzerTunnelButtonLabel));
+            OnPropertyChanged(nameof(ConnectedBuzzerPlayersCount));
+            OnPropertyChanged(nameof(ConnectedBuzzerPlayersBadge));
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+        private void PushBuzzerWebState()
+        {
+            if (!_buzzerServer.IsRunning) return;
+
+            var winner = LiveShow.ActiveBuzzerWinner;
+            var lockedOut = LiveShow.LockedOutTeamIds;
+
+            var snapshot = new BuzzerPublicState
+            {
+                ShowTitle = Package.Title,
+                Phase = Phase.ToString(),
+                CategoryTitle = StreamVM.ActiveCategoryTitle,
+                ActivePoints = StreamVM.ActiveQuestionPoints,
+                IsArmed = LiveShow.IsBuzzerArmed,
+                IsStealRound = LiveShow.IsStealRoundActive,
+                HasWinner = winner != null,
+                WinnerTeamId = winner?.TeamId,
+                WinnerTeamName = winner?.TeamName ?? string.Empty,
+                WinnerPlayerName = winner?.PlayerName ?? string.Empty,
+                WinnerColorHex = winner?.TeamColorHex ?? "#38BDF8",
+                Teams = Teams.Select(t => new BuzzerTeamDto
+                {
+                    Id = t.Id,
+                    Name = t.Name,
+                    ColorHex = t.ColorHex,
+                    Score = t.Score,
+                    IsLockedOut = lockedOut.Contains(t.Id)
+                }).ToList(),
+                Queue = LiveShow.BuzzerQueue.Select(q => new BuzzerQueueDto
+                {
+                    Order = q.Order,
+                    TeamId = q.TeamId,
+                    TeamName = q.TeamName,
+                    PlayerName = q.PlayerName,
+                    DeltaSeconds = q.DeltaSeconds
+                }).ToList()
+            };
+
+            _buzzerServer.UpdateState(snapshot);
+        }
+
+        private void CancelQuestion()
+        {
+            LiveShow.CancelAudioCountdown();
+            LiveShow.StopAnswerTimer();
+            LiveShow.ResetQuestionTransientState();
+            _audio.Stop();
+            StreamVM.ClearLastAnswerResult();
+            StreamVM.ResetMultipleChoiceLiveState();
+            _engine.CancelActiveQuestion();
+            StatusMessage = $"Frage abgebrochen – Kachel wieder offen, {CurrentTeam?.Name} bleibt dran.";
+            SyncAll();
+            PersistLiveSessionIfPlaying();
+        }
+
+        private void ReturnToBoard()
+        {
+            LiveShow.CancelAudioCountdown();
+            LiveShow.StopAnswerTimer();
+            LiveShow.ResetQuestionTransientState();
+            _audio.Stop();
+            StreamVM.ClearLastAnswerResult();
+            StreamVM.ResetMultipleChoiceLiveState();
+            _engine.ReturnToBoard();
+            if (IsFinishedPhase)
+            {
+                _sfx.Play(SoundEffectType.VictoryFanfare);
+                StatusMessage = "🏆 Alle Fragen gespielt – Siegertreppchen wird angezeigt!";
+            }
+            else
+            {
+                StatusMessage = $"Nächste Auswahl: {CurrentTeam?.Name}";
+            }
+            SyncAll();
+            PersistLiveSessionIfPlaying();
+        }
+
+        private void Undo()
+        {
+            LiveShow.CancelAudioCountdown();
+            LiveShow.StopAnswerTimer();
+            LiveShow.ResetQuestionTransientState();
+            _audio.Stop();
+            StreamVM.ClearLastAnswerResult();
+            StreamVM.ResetMultipleChoiceLiveState();
+            _engine.Undo();
+            SyncAll();
+
+            // Falls Undo zurück in die Frage-Phase ging, Audio & Timer wiederherstellen!
+            ReloadActiveQuestionAudioIfNeeded();
+
+            StatusMessage = "Letzter Schritt rückgängig gemacht.";
+            PersistLiveSessionIfPlaying();
+        }
+
+        private void ActivateTeam(Team? team)
+        {
+            if (team == null) return;
+            int idx = Teams.IndexOf(team);
+            if (idx >= 0)
+            {
+                _engine.SetCurrentTeam(idx);
+                StatusMessage = $"Aktives Team gewechselt auf: {team.Name}";
+                SyncAll();
+                PersistLiveSessionIfPlaying();
+            }
+        }
+
+        private void AdjustScore(Team? team, int delta)
+        {
+            if (team == null) return;
+            _engine.AdjustTeamScore(team.Id, delta);
+            StreamVM.NotifyScoreDelta(team.Name, delta);
+            StatusMessage = $"{team.Name}: {(delta >= 0 ? "+" : "")}{delta} Punkte.";
+            SyncAll();
+            PersistLiveSessionIfPlaying();
+        }
+
+        // ===== KATEGORIEN & KACHELN =====
+        public bool CanMoveCategory(QuizCategory? category, int offset)
+        {
+            if (!CanMoveCategories || category == null) return false;
+            int idx = Package.Categories.IndexOf(category);
+            int target = idx + offset;
+            return idx >= 0 && target >= 0 && target < Package.Categories.Count;
+        }
+
+        private void MoveCategoryByOffset(QuizCategory? category, int offset)
+        {
+            if (category == null) return;
+            MoveCategoryToIndex(category, Package.Categories.IndexOf(category) + offset);
+        }
+
+        public void MoveCategory(QuizCategory? source, QuizCategory? target)
+        {
+            if (source == null || target == null || ReferenceEquals(source, target)) return;
+            MoveCategoryToIndex(source, Package.Categories.IndexOf(target));
+        }
+
+        private void MoveCategoryToIndex(QuizCategory category, int targetIndex)
+        {
+            if (!CanMoveCategories) return;
+            int oldIndex = Package.Categories.IndexOf(category);
+            if (!Package.MoveCategory(oldIndex, targetIndex)) return;
+
+            MarkDirty();
+            string bonusNote = category.IsRightmostBonus
+                ? " – jetzt ganz rechts (Bonus/Minuspunkte aktiv)"
+                : $" – Position {targetIndex + 1}";
+            StatusMessage = $"Kategorie „{category.Title}“ verschoben{bonusNote}.";
+            SyncAll();
+        }
+
+        public void AssignAudioFileToTile(QuestionTile tile, string filePath) => TileEditor.AssignDroppedFile(tile, filePath);
+        public void SwapTiles(QuestionTile source, QuestionTile target) => TileEditor.SwapTiles(source, target);
+
+        // ===== QUIZ-CHECK & DATEI / ZIP / CSV I/O (MIT TRY/CATCH & DUNKLEM DIALOG) =====
+        private void RunQuizCheck()
+        {
+            var issues = _storage.RunFullQuizCheck(Package);
+            if (issues.Count == 0)
+            {
+                StudioDialogWindow.Show(
+                    $"Alle {Package.AllTiles.Count()} Kacheln sind für das Format „{SelectedFormatDisplayName}“ vollständig und alle Mediendateien sind vorhanden!\n\nDie Show ist startklar!",
+                    "✔ Quiz-Check bestanden",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                StatusMessage = "✔ Quiz-Check bestanden – alle Kacheln sind startklar!";
+            }
+            else
+            {
+                string preview = string.Join("\n", issues.Take(16));
+                if (issues.Count > 16) preview += $"\n... und {issues.Count - 16} weitere Hinweise.";
+                StudioDialogWindow.Show(
+                    $"Es wurden {issues.Count} offene Punkte im Format „{SelectedFormatDisplayName}“ gefunden:\n\n{preview}",
+                    "⚠ Quiz-Check – Hinweise",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                StatusMessage = $"⚠ Quiz-Check: {issues.Count} unvollständige Kacheln gefunden.";
+            }
+        }
+
+        private bool SaveQuiz(bool forceSaveAs)
+        {
+            string? targetPath = forceSaveAs ? null : _currentQuizFilePath;
+            if (string.IsNullOrWhiteSpace(targetPath))
+            {
+                var dlg = new SaveFileDialog
+                {
+                    Title = forceSaveAs ? "Quiz-Projekt speichern unter..." : "Quiz-Projekt speichern",
+                    Filter = "QuizEngine Projekt (*.quiz)|*.quiz|Quiz-JSON (*.json)|*.json",
+                    DefaultExt = ".quiz",
+                    FileName = $"{SanitizeFileName(Package.Title)}.quiz"
+                };
+                if (dlg.ShowDialog() != true) return false;
+                targetPath = dlg.FileName;
+            }
+
+            try
+            {
+                _storage.SavePackage(Package, targetPath, Teams);
+                _currentQuizFilePath = targetPath;
+                AddToRecentQuizzes(targetPath);
+                UserSettingsService.ClearAutosaveDraft();
+                IsDirty = false;
+                StatusMessage = $"Quiz & Teams sicher gespeichert (atomar + Backup): {Path.GetFileName(targetPath)}";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                StudioDialogWindow.Show($"Speichern fehlgeschlagen:\n{ex.Message}", "Speicherfehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+        }
+
+        private void LoadQuiz()
+        {
+            if (!ConfirmCanDiscardChanges()) return;
+
+            var dlg = new OpenFileDialog
+            {
+                Title = "Quiz-Projekt öffnen",
+                Filter = "QuizEngine Dateien (*.quiz;*.json)|*.quiz;*.json|QuizEngine Projekt (*.quiz)|*.quiz|Quiz-JSON (*.json)|*.json"
+            };
+            if (dlg.ShowDialog() == true)
+            {
+                LoadQuizFromPath(dlg.FileName);
+            }
+        }
+
+        private void LoadQuizFromPath(string filePath, bool markAsDraft = false)
+        {
+            if (!File.Exists(filePath))
+            {
+                StudioDialogWindow.Show($"Die Datei wurde nicht gefunden:\n{filePath}", "Datei nicht gefunden", MessageBoxButton.OK, MessageBoxImage.Warning);
+                RecentQuizFiles.Remove(filePath);
+                OnPropertyChanged(nameof(HasRecentQuizzes));
+                return;
+            }
+
+            try
+            {
+                LiveShow.CancelAudioCountdown();
+                LiveShow.StopAnswerTimer();
+                LiveShow.ResetQuestionTransientState();
+                LiveShow.ResetStartingTeamRoll();
+                _audio.Stop();
+
+                var loaded = _storage.LoadPackage(filePath);
+
+                _suppressDirtyTracking = true;
+                Package = loaded;
+                _currentQuizFilePath = markAsDraft ? null : filePath;
+
+                if (Package.SavedTeams.Count >= 2)
+                {
+                    Teams.Clear();
+                    int idx = 0;
+                    foreach (var t in Package.SavedTeams)
+                    {
+                        string key = string.IsNullOrWhiteSpace(t.BuzzerKey) ? Team.GetDefaultBuzzerKey(idx) : t.BuzzerKey;
+                        Teams.Add(new Team { Id = t.Id, Name = t.Name, ColorHex = t.ColorHex, BuzzerKey = key, Score = 0 });
+                        idx++;
+                    }
+                }
+
+                SelectedTile = Package.AllTiles.FirstOrDefault();
+                _engine.InitializePreview(Package, Teams.ToList());
+                IsEditorMode = true;
+                ActiveStage = 2;
+                _suppressDirtyTracking = false;
+
+                if (!markAsDraft)
+                {
+                    AddToRecentQuizzes(filePath);
+                    IsDirty = false;
+                }
+                else
+                {
+                    IsDirty = true;
+                }
+
+                NotifyPackageMetadataChanged();
+                SyncAll();
+                StatusMessage = $"Quiz geladen: {(string.IsNullOrWhiteSpace(Package.Title) ? Path.GetFileName(filePath) : Package.Title)}";
+            }
+            catch (Exception ex)
+            {
+                _suppressDirtyTracking = false;
+                StudioDialogWindow.Show($"Quiz-Datei konnte nicht geladen werden:\n{ex.Message}", "Ladefehler", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ExportQuizZip()
+        {
+            var dlg = new SaveFileDialog
+            {
+                Title = "Portables Quiz-Paket mit allen Medien exportieren (.qez / .zip)",
+                Filter = "QuizEngine Paket (*.qez)|*.qez|ZIP-Archiv (*.zip)|*.zip",
+                DefaultExt = ".qez",
+                FileName = $"{SanitizeFileName(Package.Title)}.qez"
+            };
+            if (dlg.ShowDialog() != true) return;
+
+            try
+            {
+                int mediaCount = _storage.ExportPackageAsZip(Package, Teams, dlg.FileName);
+                StatusMessage = $"📦 Portables Paket exportiert ({mediaCount} Mediendateien eingebettet): {Path.GetFileName(dlg.FileName)}";
+                StudioDialogWindow.Show(
+                    $"Das Quiz wurde erfolgreich mit {mediaCount} eingebetteten Mediendateien exportiert:\n{dlg.FileName}\n\nDu kannst diese Datei direkt weitergeben und auf jedem anderen PC per Doppelklick oder Import öffnen!",
+                    "Paket-Export erfolgreich",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                StudioDialogWindow.Show($"Paket-Export fehlgeschlagen:\n{ex.Message}", "Export-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ImportQuizZip()
+        {
+            if (!ConfirmCanDiscardChanges()) return;
+
+            var dlg = new OpenFileDialog
+            {
+                Title = "Portables Quiz-Paket (.qez / .zip) importieren",
+                Filter = "QuizEngine Pakete (*.qez;*.zip)|*.qez;*.zip|QuizEngine Paket (*.qez)|*.qez|ZIP-Archiv (*.zip)|*.zip"
+            };
+            if (dlg.ShowDialog() != true) return;
+
+            ImportArchiveFromPath(dlg.FileName);
+        }
+
+        private bool ImportArchiveFromPath(string archivePath)
+        {
+            try
+            {
+                string folderName = $"{Path.GetFileNameWithoutExtension(archivePath)}_{DateTime.Now:yyyyMMdd_HHmmss}";
+                string? sourceDir = Path.GetDirectoryName(archivePath);
+                string baseTarget = (!string.IsNullOrWhiteSpace(sourceDir) && CanWriteToDirectory(sourceDir))
+                    ? sourceDir
+                    : Path.Combine(UserSettingsService.AppDataDirectory, "Imported");
+                string extractDir = Path.Combine(baseTarget, folderName);
+
+                var (_, jsonPath) = _storage.ImportPackageFromZip(archivePath, extractDir);
+                LoadQuizFromPath(jsonPath);
+                StatusMessage = $"📦 Paket importiert & entpackt nach: {extractDir}";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (Application.Current?.MainWindow != null)
+                    StudioDialogWindow.Show($"Paket-Import fehlgeschlagen:\n{ex.Message}", "Import-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                StatusMessage = $"Paket-Import fehlgeschlagen: {ex.Message}";
+                return false;
+            }
+        }
+
+        // Öffnet eine übergebene Datei direkt beim Programmstart (z. B. per Doppelklick auf .quiz / .qez / .json / .zip / .csv)
+        public bool OpenFileFromCommandLine(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return false;
+
+            if (FileAssociationService.IsArchiveExtension(filePath))
+            {
+                return ImportArchiveFromPath(filePath);
+            }
+
+            if (FileAssociationService.IsCsvExtension(filePath))
+            {
+                try
+                {
+                    var imported = _storage.ImportPackageFromCsv(filePath, Design);
+                    _suppressDirtyTracking = true;
+                    Package = imported;
+                    _currentQuizFilePath = null;
+                    SelectedTile = Package.AllTiles.FirstOrDefault();
+                    _engine.InitializePreview(Package, Teams.ToList());
+                    IsEditorMode = true;
+                    ActiveStage = 2;
+                    _suppressDirtyTracking = false;
+                    IsDirty = true;
+                    NotifyPackageMetadataChanged();
+                    SyncAll();
+                    StatusMessage = $"📊 CSV direkt geöffnet: {Path.GetFileName(filePath)}";
+                    return true;
+                }
+                catch
+                {
+                    _suppressDirtyTracking = false;
+                    return false;
+                }
+            }
+
+            if (FileAssociationService.IsSupportedOpenExtension(filePath))
+            {
+                LoadQuizFromPath(filePath);
+                return true;
+            }
+
+            return false;
+        }
+
+        private void ToggleFileAssociations()
+        {
+            if (FileAssociationService.AreFileAssociationsRegistered())
+            {
+                if (FileAssociationService.UnregisterForCurrentUser(out string err))
+                {
+                    StatusMessage = "Windows-Dateiverknüpfungen für .quiz und .qez wurden entfernt.";
+                }
+                else
+                {
+                    StatusMessage = $"Entfernen fehlgeschlagen: {err}";
+                }
+            }
+            else
+            {
+                if (FileAssociationService.RegisterForCurrentUser(out string err))
+                {
+                    StatusMessage = "✔ .quiz & .qez wurden mit QuizEngine verknüpft (Doppelklick im Explorer aktiv!).";
+                    if (Application.Current?.MainWindow != null)
+                    {
+                        StudioDialogWindow.Show(
+                            "Die Dateiendungen .quiz (Quiz-Projekt) und .qez (portables Quiz-Paket inkl. Medien) sind jetzt für deinen Windows-Benutzer mit QuizEngine verknüpft.\n\nDu kannst gespeicherte Shows ab sofort direkt per Doppelklick im Explorer öffnen!",
+                            "✔ Dateiverknüpfung aktiv",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Information);
+                    }
+                }
+                else
+                {
+                    StatusMessage = $"Verknüpfung nicht möglich: {err}";
+                    if (Application.Current?.MainWindow != null)
+                    {
+                        StudioDialogWindow.Show(err, "Dateiverknüpfung", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                }
+            }
+
+            OnPropertyChanged(nameof(AreFileAssociationsRegistered));
+            OnPropertyChanged(nameof(FileAssociationButtonLabel));
+        }
+
+        private void ShowAboutDialog()
+        {
+            StudioDialogWindow.Show(
+                $"QuizEngine {AppVersionText}\n" +
+                "Multi-Format Quiz-Show-Engine für Discord, Streams & Live-Abende\n\n" +
+                "• 4 Quiz-Formate: Audio/Video, Bilder-Quiz, Klassisch/MC & Show-Mix\n" +
+                "• Voll dynamisches Design-Studio & 16:9 Broadcast-Stream-Fenster\n" +
+                "• Echtzeit Web-Buzzer (Handy/Browser/Discord-Link) & Tastatur-Buzzer\n" +
+                "• Portables .qez-Paketformat, .quiz-Projekte & Excel/CSV-Import\n\n" +
+                $"Daten & Fehlerprotokolle:\n{UserSettingsService.AppDataDirectory}\n\n" +
+                "Lizenz: MIT License · © 2026 QuizEngine",
+                $"Über QuizEngine {AppVersionText}",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+
+        private static bool CanWriteToDirectory(string dir)
+        {
+            try
+            {
+                if (!Directory.Exists(dir)) return false;
+                string probe = Path.Combine(dir, $".qe_write_{Guid.NewGuid():N}.tmp");
+                File.WriteAllText(probe, "");
+                File.Delete(probe);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private void ExportQuizCsv()
+        {
+            var dlg = new SaveFileDialog
+            {
+                Title = "Fragen als CSV für Excel / Google Sheets exportieren",
+                Filter = "CSV-Tabelle (*.csv)|*.csv",
+                FileName = $"{SanitizeFileName(Package.Title)}.csv"
+            };
+            if (dlg.ShowDialog() != true) return;
+
+            try
+            {
+                _storage.ExportPackageToCsv(Package, dlg.FileName);
+                StatusMessage = $"📊 CSV-Export gespeichert: {Path.GetFileName(dlg.FileName)}";
+                StudioDialogWindow.Show(
+                    $"Alle {Package.AllTiles.Count()} Kacheln wurden als Excel-kompatible CSV-Datei exportiert:\n{dlg.FileName}",
+                    "CSV-Export erfolgreich",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                StudioDialogWindow.Show($"CSV-Export fehlgeschlagen:\n{ex.Message}", "Export-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ImportQuizCsv()
+        {
+            if (!ConfirmCanDiscardChanges()) return;
+
+            var dlg = new OpenFileDialog
+            {
+                Title = "Fragen aus CSV/TSV-Tabelle importieren (Excel / Google Sheets)",
+                Filter = "CSV / TSV Tabellen (*.csv;*.tsv;*.txt)|*.csv;*.tsv;*.txt|Alle Dateien (*.*)|*.*"
+            };
+            if (dlg.ShowDialog() != true) return;
+
+            try
+            {
+                LiveShow.CancelAudioCountdown();
+                LiveShow.StopAnswerTimer();
+                LiveShow.ResetQuestionTransientState();
+                LiveShow.ResetStartingTeamRoll();
+                _audio.Stop();
+
+                var imported = _storage.ImportPackageFromCsv(dlg.FileName, Design);
+
+                _suppressDirtyTracking = true;
+                Package = imported;
+                _currentQuizFilePath = null;
+                SelectedTile = Package.AllTiles.FirstOrDefault();
+                _engine.InitializePreview(Package, Teams.ToList());
+                IsEditorMode = true;
+                ActiveStage = 2;
+                _suppressDirtyTracking = false;
+
+                IsDirty = true;
+                NotifyPackageMetadataChanged();
+                SyncAll();
+                StatusMessage = $"📊 CSV importiert: {Package.Categories.Count} Kategorien, {Package.AllTiles.Count()} Fragen geladen!";
+            }
+            catch (Exception ex)
+            {
+                _suppressDirtyTracking = false;
+                StudioDialogWindow.Show(
+                    $"CSV-Import fehlgeschlagen:\n{ex.Message}\n\nErwartete Spalten:\nKategorie;Punkte;Frage;OptionA;OptionB;OptionC;OptionD;Richtig;Loesung;Zusatzinfo;TimerSek",
+                    "CSV-Import-Fehler",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+
+        private void NewQuiz()
+        {
+            if (!ConfirmCanDiscardChanges()) return;
+
+            LiveShow.CancelAudioCountdown();
+            LiveShow.StopAnswerTimer();
+            LiveShow.ResetQuestionTransientState();
+            LiveShow.ResetStartingTeamRoll();
+            _audio.Stop();
+            _storage.ClearLiveSession();
+            UserSettingsService.ClearAutosaveDraft();
+
+            var keepFormat = SelectedFormat;
+            var keepDesign = new QuizDesignSettings();
+            keepDesign.CopyFrom(Design);
+
+            _suppressDirtyTracking = true;
+            Package = _storage.CreateDefaultPackage(5, 5);
+            Package.Format = keepFormat;
+            Package.Design.CopyFrom(keepDesign);
+            ApplyDefaultCategoryTitlesIfUntouched(keepFormat);
+            _currentQuizFilePath = null;
+
+            SelectedTile = Package.AllTiles.FirstOrDefault();
+            _engine.InitializePreview(Package, Teams.ToList());
+            IsEditorMode = true;
+            _suppressDirtyTracking = false;
+            IsDirty = false;
+            NotifyPackageMetadataChanged();
+            SyncAll();
+            StatusMessage = "Neues leeres Quiz-Board erstellt.";
+        }
+
+        public bool NavigateSelectedTile(int delta)
+        {
+            var all = Package.AllTiles.ToList();
+            if (all.Count == 0) return false;
+            int idx = SelectedTile != null ? all.IndexOf(SelectedTile) : 0;
+            if (idx < 0) idx = 0;
+            int next = (idx + delta + all.Count) % all.Count;
+            SelectedTile = all[next];
+            if (IsEditorMode) IsTileInspectorOpen = true;
+            return true;
+        }
+
+        public bool JumpToNextIncompleteTile()
+        {
+            var all = Package.AllTiles.ToList();
+            if (all.Count == 0) return false;
+
+            int startIdx = SelectedTile != null ? all.IndexOf(SelectedTile) : -1;
+            for (int offset = 1; offset <= all.Count; offset++)
+            {
+                var candidate = all[(startIdx + offset) % all.Count];
+                var check = candidate.EvaluateReadiness(SelectedFormat);
+                if (!check.IsReady)
+                {
+                    SelectedTile = candidate;
+                    IsEditorMode = true;
+                    IsTileInspectorOpen = true;
+                    ActiveStage = 2;
+                    StatusMessage = $"⚠ Nächste offene Kachel ({SelectedTileContextHeader}): {check.TooltipText}";
+                    return true;
+                }
+            }
+
+            StatusMessage = $"✔ Alle {all.Count} Kacheln sind vollständig vorbereitet und show-bereit!";
+            return false;
+        }
+
+        private void NotifyReadinessChanged()
+        {
+            OnPropertyChanged(nameof(TotalTilesCount));
+            OnPropertyChanged(nameof(ReadyTilesCount));
+            OnPropertyChanged(nameof(AreAllTilesReady));
+            OnPropertyChanged(nameof(ReadinessPillLabel));
+        }
+
+        // ===== HILFSMETHODEN =====
+        private void NotifyFormatProperties()
+        {
+            OnPropertyChanged(nameof(SelectedFormatDisplayName));
+            OnPropertyChanged(nameof(ShowAudioVideoEditor));
+            OnPropertyChanged(nameof(ShowImageEditor));
+            OnPropertyChanged(nameof(ShowTextPromptEditor));
+            OnPropertyChanged(nameof(ShowRevealImageEditor));
+            OnPropertyChanged(nameof(ShowLiveImageHintControls));
+            OnPropertyChanged(nameof(ShortcutFooterText));
+            NotifyReadinessChanged();
+        }
+
+        private void NotifyPackageMetadataChanged()
+        {
+            OnPropertyChanged(nameof(CategoryCount));
+            OnPropertyChanged(nameof(QuestionsPerCategory));
+            OnPropertyChanged(nameof(PointStep));
+            OnPropertyChanged(nameof(StepPlusLabel));
+            OnPropertyChanged(nameof(StepMinusLabel));
+            OnPropertyChanged(nameof(HasBonusCategory));
+            OnPropertyChanged(nameof(MinusValue));
+            OnPropertyChanged(nameof(EnableAnswerSteal));
+            OnPropertyChanged(nameof(StealHalfPoints));
+            OnPropertyChanged(nameof(EnableGlobalBuzzer));
+            OnPropertyChanged(nameof(PauseAudioOnBuzz));
+            OnPropertyChanged(nameof(EnableKeyboardBuzzer));
+            OnPropertyChanged(nameof(TotalQuestionsInfo));
+            OnPropertyChanged(nameof(IsSelectedTileInBonusCategory));
+            OnPropertyChanged(nameof(IsSelectedTileRegular));
+            OnPropertyChanged(nameof(WindowTitle));
+            NotifyFormatProperties();
+            DesignStudio.RefreshFromPackage();
+        }
+
+        private void ApplyDefaultCategoryTitlesIfUntouched(QuizFormat newFormat)
+        {
+            var knownDefaults = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Film-Themes", "Serien-Intros", "Zitate", "Soundeffekte", "Rückwärts", "Bonus-Runde",
+                "Allgemeinwissen", "Geschichte", "Wissenschaft", "Popkultur", "Logik & Rätsel",
+                "Orte & Länder", "Filme & Serien", "Promis & Figuren", "Nahaufnahme", "Logos & Marken",
+                "Film & TV", "Musik & Sound", "Bilder-Rätsel", "Wissen", "Kreativ-Mix",
+                "Kategorie 1", "Kategorie 2", "Kategorie 3", "Kategorie 4", "Kategorie 5"
+            };
+
+            if (!Package.Categories.All(c => knownDefaults.Contains(c.Title))) return;
+
+            string[] titles = newFormat switch
+            {
+                QuizFormat.TextClassic => new[] { "Allgemeinwissen", "Geschichte", "Wissenschaft", "Popkultur", "Logik & Rätsel" },
+                QuizFormat.ImageQuiz => new[] { "Orte & Länder", "Filme & Serien", "Promis & Figuren", "Nahaufnahme", "Logos & Marken" },
+                QuizFormat.MixedShow => new[] { "Film & TV", "Musik & Sound", "Bilder-Rätsel", "Wissen", "Kreativ-Mix" },
+                _ => new[] { "Film-Themes", "Serien-Intros", "Zitate", "Soundeffekte", "Rückwärts" }
+            };
+
+            int last = Package.Categories.Count - 1;
+            for (int i = 0; i < Package.Categories.Count; i++)
+            {
+                if (Package.HasBonusCategory && i == last) Package.Categories[i].Title = "Bonus-Runde";
+                else if (i < titles.Length) Package.Categories[i].Title = titles[i];
+            }
+        }
+
+        private void AddToRecentQuizzes(string filePath)
+        {
+            _settingsService.AddRecentQuiz(_userSettings, filePath);
+            RecentQuizFiles.Clear();
+            foreach (var p in _userSettings.RecentQuizFiles) RecentQuizFiles.Add(p);
+            OnPropertyChanged(nameof(HasRecentQuizzes));
+        }
+
+        private static string SanitizeFileName(string name)
+        {
+            string cleaned = string.IsNullOrWhiteSpace(name) ? "Quiz" : name.Trim();
+            foreach (char c in Path.GetInvalidFileNameChars()) cleaned = cleaned.Replace(c, '_');
+            return cleaned;
+        }
+
+        private void SyncAll()
+        {
+            StreamVM.SyncFromEngine(_engine);
+            LiveShow.RebuildEligibleStealTeams();
+
+            OnPropertyChanged(nameof(Phase));
+            OnPropertyChanged(nameof(IsSetupPhase));
+            OnPropertyChanged(nameof(IsBoardPhase));
+            OnPropertyChanged(nameof(IsQuestionPhase));
+            OnPropertyChanged(nameof(IsRevealPhase));
+            OnPropertyChanged(nameof(IsFinishedPhase));
+            OnPropertyChanged(nameof(CanMoveCategories));
+            OnPropertyChanged(nameof(IsBuzzerActiveForCurrentQuestion));
+            OnPropertyChanged(nameof(IsStealRoundActive));
+            OnPropertyChanged(nameof(IsBuzzerArmed));
+            OnPropertyChanged(nameof(HasBuzzerWinner));
+            OnPropertyChanged(nameof(ActiveBuzzerWinner));
+            OnPropertyChanged(nameof(BuzzerDockHeadline));
+            OnPropertyChanged(nameof(BuzzerWinnerSummary));
+            OnPropertyChanged(nameof(BuzzerArmToggleLabel));
+            OnPropertyChanged(nameof(ShowStealOrBuzzerPanel));
+            OnPropertyChanged(nameof(CanEvaluatePrimaryAnswer));
+            NotifyMultipleChoiceSelectionChanged();
+            OnPropertyChanged(nameof(AnswerCorrectButtonLabel));
+            OnPropertyChanged(nameof(AnswerWrongButtonLabel));
+            OnPropertyChanged(nameof(CurrentTeam));
+            OnPropertyChanged(nameof(ActiveQuestion));
+            OnPropertyChanged(nameof(CanUndo));
+            OnPropertyChanged(nameof(IsSelectedTileInBonusCategory));
+            OnPropertyChanged(nameof(IsSelectedTileRegular));
+            OnPropertyChanged(nameof(ShowLiveImageHintControls));
+            OnPropertyChanged(nameof(IsOneShotReplayBlocked));
+            OnPropertyChanged(nameof(SelectedTileCategoryTitle));
+            OnPropertyChanged(nameof(SelectedTileContextHeader));
+            OnPropertyChanged(nameof(SelectedTileIndexLabel));
+            OnPropertyChanged(nameof(LiveProgressSummary));
+            OnPropertyChanged(nameof(HasLiveShowProgress));
+            OnPropertyChanged(nameof(ShowTeamBuzzerKeyBadges));
+            OnPropertyChanged(nameof(PreviewAudioButtonLabel));
+            NotifyReadinessChanged();
+            OnPropertyChanged(nameof(IsLiveActionDockVisible));
+            OnPropertyChanged(nameof(ShowDockedTileInspector));
+
+            PushBuzzerWebState();
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+        public void Dispose()
+        {
+            DetachPackageSubscriptions(_package);
+            LiveShow.Dispose();
+            _autosaveTimer.Stop();
+            _buzzerTunnel.Dispose();
+            _buzzerServer.Dispose();
+            _audio.Dispose();
+            _sfx.Dispose();
+            _streamWindow?.Close();
+        }
+    }
+}

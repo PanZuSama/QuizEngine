@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+
+namespace QuizEngine.Services
+{
+    public sealed class UserAppSettings
+    {
+        public int StreamOutputDeviceNumber { get; set; } = -1;
+        public int HostMonitorDeviceNumber { get; set; } = -1;
+        public bool EnableSoundEffects { get; set; } = true;
+        public float SoundEffectsVolume { get; set; } = 0.65f;
+        public bool UseAudioCountdown { get; set; }
+        public int DefaultQuestionTimerSeconds { get; set; }
+        public bool StreamWindowTopmost { get; set; }
+        public List<string> RecentQuizFiles { get; set; } = new();
+    }
+
+    public sealed class UserSettingsService
+    {
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            WriteIndented = true,
+            PropertyNameCaseInsensitive = true
+        };
+
+        public static string AppDataDirectory { get; } =
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuizEngine");
+
+        public static string SettingsFilePath { get; } = Path.Combine(AppDataDirectory, "settings.json");
+        public static string LiveSessionFilePath { get; } = Path.Combine(AppDataDirectory, "live_session.json");
+        public static string AutosaveDraftFilePath { get; } = Path.Combine(AppDataDirectory, "autosave_draft.json");
+        public static string CrashLogFilePath { get; } = Path.Combine(AppDataDirectory, "crash.log");
+
+        public static bool HasAutosaveDraft() => File.Exists(AutosaveDraftFilePath);
+
+        public static void ClearAutosaveDraft()
+        {
+            try
+            {
+                if (File.Exists(AutosaveDraftFilePath)) File.Delete(AutosaveDraftFilePath);
+            }
+            catch { }
+        }
+
+        public static void WriteAllTextAtomic(string targetPath, string content)
+        {
+            string? dir = Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            string tempPath = targetPath + ".tmp";
+            File.WriteAllText(tempPath, content);
+            File.Move(tempPath, targetPath, overwrite: true);
+        }
+
+        public UserAppSettings Load()
+        {
+            try
+            {
+                string sourcePath = SettingsFilePath;
+                if (!File.Exists(sourcePath))
+                {
+                    string legacyPath = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "AudiophilieQuiz",
+                        "settings.json");
+                    if (File.Exists(legacyPath)) sourcePath = legacyPath;
+                }
+
+                if (File.Exists(sourcePath))
+                {
+                    string json = File.ReadAllText(sourcePath);
+                    var loaded = JsonSerializer.Deserialize<UserAppSettings>(json, JsonOptions);
+                    if (loaded != null)
+                    {
+                        loaded.RecentQuizFiles = loaded.RecentQuizFiles
+                            .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .Take(6)
+                            .ToList();
+                        return loaded;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return new UserAppSettings();
+        }
+
+        public void Save(UserAppSettings settings)
+        {
+            try
+            {
+                string json = JsonSerializer.Serialize(settings, JsonOptions);
+                WriteAllTextAtomic(SettingsFilePath, json);
+            }
+            catch
+            {
+            }
+        }
+
+        public void AddRecentQuiz(UserAppSettings settings, string filePath, bool persist = true)
+        {
+            if (string.IsNullOrWhiteSpace(filePath)) return;
+            settings.RecentQuizFiles.RemoveAll(p => string.Equals(p, filePath, StringComparison.OrdinalIgnoreCase));
+            settings.RecentQuizFiles.Insert(0, filePath);
+            if (settings.RecentQuizFiles.Count > 6)
+            {
+                settings.RecentQuizFiles.RemoveRange(6, settings.RecentQuizFiles.Count - 6);
+            }
+            if (persist) Save(settings);
+        }
+
+        public static void LogException(string context, Exception? ex)
+        {
+            try
+            {
+                Directory.CreateDirectory(AppDataDirectory);
+                string entry = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {context}\n{ex}\n{new string('-', 60)}\n";
+                File.AppendAllText(CrashLogFilePath, entry);
+            }
+            catch
+            {
+            }
+        }
+    }
+}
