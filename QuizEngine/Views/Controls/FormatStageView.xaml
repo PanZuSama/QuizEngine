@@ -59,17 +59,17 @@
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Audio &amp; Video" FontSize="17" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="Hörproben raten · Cinema-Video-Auflösung" FontSize="11.5" Foreground="#7DD3FC" />
+                                <TextBlock Text="Audio oder Video frei für Frage &amp; Auflösung" FontSize="11.5" Foreground="#7DD3FC" />
                             </StackPanel>
                         </DockPanel>
-                        <TextBlock Text="Spoilerfreies Audio-Rätsel mit echtem 28-Band-FFT-Visualizer, 5s-Vorlauf und integriertem Trimmer – danach startet direkt das Auflösungs-Video."
+                        <TextBlock Text="Kurze Song- oder Video-Clips als Frage (mit Visualizer oder sichtbarem Video, auch stumm) und längeres Audio, Video + Lösungstext als Auflösung – inkl. integriertem Trimmer."
                                    FontSize="12.5" Foreground="#B9C6DC" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,12" />
                         <WrapPanel>
                             <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
-                                <TextBlock Text="FFT-Visualizer" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                                <TextBlock Text="Audio &amp; Video flexibel" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
                             </Border>
                             <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
-                                <TextBlock Text="Audio/Video-Trimmer" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                                <TextBlock Text="Trimmer &amp; FFT" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
                             </Border>
                             <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3">
                                 <TextBlock Text="Host-Monitor-Routing" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
@@ -172,11 +172,11 @@
                                 <TextBlock Text="✔ AKTIV" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="Show-Mix (Hybrid)" FontSize="17" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="Audio · Video · Bild · Text · MC frei mischen" FontSize="11.5" Foreground="#F9A8D4" />
+                                <TextBlock Text="Show-Mix (Mix-Up · Alle Features)" FontSize="17" FontWeight="ExtraBold" Foreground="#F8FAFC" />
+                                <TextBlock Text="Audio · Video · Bild · Text · MC komplett frei kombinierbar" FontSize="11.5" Foreground="#F9A8D4" />
                             </StackPanel>
                         </DockPanel>
-                        <TextBlock Text="Maximale Freiheit für abwechslungsreiche Themen-Shows: Jede einzelne Kachel kann individuell Text, Bild, Audio, Video und A/B/C/D kombinieren."
+                        <TextBlock Text="Alle Funktionen der Engine gleichzeitig freigeschaltet: Jede einzelne Kachel kann Audio, sichtbares/stummes Video, Blur-Bild, Fragetext, A/B/C/D und Audio-/Video-/Bild-Auflösung beliebig mischen."
                                    FontSize="12.5" Foreground="#B9C6DC" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,12" />
                         <WrapPanel>
                             <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">

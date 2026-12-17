@@ -265,13 +265,14 @@ namespace QuizEngine.ViewModels
             if (tile == null) return;
             var dlg = new OpenFileDialog
             {
-                Title = "Frage-Audio (oder Video für Tonspur) auswählen",
-                Filter = "Audio-Dateien (*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac)|*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac|Video-Tonspur (*.mp4;*.mov;*.wmv;*.m4v;*.avi)|*.mp4;*.mov;*.wmv;*.m4v;*.avi|Alle Dateien (*.*)|*.*"
+                Title = "Frage-Media (Audio oder Video) für Kachel auswählen",
+                Filter = "Audio & Video (*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm)|*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm|Audio-Dateien (*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac)|*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac|Video-Dateien (*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm)|*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm|Alle Dateien (*.*)|*.*"
             };
 
             if (dlg.ShowDialog() == true)
             {
-                if (!AudioEngine.CanDecodeAudio(dlg.FileName, out string err))
+                bool isVideo = QuestionTile.IsVideoExtension(dlg.FileName);
+                if (!isVideo && !AudioEngine.CanDecodeAudio(dlg.FileName, out string err))
                 {
                     StudioDialogWindow.Show(
                         $"Diese Datei kann nicht als Audio abgespielt werden:\n{err}",
@@ -283,13 +284,33 @@ namespace QuizEngine.ViewModels
 
                 bool changed = !string.Equals(tile.AudioFilePath, dlg.FileName, StringComparison.OrdinalIgnoreCase);
                 tile.AudioFilePath = dlg.FileName;
+                tile.ShowQuestionVideoVisual = isVideo;
                 if (changed) { tile.CueStartSeconds = 0; tile.CueEndSeconds = 0; tile.CueDurationSeconds = 0; }
                 if (string.IsNullOrWhiteSpace(tile.AnswerTitle))
                     tile.AnswerTitle = Path.GetFileNameWithoutExtension(dlg.FileName);
                 _markDirty();
-                _setStatus($"Frage-Audio gewählt: {Path.GetFileName(dlg.FileName)}");
-                CommandManager.InvalidateRequerySuggested();
+                _setStatus(isVideo
+                    ? $"🎬 Frage-Video gewählt: {Path.GetFileName(dlg.FileName)} (Bild im Stream aktiv – optional abschaltbar)"
+                    : $"🎵 Frage-Audio gewählt: {Path.GetFileName(dlg.FileName)}");
+                _syncAll();
             }
+        }
+
+        public void ClearQuestionMedia()
+        {
+            var tile = _getSelectedTile();
+            if (tile == null) return;
+            _cancelCountdown();
+            _audio.Stop();
+            tile.AudioFilePath = string.Empty;
+            tile.CueStartSeconds = 0;
+            tile.CueEndSeconds = 0;
+            tile.CueDurationSeconds = 0;
+            tile.ShowQuestionVideoVisual = false;
+            tile.MuteQuestionVideo = false;
+            _markDirty();
+            _setStatus("Frage-Audio / -Video entfernt.");
+            _syncAll();
         }
 
         public void BrowseRevealVideo()
@@ -298,21 +319,81 @@ namespace QuizEngine.ViewModels
             if (tile == null) return;
             var dlg = new OpenFileDialog
             {
-                Title = "Auflösungs-Video für Kachel auswählen",
-                Filter = "Video-Dateien (*.mp4;*.mov;*.wmv;*.m4v;*.avi)|*.mp4;*.mov;*.wmv;*.m4v;*.avi|Alle Dateien (*.*)|*.*"
+                Title = "Auflösungs-Media (Video oder längeres Audio) für Kachel auswählen",
+                Filter = "Video & Audio (*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm;*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac)|*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm;*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac|Video-Dateien (*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm)|*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm|Audio-Dateien (*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac)|*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac|Alle Dateien (*.*)|*.*"
             };
 
             if (dlg.ShowDialog() == true)
             {
+                bool isVideo = QuestionTile.IsVideoExtension(dlg.FileName);
+                if (!isVideo && !AudioEngine.CanDecodeAudio(dlg.FileName, out string err))
+                {
+                    StudioDialogWindow.Show(
+                        $"Diese Audio-Datei konnte nicht geladen werden:\n{err}",
+                        "Audioformat nicht unterstützt",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
                 bool changed = !string.Equals(tile.RevealVideoFilePath, dlg.FileName, StringComparison.OrdinalIgnoreCase);
                 tile.RevealVideoFilePath = dlg.FileName;
                 if (changed) { tile.RevealStartSeconds = 0; tile.RevealEndSeconds = 0; }
                 if (string.IsNullOrWhiteSpace(tile.AnswerTitle))
                     tile.AnswerTitle = Path.GetFileNameWithoutExtension(dlg.FileName);
                 _markDirty();
-                _setStatus($"Auflösungs-Video gewählt: {Path.GetFileName(dlg.FileName)}");
-                CommandManager.InvalidateRequerySuggested();
+                _setStatus(isVideo
+                    ? $"🎬 Auflösungs-Video gewählt: {Path.GetFileName(dlg.FileName)}"
+                    : $"🎵 Auflösungs-Audio gewählt: {Path.GetFileName(dlg.FileName)}");
+                _syncAll();
             }
+        }
+
+        public void ClearRevealMedia()
+        {
+            var tile = _getSelectedTile();
+            if (tile == null) return;
+            tile.RevealVideoFilePath = string.Empty;
+            tile.RevealStartSeconds = 0;
+            tile.RevealEndSeconds = 0;
+            _markDirty();
+            _setStatus("Auflösungs-Media entfernt (Lösung zeigt Text / Bild).");
+            _syncAll();
+        }
+
+        public void CopyQuestionMediaToReveal()
+        {
+            var tile = _getSelectedTile();
+            if (tile == null || !tile.HasAudio) return;
+            tile.RevealVideoFilePath = tile.AudioFilePath;
+            tile.RevealStartSeconds = 0;
+            tile.RevealEndSeconds = 0;
+            tile.RevealVideoVolume = tile.AudioVolume;
+            _markDirty();
+            _setStatus($"📋 Gleiche Datei für Auflösung übernommen: {tile.RevealVideoFileName} (jetzt über „✂ Schneiden“ längeren Bereich wählen!).");
+            _syncAll();
+        }
+
+        public void PreviewSelectedTileRevealAudio()
+        {
+            var tile = _getSelectedTile();
+            if (tile == null || !tile.IsRevealMediaAudio) return;
+
+            if (_audio.IsPlaying)
+            {
+                _audio.Stop();
+                _setStatus("⏹ Auflösungs-Audio-Vorschau gestoppt.");
+                return;
+            }
+
+            _cancelCountdown();
+            _syncHostVolume(tile.RevealVideoVolume);
+
+            int monitorDev = _getHostMonitorDevice();
+            bool ok = _audio.LoadAndPlay(tile.RevealVideoFilePath, tile.RevealStartSeconds, tile.EffectiveRevealDurationSeconds, monitorDev);
+            _setStatus(ok
+                ? $"🎧 Vorschau Auflösung (Host-Monitor): {tile.RevealVideoFileName} ({tile.RevealTrimSummary} · {tile.RevealVideoVolumePercent}%)"
+                : $"Datei konnte nicht abgespielt werden: {tile.RevealVideoFilePath}");
         }
 
         public void PreviewSelectedTileAudio()
@@ -376,7 +457,8 @@ namespace QuizEngine.ViewModels
                 tile.CueDurationSeconds,
                 isRevealVideoMode: false,
                 initialVolume: tile.AudioVolume,
-                outputDeviceNumber: _getHostMonitorDevice())
+                outputDeviceNumber: _getHostMonitorDevice(),
+                showQuestionVideoVisual: tile.IsQuestionVideoActive)
             {
                 Owner = Application.Current?.MainWindow
             };
@@ -391,7 +473,7 @@ namespace QuizEngine.ViewModels
                 tile.AudioVolume = trimmer.ResultVolume;
                 _syncHostVolume(trimmer.ResultVolume);
                 _markDirty();
-                _setStatus($"Frage-Audio gespeichert ({tile.AudioFileName}): {tile.TrimSummary} · {tile.AudioVolumePercent}%");
+                _setStatus($"{(tile.IsQuestionVideoActive ? "Frage-Video" : "Frage-Audio")} gespeichert ({tile.AudioFileName}): {tile.TrimSummary} · {tile.AudioVolumePercent}%");
                 _syncAll();
             }
         }
@@ -402,16 +484,17 @@ namespace QuizEngine.ViewModels
             if (tile == null || !tile.HasRevealVideo) return;
             if (!File.Exists(tile.RevealVideoFilePath))
             {
-                StudioDialogWindow.Show($"Die Video-Datei wurde nicht gefunden:\n{tile.RevealVideoFilePath}", "Datei nicht gefunden", MessageBoxButton.OK, MessageBoxImage.Warning);
+                StudioDialogWindow.Show($"Die Auflösungs-Datei wurde nicht gefunden:\n{tile.RevealVideoFilePath}", "Datei nicht gefunden", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             _cancelCountdown();
             _audio.Stop();
 
+            bool isVideoReveal = tile.IsRevealMediaVideo;
             var trimmer = new MediaTrimmerWindow(
                 tile.RevealVideoFilePath,
-                isVideoFile: true,
+                isVideoFile: isVideoReveal,
                 tile.RevealStartSeconds,
                 tile.RevealEndSeconds,
                 initialDurationFallback: 0,
@@ -424,11 +507,12 @@ namespace QuizEngine.ViewModels
 
             if (trimmer.ShowDialog() == true)
             {
+                tile.RevealVideoFilePath = trimmer.ResultFilePath;
                 tile.RevealStartSeconds = trimmer.ResultStartSeconds;
                 tile.RevealEndSeconds = trimmer.ResultEndSeconds;
                 tile.RevealVideoVolume = trimmer.ResultVolume;
                 _markDirty();
-                _setStatus($"Auflösungs-Video gespeichert ({tile.RevealVideoFileName}): {tile.RevealTrimSummary} · {tile.RevealVideoVolumePercent}%");
+                _setStatus($"{(isVideoReveal ? "Auflösungs-Video" : "Auflösungs-Audio")} gespeichert ({tile.RevealVideoFileName}): {tile.RevealTrimSummary} · {tile.RevealVideoVolumePercent}%");
                 _syncAll();
             }
         }

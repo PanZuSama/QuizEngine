@@ -360,6 +360,8 @@ namespace QuizEngine.ViewModels
         public bool ShowTextPromptEditor => SelectedFormat is QuizFormat.TextClassic or QuizFormat.MixedShow;
         public bool ShowRevealImageEditor => SelectedFormat is QuizFormat.ImageQuiz or QuizFormat.TextClassic or QuizFormat.MixedShow;
         public bool ShowLiveImageHintControls => (SelectedFormat is QuizFormat.ImageQuiz or QuizFormat.MixedShow) && IsQuestionPhase && (ActiveQuestion?.HasQuestionImage ?? false);
+        public bool ShowLiveMediaPlayer => ShowAudioVideoEditor || (ActiveQuestion?.HasAudio ?? false) || (ActiveQuestion?.HasRevealVideo ?? false);
+        public string PreviewRevealAudioButtonLabel => _audio.IsPlaying ? "⏹ Stopp" : "🎧 Hören";
 
         public string ShortcutFooterText => ShowAudioVideoEditor
             ? "Leertaste: Play/Pause · R: Replay · T: Timer · 1/2: Richtig/Falsch · Enter: Weiter · Esc: Abbruch · Strg+Z/S"
@@ -876,7 +878,9 @@ namespace QuizEngine.ViewModels
 
         public QuestionTile? ActiveQuestion => _engine.ActiveQuestion;
         public bool CanUndo => _engine.CanUndo;
-        public bool IsAudioPlaying => _audio.IsPlaying;
+        public bool IsAudioPlaying => (IsQuestionPhase && StreamVM.HasActiveQuestionVideo)
+            ? StreamVM.IsQuestionVideoPlaying
+            : _audio.IsPlaying;
         public string PlayPauseLabel => IsAudioPlaying ? "⏸ Pause" : "▶ Play";
 
         public double AudioPeakPercent { get => _audioPeakPercent; private set { _audioPeakPercent = value; OnPropertyChanged(); } }
@@ -888,6 +892,7 @@ namespace QuizEngine.ViewModels
             {
                 float clamped = Math.Clamp(value, 0f, 1f);
                 _audio.Volume = clamped;
+                StreamVM.SetQuestionVideoVolume(clamped);
                 StreamVM.SetRevealVideoVolume(clamped);
 
                 if ((IsEditorMode || IsSetupPhase) && !IsAudioTestRunning && SelectedTile != null && Math.Abs(SelectedTile.AudioVolume - clamped) > 0.005f)
@@ -909,8 +914,10 @@ namespace QuizEngine.ViewModels
             {
                 if (Math.Abs(_audioPositionSeconds - value) > 0.25)
                 {
-                    if (IsRevealPhase && StreamVM.HasRevealVideo)
+                    if (IsRevealPhase && StreamVM.HasRevealVideoVisual)
                         StreamVM.SeekRevealVideo(value);
+                    else if (IsQuestionPhase && StreamVM.HasActiveQuestionVideo)
+                        StreamVM.SeekQuestionVideo(value);
                     else
                         _audio.Seek(value);
                 }
@@ -991,9 +998,13 @@ namespace QuizEngine.ViewModels
         public ICommand ToggleAnswerTimerCommand { get; }
         public ICommand ResetAnswerTimerCommand { get; }
         public ICommand BrowseAudioForSelectedTileCommand { get; }
+        public ICommand ClearQuestionMediaCommand { get; }
         public ICommand PreviewSelectedTileAudioCommand { get; }
         public ICommand TrimSelectedTileMediaCommand { get; }
         public ICommand BrowseRevealVideoForSelectedTileCommand { get; }
+        public ICommand ClearRevealMediaCommand { get; }
+        public ICommand CopyQuestionMediaToRevealCommand { get; }
+        public ICommand PreviewSelectedTileRevealAudioCommand { get; }
         public ICommand TrimSelectedTileRevealVideoCommand { get; }
         public ICommand MoveCategoryLeftCommand { get; }
         public ICommand MoveCategoryRightCommand { get; }
@@ -1079,9 +1090,12 @@ namespace QuizEngine.ViewModels
 
             LiveShow.BuzzerLocked += _ =>
             {
-                if (PauseAudioOnBuzz && _audio.IsPlaying)
+                if (PauseAudioOnBuzz)
                 {
-                    _audio.TogglePlayPause();
+                    if (IsQuestionPhase && StreamVM.HasActiveQuestionVideo && StreamVM.IsQuestionVideoPlaying)
+                        StreamVM.PauseQuestionVideo();
+                    else if (_audio.IsPlaying)
+                        _audio.TogglePlayPause();
                 }
                 SyncAll();
             };
@@ -1163,6 +1177,7 @@ namespace QuizEngine.ViewModels
                 OnPropertyChanged(nameof(IsAudioPlaying));
                 OnPropertyChanged(nameof(PlayPauseLabel));
                 OnPropertyChanged(nameof(PreviewAudioButtonLabel));
+                OnPropertyChanged(nameof(PreviewRevealAudioButtonLabel));
                 OnPropertyChanged(nameof(IsAudioTestRunning));
                 OnPropertyChanged(nameof(AudioTestButtonLabel));
                 StreamVM.IsAudioPlaying = _audio.IsPlaying;
@@ -1182,10 +1197,29 @@ namespace QuizEngine.ViewModels
                 StreamVM.UpdateVisualizer(peak, bands);
             };
 
+            // Frage-Video Fortschritt, Play-Status & Abschluss (für Nur-1×-Hören & Auto-Timer!) synchronisieren
+            StreamVM.QuestionVideoProgressReported += (pos, dur) =>
+            {
+                if (!IsQuestionPhase || !StreamVM.HasActiveQuestionVideo) return;
+                _audioPositionSeconds = pos;
+                AudioDurationSeconds = dur;
+                OnPropertyChanged(nameof(AudioPositionSeconds));
+                OnPropertyChanged(nameof(AudioTimeFormatted));
+            };
+
+            StreamVM.QuestionVideoPlaybackStateChanged += _ =>
+            {
+                OnPropertyChanged(nameof(IsAudioPlaying));
+                OnPropertyChanged(nameof(PlayPauseLabel));
+                CommandManager.InvalidateRequerySuggested();
+            };
+
+            StreamVM.QuestionVideoPlaybackCompleted += () => LiveShow.NotifyAudioPlaybackFinishedInQuestion();
+
             // Reveal-Video Fortschritt vom StreamWindow live im Host-Media-Player anzeigen!
             StreamVM.RevealVideoProgressReported += (pos, dur) =>
             {
-                if (!IsRevealPhase || !StreamVM.HasRevealVideo) return;
+                if (!IsRevealPhase || !StreamVM.HasRevealVideoVisual) return;
                 _audioPositionSeconds = pos;
                 AudioDurationSeconds = dur;
                 OnPropertyChanged(nameof(AudioPositionSeconds));
@@ -1326,7 +1360,8 @@ namespace QuizEngine.ViewModels
             StopAudioCommand = new RelayCommand(_ =>
             {
                 LiveShow.CancelAudioCountdown();
-                if (IsRevealPhase && StreamVM.HasRevealVideo) StreamVM.StopRevealVideoPlayback();
+                if (IsRevealPhase && StreamVM.HasRevealVideoVisual) StreamVM.StopRevealVideoPlayback();
+                else if (IsQuestionPhase && StreamVM.HasActiveQuestionVideo) StreamVM.PauseQuestionVideo();
                 else _audio.Stop();
             });
             ForceUnlockOneShotCommand = new RelayCommand(_ => LiveShow.UnlockOneShotReplay(), _ => IsOneShotReplayBlocked);
@@ -1335,9 +1370,13 @@ namespace QuizEngine.ViewModels
             ResetAnswerTimerCommand = new RelayCommand(_ => LiveShow.ResetAnswerTimer(), _ => IsQuestionPhase && StreamVM.AnswerTimerTotalSeconds > 0);
 
             BrowseAudioForSelectedTileCommand = new RelayCommand(_ => TileEditor.BrowseAudio(), _ => SelectedTile != null);
+            ClearQuestionMediaCommand = new RelayCommand(_ => TileEditor.ClearQuestionMedia(), _ => SelectedTile != null && SelectedTile.HasAudio);
             PreviewSelectedTileAudioCommand = new RelayCommand(_ => TileEditor.PreviewSelectedTileAudio(), _ => SelectedTile != null && SelectedTile.HasAudio);
             TrimSelectedTileMediaCommand = new RelayCommand(_ => TileEditor.OpenAudioTrimmer(), _ => SelectedTile != null && SelectedTile.HasAudio);
             BrowseRevealVideoForSelectedTileCommand = new RelayCommand(_ => TileEditor.BrowseRevealVideo(), _ => SelectedTile != null);
+            ClearRevealMediaCommand = new RelayCommand(_ => TileEditor.ClearRevealMedia(), _ => SelectedTile != null && SelectedTile.HasRevealVideo);
+            CopyQuestionMediaToRevealCommand = new RelayCommand(_ => TileEditor.CopyQuestionMediaToReveal(), _ => SelectedTile != null && SelectedTile.HasAudio);
+            PreviewSelectedTileRevealAudioCommand = new RelayCommand(_ => TileEditor.PreviewSelectedTileRevealAudio(), _ => SelectedTile != null && SelectedTile.IsRevealMediaAudio);
             TrimSelectedTileRevealVideoCommand = new RelayCommand(_ => TileEditor.OpenRevealVideoTrimmer(), _ => SelectedTile != null && SelectedTile.HasRevealVideo);
 
             MoveCategoryLeftCommand = new RelayCommand(p => MoveCategoryByOffset(p as QuizCategory, -1), p => CanMoveCategory(p as QuizCategory, -1));
@@ -1601,12 +1640,32 @@ namespace QuizEngine.ViewModels
             }
         }
 
-        // ===== AUDIO-STEUERUNG (INKL. NUR-1×-HÖREN & TIMER-AUTOSTART) =====
+        // ===== AUDIO- & VIDEO-STEUERUNG (FRAGE-AUDIO, FRAGE-VIDEO, AUFLÖSUNGS-AUDIO & AUFLÖSUNGS-VIDEO) =====
         private void ExecutePlayPauseAudio()
         {
-            if (IsRevealPhase && StreamVM.HasRevealVideo)
+            if (IsRevealPhase && StreamVM.HasRevealVideoVisual)
             {
                 StreamVM.ToggleRevealVideoPlayPause();
+                return;
+            }
+
+            if (IsQuestionPhase && StreamVM.HasActiveQuestionVideo)
+            {
+                if (LiveShow.IsAudioCountdownActive)
+                {
+                    LiveShow.CancelAudioCountdown();
+                    StreamVM.PlayQuestionVideo();
+                    StatusMessage = $"🎬 Frage-Video sofort gestartet ({ActiveQuestion?.AudioFileName}).";
+                    return;
+                }
+
+                if (!StreamVM.IsQuestionVideoPlaying && IsOneShotReplayBlocked)
+                {
+                    StatusMessage = "🎧 Nur 1× Hören/Sehen aktiv: Clip lief bereits (nutze „🔓 Entsperren“ bei Bedarf).";
+                    return;
+                }
+
+                StreamVM.ToggleQuestionVideoPlayPause();
                 return;
             }
 
@@ -1639,15 +1698,35 @@ namespace QuizEngine.ViewModels
             }
 
             LiveShow.CancelAudioCountdown();
-            if (IsRevealPhase && StreamVM.HasRevealVideo)
+            if (IsRevealPhase && StreamVM.HasRevealVideoVisual)
                 StreamVM.ReplayRevealVideo();
+            else if (IsQuestionPhase && StreamVM.HasActiveQuestionVideo)
+                StreamVM.ReplayQuestionVideo();
             else
                 _audio.Replay();
+        }
+
+        private void StartRevealAudioIfNeeded()
+        {
+            if (!IsRevealPhase || ActiveQuestion == null) return;
+            if (!ActiveQuestion.IsRevealMediaAudio || !File.Exists(ActiveQuestion.RevealVideoFilePath)) return;
+
+            SyncHostAudioVolume(ActiveQuestion.RevealVideoVolume);
+            bool ok = _audio.LoadAndPlay(
+                ActiveQuestion.RevealVideoFilePath,
+                ActiveQuestion.RevealStartSeconds,
+                ActiveQuestion.EffectiveRevealDurationSeconds,
+                _selectedStreamOutputDevice?.DeviceNumber ?? -1);
+            if (!ok)
+            {
+                StatusMessage = $"Auflösungs-Audio konnte nicht abgespielt werden: {ActiveQuestion.RevealVideoFilePath}";
+            }
         }
 
         private void SyncHostAudioVolume(float vol)
         {
             _audio.Volume = vol;
+            StreamVM.SetQuestionVideoVolume(vol);
             OnPropertyChanged(nameof(AudioVolume));
             OnPropertyChanged(nameof(AudioVolumePercent));
         }
@@ -1658,7 +1737,11 @@ namespace QuizEngine.ViewModels
 
             LiveShow.ConfigureBuzzerForOpenedQuestion(ActiveQuestion);
             LiveShow.SetupAnswerTimerForTile(ActiveQuestion, DefaultQuestionTimerSeconds);
-            if (ActiveQuestion.HasAudio && ShowAudioVideoEditor)
+            if (ActiveQuestion.IsQuestionVideoActive)
+            {
+                SyncHostAudioVolume(ActiveQuestion.AudioVolume);
+            }
+            else if (ActiveQuestion.HasAudio)
             {
                 SyncHostAudioVolume(ActiveQuestion.AudioVolume);
                 _audio.LoadPaused(
@@ -1819,7 +1902,24 @@ namespace QuizEngine.ViewModels
             SyncAll();
             PersistLiveSessionIfPlaying();
 
-            if (tile.HasAudio && ShowAudioVideoEditor)
+            if (tile.IsQuestionVideoActive)
+            {
+                SyncHostAudioVolume(tile.AudioVolume);
+                if (!File.Exists(tile.AudioFilePath))
+                {
+                    StatusMessage = $"Video-Datei konnte nicht geladen werden: {tile.AudioFilePath}";
+                }
+                else if (UseAudioCountdown)
+                {
+                    LiveShow.StartAudioCountdown(5);
+                    StatusMessage = $"🎬 Video-Frage geöffnet ({tile.EffectivePoints} Pkt) – Video startet nach 5s Vorlauf (Leertaste = sofort).";
+                }
+                else
+                {
+                    StatusMessage = $"🎬 Video-Frage geöffnet ({tile.EffectivePoints} Pkt) – bereit ({(tile.MuteQuestionVideo ? "Stumm" : $"{tile.AudioVolumePercent}%")} · Leertaste / ▶ Play zum Starten).";
+                }
+            }
+            else if (tile.HasAudio)
             {
                 SyncHostAudioVolume(tile.AudioVolume);
                 bool ok = _audio.LoadPaused(tile.AudioFilePath, tile.CueStartSeconds, tile.EffectiveCueDurationSeconds, _selectedStreamOutputDevice?.DeviceNumber ?? -1);
@@ -1947,6 +2047,7 @@ namespace QuizEngine.ViewModels
                     ? $"⚡ Steal! +{gain} Punkte für {teamName}."
                     : $"✔ Richtig! +{gain} Punkte für {teamName}.";
                 SyncAll();
+                StartRevealAudioIfNeeded();
                 PersistLiveSessionIfPlaying();
                 return;
             }
@@ -2004,6 +2105,7 @@ namespace QuizEngine.ViewModels
                 ? $"✖ Falsch! -{penalty} Punkte für {teamName}{eliminatedHint} – Auflösung wird gezeigt."
                 : $"✖ Falsch ({teamName}){eliminatedHint} – Auflösung wird gezeigt.";
             SyncAll();
+            StartRevealAudioIfNeeded();
             PersistLiveSessionIfPlaying();
         }
 
@@ -2032,6 +2134,7 @@ namespace QuizEngine.ViewModels
                 ? $"⚡ Steal! +{gain} Punkte für {team.Name}."
                 : $"🔔 Buzzer-Treffer! +{gain} Punkte für {team.Name}.";
             SyncAll();
+            StartRevealAudioIfNeeded();
             PersistLiveSessionIfPlaying();
         }
 
@@ -2053,6 +2156,7 @@ namespace QuizEngine.ViewModels
             StreamVM.SetLastAnswerResult(false, "Kein Team", 0);
             StatusMessage = "👁 Niemand hat geklaut – Auflösung wird gezeigt.";
             SyncAll();
+            StartRevealAudioIfNeeded();
             PersistLiveSessionIfPlaying();
         }
 
@@ -3008,6 +3112,7 @@ namespace QuizEngine.ViewModels
             OnPropertyChanged(nameof(ShowTextPromptEditor));
             OnPropertyChanged(nameof(ShowRevealImageEditor));
             OnPropertyChanged(nameof(ShowLiveImageHintControls));
+            OnPropertyChanged(nameof(ShowLiveMediaPlayer));
             OnPropertyChanged(nameof(ShortcutFooterText));
             NotifyReadinessChanged();
         }
@@ -3109,6 +3214,7 @@ namespace QuizEngine.ViewModels
             OnPropertyChanged(nameof(IsSelectedTileInBonusCategory));
             OnPropertyChanged(nameof(IsSelectedTileRegular));
             OnPropertyChanged(nameof(ShowLiveImageHintControls));
+            OnPropertyChanged(nameof(ShowLiveMediaPlayer));
             OnPropertyChanged(nameof(IsOneShotReplayBlocked));
             OnPropertyChanged(nameof(SelectedTileCategoryTitle));
             OnPropertyChanged(nameof(SelectedTileContextHeader));
@@ -3117,6 +3223,7 @@ namespace QuizEngine.ViewModels
             OnPropertyChanged(nameof(HasLiveShowProgress));
             OnPropertyChanged(nameof(ShowTeamBuzzerKeyBadges));
             OnPropertyChanged(nameof(PreviewAudioButtonLabel));
+            OnPropertyChanged(nameof(PreviewRevealAudioButtonLabel));
             NotifyReadinessChanged();
             OnPropertyChanged(nameof(IsLiveActionDockVisible));
             OnPropertyChanged(nameof(ShowDockedTileInspector));

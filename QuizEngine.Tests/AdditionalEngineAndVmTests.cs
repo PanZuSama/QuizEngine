@@ -325,7 +325,7 @@ namespace QuizEngine.Tests
 
             Assert.Equal("✔", iconReady);
             Assert.Equal("⚠", iconMissing);
-            Assert.Contains("Frage-Audio fehlt", tipMissing.ToString());
+            Assert.Contains("Frage-Audio/Video fehlt", tipMissing.ToString());
         }
 
         [Fact]
@@ -1400,6 +1400,167 @@ namespace QuizEngine.Tests
             vm.StartGameCommand.Execute(null);
             Assert.Equal(GamePhase.Board, vm.Phase);
             vm.BackToSetupCommand.Execute(null);
+        }
+
+        // ===== 12. FLEXIBLES AUDIO & VIDEO (FRAGE + ANTWORT) & VOLLSTÄNDIGER SHOW-MIX =====
+
+        [Fact]
+        public void FlexibleAudioVideo_ShortSongQuestionToLongerAudioRevealAndVideoQuestion_RouteCorrectlyInStreamVm()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "QuizEngineFlexMedia_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                string songMp3 = Path.Combine(tempDir, "song.mp3");
+                string clipMp4 = Path.Combine(tempDir, "scene.mp4");
+                string coverPng = Path.Combine(tempDir, "cover.png");
+                File.WriteAllText(songMp3, "dummy-mp3");
+                File.WriteAllText(clipMp4, "dummy-mp4");
+                File.WriteAllText(coverPng, "dummy-png");
+
+                var storage = new QuizStorageService();
+                var pkg = storage.CreateDefaultPackage(2, 2);
+                pkg.Format = QuizFormat.AudioVideo;
+
+                // Fall A: Kurzes Song-Audio (0..5s) als Frage -> längeres Song-Audio (0..25s) + Text als Auflösung
+                var songTile = pkg.Categories[0].Questions[0];
+                songTile.AudioFilePath = songMp3;
+                songTile.CueStartSeconds = 0;
+                songTile.CueEndSeconds = 5;
+                songTile.RevealVideoFilePath = songMp3;
+                songTile.RevealStartSeconds = 0;
+                songTile.RevealEndSeconds = 25;
+                songTile.AnswerTitle = "Queen – Bohemian Rhapsody";
+                songTile.AnswerSubtitle = "1975 · A Night at the Opera";
+
+                Assert.True(songTile.IsQuestionAudioOnly);
+                Assert.False(songTile.IsQuestionVideoActive);
+                Assert.True(songTile.IsRevealMediaAudio);
+                Assert.False(songTile.IsRevealMediaVideo);
+                Assert.True(songTile.EvaluateReadiness(QuizFormat.AudioVideo).IsReady);
+
+                // Fall B: Kurzes sichtbares Video (stumm!) als Frage -> längeres Video mit Ton als Auflösung
+                var videoTile = pkg.Categories[0].Questions[1];
+                videoTile.AudioFilePath = clipMp4;
+                videoTile.ShowQuestionVideoVisual = true;
+                videoTile.MuteQuestionVideo = true;
+                videoTile.CueStartSeconds = 2;
+                videoTile.CueEndSeconds = 8;
+                videoTile.RevealVideoFilePath = clipMp4;
+                videoTile.RevealStartSeconds = 2;
+                videoTile.RevealEndSeconds = 22;
+                videoTile.AnswerTitle = "The Matrix";
+
+                Assert.True(videoTile.IsQuestionVideoActive);
+                Assert.False(videoTile.IsQuestionAudioOnly);
+                Assert.True(videoTile.IsRevealMediaVideo);
+                Assert.False(videoTile.IsRevealMediaAudio);
+                Assert.True(videoTile.EvaluateReadiness(QuizFormat.AudioVideo).IsReady);
+
+                // Copy & Swap behalten ShowQuestionVideoVisual & MuteQuestionVideo korrekt bei
+                var copyTarget = new QuestionTile();
+                copyTarget.CopyContentFrom(videoTile);
+                Assert.True(copyTarget.ShowQuestionVideoVisual);
+                Assert.True(copyTarget.MuteQuestionVideo);
+                copyTarget.ClearContent();
+                Assert.False(copyTarget.ShowQuestionVideoVisual);
+                Assert.False(copyTarget.MuteQuestionVideo);
+
+                // StreamViewModel Routing prüfen
+                var engine = new GameEngine();
+                engine.StartNewGame(pkg, CreateFourTeams(), 0);
+                var svm = new StreamViewModel();
+
+                bool questionVideoRequested = false;
+                bool questionVideoMutedFlag = false;
+                bool revealVideoRequested = false;
+                svm.QuestionVideoLoadPausedRequested += (_, _, _, _, muted) => { questionVideoRequested = true; questionVideoMutedFlag = muted; };
+                svm.RevealVideoRequested += (_, _, _) => revealVideoRequested = true;
+
+                // 1. Song-Tile öffnen -> Audio-Visualizer, KEIN Question-Video
+                engine.OpenQuestion(songTile);
+                svm.SyncFromEngine(engine);
+                Assert.False(svm.HasActiveQuestionVideo);
+                Assert.True(svm.ShowLargeAudioVisualizer);
+                Assert.False(questionVideoRequested);
+
+                // Song-Tile auflösen -> Auflösungs-Audio (Visualizer + Lösungstext), KEIN Cinema-Video-Rahmen
+                engine.EvaluateAnswer(true);
+                svm.SyncFromEngine(engine);
+                Assert.True(svm.HasRevealAudio);
+                Assert.False(svm.HasRevealVideoVisual);
+                Assert.True(svm.HasTextOnlyReveal);
+                Assert.False(revealVideoRequested);
+                Assert.Equal("Queen – Bohemian Rhapsody", svm.RevealAnswerTitle);
+                engine.ReturnToBoard();
+
+                // 2. Video-Tile öffnen -> Sichtbares Frage-Video (stumm!) wird pausiert vorbereitet
+                engine.OpenQuestion(videoTile);
+                svm.SyncFromEngine(engine);
+                Assert.True(svm.HasActiveQuestionVideo);
+                Assert.True(svm.ActiveQuestionVideoMuted);
+                Assert.False(svm.ShowLargeAudioVisualizer);
+                Assert.True(questionVideoRequested);
+                Assert.True(questionVideoMutedFlag);
+
+                // Video-Tile auflösen -> Frage-Video wird gestoppt, Auflösungs-Video startet
+                engine.EvaluateAnswer(true);
+                svm.SyncFromEngine(engine);
+                Assert.False(svm.HasActiveQuestionVideo);
+                Assert.True(svm.HasRevealVideoVisual);
+                Assert.False(svm.HasRevealAudio);
+                Assert.True(revealVideoRequested);
+                engine.ReturnToBoard();
+
+                // 3. Show-Mix (Mix-Up): Lösungsbild + Auflösungs-Audio gleichzeitig kombinierbar!
+                pkg.Format = QuizFormat.MixedShow;
+                songTile.RevealImagePath = coverPng;
+                songTile.State = TileState.Open;
+                engine.OpenQuestion(songTile);
+                engine.EvaluateAnswer(true);
+                svm.SyncFromEngine(engine);
+                Assert.True(svm.HasRevealImage);
+                Assert.True(svm.HasRevealAudio);
+                Assert.False(svm.HasRevealVideoVisual);
+            }
+            finally
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void MainHostViewModel_MixedShowExposesAllTools_AndCopyQuestionMediaToRevealWorks()
+        {
+            using var vm = new MainHostViewModel();
+            vm.SelectedFormat = QuizFormat.MixedShow;
+
+            // Alle Editor-Werkzeuge müssen im Show-Mix (Mix-Up) gleichzeitig verfügbar sein
+            Assert.True(vm.ShowAudioVideoEditor);
+            Assert.True(vm.ShowImageEditor);
+            Assert.True(vm.ShowTextPromptEditor);
+            Assert.True(vm.ShowRevealImageEditor);
+            Assert.True(vm.ShowLiveMediaPlayer);
+
+            // 1-Klick "Gleiche Datei wie Frage übernehmen" für kurzen Frage- & längeren Antwort-Ausschnitt
+            var tile = vm.Package.Categories[0].Questions[0];
+            vm.SelectedTile = tile;
+            tile.AudioFilePath = @"C:\Music\hit.mp3";
+            tile.CueStartSeconds = 10;
+            tile.CueEndSeconds = 16;
+            tile.AudioVolume = 0.72f;
+
+            Assert.True(vm.CopyQuestionMediaToRevealCommand.CanExecute(null));
+            vm.CopyQuestionMediaToRevealCommand.Execute(null);
+
+            Assert.Equal(@"C:\Music\hit.mp3", tile.RevealVideoFilePath);
+            Assert.Equal(0, tile.RevealStartSeconds);
+            Assert.Equal(0, tile.RevealEndSeconds);
+            Assert.Equal(0.72f, tile.RevealVideoVolume, precision: 2);
+            Assert.True(tile.IsRevealMediaAudio);
+            // Frage-Schnitt bleibt unangetastet!
+            Assert.Equal(10, tile.CueStartSeconds);
+            Assert.Equal(16, tile.CueEndSeconds);
         }
     }
 }

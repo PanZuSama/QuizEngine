@@ -15,12 +15,20 @@ namespace QuizEngine.Views
 {
     public partial class StreamWindow : Window
     {
+        private readonly DispatcherTimer _questionVideoTimer;
         private readonly DispatcherTimer _revealVideoTimer;
         private readonly DispatcherTimer _confettiTimer;
         private readonly List<ConfettiPiece> _confetti = new();
         private readonly Random _rng = new();
 
         private StreamViewModel? _boundVm;
+        private double _questionStartSeconds;
+        private double _questionEndSeconds;
+        private double _questionTotalDuration;
+        private double _questionVolume = 0.85;
+        private bool _questionMuted;
+        private bool _isQuestionVideoPlaying;
+
         private double _revealStartSeconds;
         private double _revealEndSeconds;
         private double _revealTotalDuration;
@@ -46,6 +54,12 @@ namespace QuizEngine.Views
             InitializeComponent();
             WindowThemeHelper.EnableDarkTitleBar(this);
 
+            _questionVideoTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(50)
+            };
+            _questionVideoTimer.Tick += OnQuestionVideoTick;
+
             _revealVideoTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(50)
@@ -65,6 +79,15 @@ namespace QuizEngine.Views
         {
             if (_boundVm != null)
             {
+                _boundVm.QuestionVideoLoadPausedRequested -= OnQuestionVideoLoadPausedRequested;
+                _boundVm.QuestionVideoPlayRequested -= OnQuestionVideoPlay;
+                _boundVm.QuestionVideoPauseRequested -= OnQuestionVideoPause;
+                _boundVm.QuestionVideoTogglePlayPauseRequested -= OnQuestionVideoTogglePlayPause;
+                _boundVm.QuestionVideoReplayRequested -= OnQuestionVideoReplay;
+                _boundVm.QuestionVideoStopRequested -= StopQuestionVideo;
+                _boundVm.QuestionVideoVolumeChanged -= OnQuestionVideoVolumeChanged;
+                _boundVm.QuestionVideoSeekRequested -= OnQuestionVideoSeekRequested;
+
                 _boundVm.RevealVideoRequested -= OnRevealVideoRequested;
                 _boundVm.RevealVideoTogglePlayPauseRequested -= OnRevealVideoTogglePlayPause;
                 _boundVm.RevealVideoReplayRequested -= OnRevealVideoReplay;
@@ -79,7 +102,18 @@ namespace QuizEngine.Views
             _boundVm = DataContext as StreamViewModel;
             if (_boundVm != null)
             {
+                _questionVolume = _boundVm.ActiveQuestionVideoVolume;
                 _revealVolume = _boundVm.RevealVideoVolume;
+
+                _boundVm.QuestionVideoLoadPausedRequested += OnQuestionVideoLoadPausedRequested;
+                _boundVm.QuestionVideoPlayRequested += OnQuestionVideoPlay;
+                _boundVm.QuestionVideoPauseRequested += OnQuestionVideoPause;
+                _boundVm.QuestionVideoTogglePlayPauseRequested += OnQuestionVideoTogglePlayPause;
+                _boundVm.QuestionVideoReplayRequested += OnQuestionVideoReplay;
+                _boundVm.QuestionVideoStopRequested += StopQuestionVideo;
+                _boundVm.QuestionVideoVolumeChanged += OnQuestionVideoVolumeChanged;
+                _boundVm.QuestionVideoSeekRequested += OnQuestionVideoSeekRequested;
+
                 _boundVm.RevealVideoRequested += OnRevealVideoRequested;
                 _boundVm.RevealVideoTogglePlayPauseRequested += OnRevealVideoTogglePlayPause;
                 _boundVm.RevealVideoReplayRequested += OnRevealVideoReplay;
@@ -98,7 +132,17 @@ namespace QuizEngine.Views
                     StartConfetti();
                 }
 
-                if (_boundVm.IsRevealPhase && _boundVm.HasRevealVideo)
+                if (_boundVm.IsQuestionPhase && _boundVm.HasActiveQuestionVideo)
+                {
+                    OnQuestionVideoLoadPausedRequested(
+                        _boundVm.ActiveQuestionVideoFilePath,
+                        _boundVm.ActiveQuestionVideoStartSeconds,
+                        _boundVm.ActiveQuestionVideoEndSeconds,
+                        _boundVm.ActiveQuestionVideoVolume,
+                        _boundVm.ActiveQuestionVideoMuted);
+                }
+
+                if (_boundVm.IsRevealPhase && _boundVm.HasRevealVideoVisual)
                 {
                     OnRevealVideoRequested(
                         _boundVm.RevealVideoFilePath,
@@ -331,6 +375,202 @@ namespace QuizEngine.Views
             ConfettiCanvas.Children.Clear();
         }
 
+        // ===== FRAGE-VIDEO (SICHTBARER VIDEO-CLIP IN DER RATE-PHASE) =====
+        private void OnQuestionVideoLoadPausedRequested(string filePath, double startSeconds, double endSeconds, double volume, bool muted)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                try
+                {
+                    StopQuestionVideo();
+                    _boundVm?.ClearQuestionVideoError();
+                    _questionStartSeconds = Math.Max(0, startSeconds);
+                    _questionEndSeconds = endSeconds;
+                    _questionTotalDuration = 0;
+                    _questionVolume = Math.Clamp(volume, 0.0, 1.0);
+                    _questionMuted = muted;
+
+                    QuestionVideoPlayer.Source = new Uri(filePath);
+                    QuestionVideoPlayer.IsMuted = muted;
+                    QuestionVideoPlayer.Volume = muted ? 0.0 : _questionVolume;
+                    QuestionVideoPlayer.Play();
+                    QuestionVideoPlayer.Pause();
+                    _isQuestionVideoPlaying = false;
+                    _boundVm?.ReportQuestionVideoPlayingState(false);
+                }
+                catch (Exception ex)
+                {
+                    _boundVm?.ReportQuestionVideoError(ex.Message);
+                    StopQuestionVideo();
+                }
+            });
+        }
+
+        private void OnQuestionVideoPlay()
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (QuestionVideoPlayer.Source == null) return;
+                if (_questionEndSeconds > _questionStartSeconds &&
+                    QuestionVideoPlayer.Position.TotalSeconds >= _questionEndSeconds - 0.05)
+                {
+                    QuestionVideoPlayer.Position = TimeSpan.FromSeconds(_questionStartSeconds);
+                }
+                QuestionVideoPlayer.IsMuted = _questionMuted;
+                QuestionVideoPlayer.Volume = _questionMuted ? 0.0 : _questionVolume;
+                QuestionVideoPlayer.Play();
+                _isQuestionVideoPlaying = true;
+                _questionVideoTimer.Start();
+                _boundVm?.ReportQuestionVideoPlayingState(true);
+            });
+        }
+
+        private void OnQuestionVideoPause()
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (QuestionVideoPlayer.Source == null) return;
+                QuestionVideoPlayer.Pause();
+                _isQuestionVideoPlaying = false;
+                _questionVideoTimer.Stop();
+                _boundVm?.ReportQuestionVideoPlayingState(false);
+            });
+        }
+
+        private void OnQuestionVideoTogglePlayPause()
+        {
+            if (_isQuestionVideoPlaying)
+                OnQuestionVideoPause();
+            else
+                OnQuestionVideoPlay();
+        }
+
+        private void OnQuestionVideoReplay()
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (QuestionVideoPlayer.Source == null) return;
+                QuestionVideoPlayer.IsMuted = _questionMuted;
+                QuestionVideoPlayer.Volume = _questionMuted ? 0.0 : _questionVolume;
+                QuestionVideoPlayer.Position = TimeSpan.FromSeconds(_questionStartSeconds);
+                QuestionVideoPlayer.Play();
+                _isQuestionVideoPlaying = true;
+                _questionVideoTimer.Start();
+                _boundVm?.ReportQuestionVideoPlayingState(true);
+            });
+        }
+
+        private void OnQuestionVideoSeekRequested(double seconds)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (QuestionVideoPlayer.Source == null) return;
+                double max = _questionTotalDuration > 0 ? _questionTotalDuration : Math.Max(seconds, 1);
+                QuestionVideoPlayer.Position = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, max));
+                _boundVm?.ReportQuestionVideoProgress(QuestionVideoPlayer.Position.TotalSeconds, _questionTotalDuration);
+            });
+        }
+
+        private void OnQuestionVideoVolumeChanged(double volume)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _questionVolume = Math.Clamp(volume, 0.0, 1.0);
+                QuestionVideoPlayer.Volume = _questionMuted ? 0.0 : _questionVolume;
+            });
+        }
+
+        private void QuestionVideoPlayer_MediaOpened(object sender, RoutedEventArgs e)
+        {
+            _boundVm?.ClearQuestionVideoError();
+            if (QuestionVideoPlayer.NaturalDuration.HasTimeSpan)
+            {
+                _questionTotalDuration = QuestionVideoPlayer.NaturalDuration.TimeSpan.TotalSeconds;
+            }
+            if (_questionStartSeconds > 0)
+            {
+                QuestionVideoPlayer.Position = TimeSpan.FromSeconds(_questionStartSeconds);
+            }
+            if (!_isQuestionVideoPlaying)
+            {
+                QuestionVideoPlayer.Pause();
+            }
+            else
+            {
+                _questionVideoTimer.Start();
+            }
+            _boundVm?.ReportQuestionVideoProgress(QuestionVideoPlayer.Position.TotalSeconds, _questionTotalDuration);
+        }
+
+        private void QuestionVideoPlayer_MediaFailed(object? sender, ExceptionRoutedEventArgs e)
+        {
+            _isQuestionVideoPlaying = false;
+            _questionVideoTimer.Stop();
+            _boundVm?.ReportQuestionVideoPlayingState(false);
+            string msg = e.ErrorException?.Message ?? "Codec wird von Windows MediaElement nicht unterstützt (empfohlen: MP4 H.264/AAC).";
+            _boundVm?.ReportQuestionVideoError(msg);
+        }
+
+        private void OnQuestionVideoTick(object? sender, EventArgs e)
+        {
+            if (!_isQuestionVideoPlaying) return;
+
+            double pos = QuestionVideoPlayer.Position.TotalSeconds;
+            _boundVm?.ReportQuestionVideoProgress(pos, _questionTotalDuration);
+
+            if (_questionEndSeconds > _questionStartSeconds)
+            {
+                double remaining = _questionEndSeconds - pos;
+                if (remaining <= 0)
+                {
+                    QuestionVideoPlayer.Pause();
+                    _isQuestionVideoPlaying = false;
+                    _questionVideoTimer.Stop();
+                    _boundVm?.ReportQuestionVideoPlayingState(false);
+                    _boundVm?.ReportQuestionVideoCompleted();
+                }
+                else if (!_questionMuted && remaining < 0.45)
+                {
+                    QuestionVideoPlayer.Volume = _questionVolume * Math.Clamp(remaining / 0.45, 0.0, 1.0);
+                }
+                else if (!_questionMuted)
+                {
+                    QuestionVideoPlayer.Volume = _questionVolume;
+                }
+            }
+        }
+
+        private void QuestionVideoPlayer_MediaEnded(object sender, RoutedEventArgs e)
+        {
+            _isQuestionVideoPlaying = false;
+            _questionVideoTimer.Stop();
+            _boundVm?.ReportQuestionVideoPlayingState(false);
+            _boundVm?.ReportQuestionVideoProgress(_questionTotalDuration, _questionTotalDuration);
+            _boundVm?.ReportQuestionVideoCompleted();
+        }
+
+        private void StopQuestionVideo()
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.Invoke(StopQuestionVideo);
+                return;
+            }
+
+            _questionVideoTimer.Stop();
+            _isQuestionVideoPlaying = false;
+            _questionStartSeconds = 0;
+            _questionEndSeconds = 0;
+            _questionTotalDuration = 0;
+            try
+            {
+                QuestionVideoPlayer.Stop();
+                QuestionVideoPlayer.Close();
+                QuestionVideoPlayer.Source = null;
+            }
+            catch { }
+        }
+
         // ===== AUFLÖSUNGS-VIDEO (INKL. MEDIAFAILED & FORTSCHRITTS-/SEEK-SYNC) =====
         private void OnRevealVideoRequested(string filePath, double startSeconds, double endSeconds)
         {
@@ -494,10 +734,20 @@ namespace QuizEngine.Views
 
         protected override void OnClosed(EventArgs e)
         {
+            StopQuestionVideo();
             StopRevealVideo();
             StopConfetti();
             if (_boundVm != null)
             {
+                _boundVm.QuestionVideoLoadPausedRequested -= OnQuestionVideoLoadPausedRequested;
+                _boundVm.QuestionVideoPlayRequested -= OnQuestionVideoPlay;
+                _boundVm.QuestionVideoPauseRequested -= OnQuestionVideoPause;
+                _boundVm.QuestionVideoTogglePlayPauseRequested -= OnQuestionVideoTogglePlayPause;
+                _boundVm.QuestionVideoReplayRequested -= OnQuestionVideoReplay;
+                _boundVm.QuestionVideoStopRequested -= StopQuestionVideo;
+                _boundVm.QuestionVideoVolumeChanged -= OnQuestionVideoVolumeChanged;
+                _boundVm.QuestionVideoSeekRequested -= OnQuestionVideoSeekRequested;
+
                 _boundVm.RevealVideoRequested -= OnRevealVideoRequested;
                 _boundVm.RevealVideoTogglePlayPauseRequested -= OnRevealVideoTogglePlayPause;
                 _boundVm.RevealVideoReplayRequested -= OnRevealVideoReplay;

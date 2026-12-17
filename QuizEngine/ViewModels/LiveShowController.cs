@@ -89,7 +89,7 @@ namespace QuizEngine.ViewModels
 
         public bool IsAudioCountdownActive => CountdownSecondsRemaining > 0;
         public string CountdownStatusText => CountdownSecondsRemaining > 0
-            ? $"⏳ Audio startet in {CountdownSecondsRemaining} Sek. (Leertaste = sofort)"
+            ? $"⏳ {(_streamVm.HasActiveQuestionVideo ? "Video" : "Audio")} startet in {CountdownSecondsRemaining} Sek. (Leertaste = sofort)"
             : string.Empty;
 
         public bool IsRollingStartingTeam
@@ -519,7 +519,15 @@ namespace QuizEngine.ViewModels
             else
             {
                 CancelAudioCountdown();
-                if (!_audio.IsPlaying)
+                if (_streamVm.HasActiveQuestionVideo)
+                {
+                    if (!_streamVm.IsQuestionVideoPlaying)
+                    {
+                        _streamVm.PlayQuestionVideo();
+                        _setStatus($"🎬 Spielt Frage-Video: {_engine.ActiveQuestion?.AudioFileName} ({_engine.ActiveQuestion?.EffectivePoints} Punkte)");
+                    }
+                }
+                else if (!_audio.IsPlaying)
                 {
                     _audio.TogglePlayPause();
                     _setStatus($"Spielt: {_engine.ActiveQuestion?.AudioFileName} ({_engine.ActiveQuestion?.EffectivePoints} Punkte)");

@@ -701,8 +701,205 @@
                                 </Grid>
                             </Border>
 
+                            <!-- A2) FRAGE-VIDEO ANSICHT (SICHTBARER VIDEO-CLIP IN DER RATE-PHASE + OPTIONAL TEXT & MULTIPLE CHOICE) -->
+                            <Grid Visibility="{Binding HasActiveQuestionVideo, Converter={StaticResource BoolToVis}}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <Border Grid.Row="0" Background="#04070E" CornerRadius="16"
+                                        BorderBrush="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToBrush}}" BorderThickness="1.8"
+                                        ClipToBounds="True" Margin="0,0,0,10">
+                                    <Grid>
+                                        <MediaElement x:Name="QuestionVideoPlayer"
+                                                      LoadedBehavior="Manual"
+                                                      UnloadedBehavior="Stop"
+                                                      ScrubbingEnabled="True"
+                                                      Stretch="Uniform"
+                                                      MediaOpened="QuestionVideoPlayer_MediaOpened"
+                                                      MediaEnded="QuestionVideoPlayer_MediaEnded"
+                                                      MediaFailed="QuestionVideoPlayer_MediaFailed" />
+
+                                        <!-- Spoilerfreier Vorhang bevor der Host den Clip das erste Mal startet -->
+                                        <Border Background="#F0060A14"
+                                                Visibility="{Binding ShowQuestionVideoCurtain, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <StackPanel HorizontalAlignment="Center"
+                                                            Visibility="{Binding IsAudioCountdownActive, Converter={StaticResource InverseBoolToVis}}">
+                                                    <TextBlock Text="🎬" FontSize="48" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                                                    <TextBlock Text="VIDEO-CLIP BEREIT" FontSize="24" FontWeight="Black"
+                                                               Foreground="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToReadableBrush}}"
+                                                               HorizontalAlignment="Center" />
+                                                    <TextBlock Text="Startet auf Signal der Regie..." FontSize="16" FontWeight="SemiBold"
+                                                               Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,6,0,0" />
+                                                </StackPanel>
+
+                                                <Border Background="#E80B1120" BorderBrush="#F59E0B" BorderThickness="2"
+                                                        CornerRadius="18" Padding="38,16"
+                                                        Visibility="{Binding IsAudioCountdownActive, Converter={StaticResource BoolToVis}}">
+                                                    <StackPanel HorizontalAlignment="Center">
+                                                        <TextBlock Text="VIDEO STARTET IN" FontSize="13.5" FontWeight="ExtraBold" Foreground="#FBBF24" HorizontalAlignment="Center" />
+                                                        <TextBlock Text="{Binding CountdownSecondsRemaining}" FontSize="66" FontWeight="Black"
+                                                                   Foreground="{StaticResource GoldGradient}" HorizontalAlignment="Center" Margin="0,-4,0,-4" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Stumm-Badge (falls stummer Video-Clip) -->
+                                        <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14"
+                                                Background="#CC0B1222" BorderBrush="#F59E0B" BorderThickness="1.2" CornerRadius="10" Padding="11,4"
+                                                Visibility="{Binding ActiveQuestionVideoMuted, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="🔇 STUMM" FontSize="13" FontWeight="ExtraBold" Foreground="#FDE68A" />
+                                        </Border>
+
+                                        <!-- Fehler-Fallback -->
+                                        <Border Background="#E0180B14" BorderBrush="#F43F5E" BorderThickness="1.5"
+                                                CornerRadius="14" Padding="24,14" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                Visibility="{Binding HasQuestionVideoError, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <TextBlock Text="⚠ Frage-Video konnte nicht abgespielt werden" FontSize="20" FontWeight="ExtraBold" Foreground="#FDA4AF" HorizontalAlignment="Center" />
+                                                <TextBlock Text="{Binding QuestionVideoErrorText}" FontSize="14.5" Foreground="#E2E8F0" Margin="0,6,0,0" TextWrapping="Wrap" MaxWidth="760" TextAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+
+                                <TextBlock Grid.Row="1" Text="{Binding ActiveQuestionPrompt}" FontSize="26" FontWeight="Bold"
+                                           Foreground="{Binding Design.TextPrimaryHex, Converter={StaticResource HexToBrush}}"
+                                           TextAlignment="Center" TextWrapping="Wrap" MaxWidth="1120"
+                                           Visibility="{Binding HasActiveQuestionPrompt, Converter={StaticResource BoolToVis}}" />
+
+                                <!-- Optionale Multiple-Choice Antwortkarten unter einem Frage-Video -->
+                                <UniformGrid Grid.Row="2" Columns="2" Margin="0,10,0,0" MaxWidth="1120" HorizontalAlignment="Center"
+                                             Visibility="{Binding ActiveHasMultipleChoice, Converter={StaticResource BoolToVis}}">
+                                    <Border BorderThickness="2" CornerRadius="12" Padding="14,9" Margin="6,4"
+                                            Visibility="{Binding ActiveOptionA, Converter={StaticResource StringNotEmptyToVis}}">
+                                        <Border.Background>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="0:bg">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionAEliminated" />
+                                            </MultiBinding>
+                                        </Border.Background>
+                                        <Border.BorderBrush>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="0:border">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionAEliminated" />
+                                            </MultiBinding>
+                                        </Border.BorderBrush>
+                                        <Border.Opacity>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="0:opacity">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionAEliminated" />
+                                            </MultiBinding>
+                                        </Border.Opacity>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Background="#1D4ED8" CornerRadius="7" Width="28" Height="28" Margin="0,0,11,0">
+                                                <TextBlock Text="A" FontSize="14" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="{Binding ActiveOptionA}" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap">
+                                                <TextBlock.Foreground>
+                                                    <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="0:fg">
+                                                        <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionAEliminated" />
+                                                    </MultiBinding>
+                                                </TextBlock.Foreground>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border BorderThickness="2" CornerRadius="12" Padding="14,9" Margin="6,4"
+                                            Visibility="{Binding ActiveOptionB, Converter={StaticResource StringNotEmptyToVis}}">
+                                        <Border.Background>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="1:bg">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionBEliminated" />
+                                            </MultiBinding>
+                                        </Border.Background>
+                                        <Border.BorderBrush>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="1:border">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionBEliminated" />
+                                            </MultiBinding>
+                                        </Border.BorderBrush>
+                                        <Border.Opacity>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="1:opacity">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionBEliminated" />
+                                            </MultiBinding>
+                                        </Border.Opacity>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Background="#7C3AED" CornerRadius="7" Width="28" Height="28" Margin="0,0,11,0">
+                                                <TextBlock Text="B" FontSize="14" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="{Binding ActiveOptionB}" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap">
+                                                <TextBlock.Foreground>
+                                                    <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="1:fg">
+                                                        <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionBEliminated" />
+                                                    </MultiBinding>
+                                                </TextBlock.Foreground>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border BorderThickness="2" CornerRadius="12" Padding="14,9" Margin="6,4"
+                                            Visibility="{Binding ActiveOptionC, Converter={StaticResource StringNotEmptyToVis}}">
+                                        <Border.Background>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="2:bg">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionCEliminated" />
+                                            </MultiBinding>
+                                        </Border.Background>
+                                        <Border.BorderBrush>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="2:border">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionCEliminated" />
+                                            </MultiBinding>
+                                        </Border.BorderBrush>
+                                        <Border.Opacity>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="2:opacity">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionCEliminated" />
+                                            </MultiBinding>
+                                        </Border.Opacity>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Background="#0E7490" CornerRadius="7" Width="28" Height="28" Margin="0,0,11,0">
+                                                <TextBlock Text="C" FontSize="14" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="{Binding ActiveOptionC}" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap">
+                                                <TextBlock.Foreground>
+                                                    <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="2:fg">
+                                                        <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionCEliminated" />
+                                                    </MultiBinding>
+                                                </TextBlock.Foreground>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border BorderThickness="2" CornerRadius="12" Padding="14,9" Margin="6,4"
+                                            Visibility="{Binding ActiveOptionD, Converter={StaticResource StringNotEmptyToVis}}">
+                                        <Border.Background>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="3:bg">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionDEliminated" />
+                                            </MultiBinding>
+                                        </Border.Background>
+                                        <Border.BorderBrush>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="3:border">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionDEliminated" />
+                                            </MultiBinding>
+                                        </Border.BorderBrush>
+                                        <Border.Opacity>
+                                            <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="3:opacity">
+                                                <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionDEliminated" />
+                                            </MultiBinding>
+                                        </Border.Opacity>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Background="#B45309" CornerRadius="7" Width="28" Height="28" Margin="0,0,11,0">
+                                                <TextBlock Text="D" FontSize="14" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="{Binding ActiveOptionD}" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap">
+                                                <TextBlock.Foreground>
+                                                    <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="3:fg">
+                                                        <Binding Path="ActiveCorrectOptionIndex" /><Binding Path="IsRevealPhase" /><Binding Path="SelectedMultipleChoiceIndex" /><Binding Path="IsOptionDEliminated" />
+                                                    </MultiBinding>
+                                                </TextBlock.Foreground>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+                                </UniformGrid>
+                            </Grid>
+
                             <!-- B) BILDER-QUIZ ANSICHT (WYSIWYG Blur, Zoom & Ausschnitt!) -->
-                            <Grid Visibility="{Binding HasActiveQuestionImage, Converter={StaticResource BoolToVis}}">
+                            <Grid Visibility="{Binding ShowQuestionImageView, Converter={StaticResource BoolToVis}}">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
@@ -880,21 +1077,8 @@
                             </Grid>
 
                             <!-- C) KLASSISCHES TEXT-QUIZ & MULTIPLE-CHOICE ANSICHT -->
-                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="1180">
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <MultiDataTrigger>
-                                                <MultiDataTrigger.Conditions>
-                                                    <Condition Binding="{Binding ShowLargeAudioVisualizer}" Value="False" />
-                                                    <Condition Binding="{Binding HasActiveQuestionImage}" Value="False" />
-                                                </MultiDataTrigger.Conditions>
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </MultiDataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="1180"
+                                        Visibility="{Binding ShowTextOrMcOnlyView, Converter={StaticResource BoolToVis}}">
 
                                 <Border Background="#0A1020" CornerRadius="20" BorderBrush="#26385C" BorderThickness="1.5"
                                         Padding="48,32" HorizontalAlignment="Center"
@@ -1124,7 +1308,7 @@
                     </Border.Background>
                     <Grid>
                         <!-- 1. CINEMA VIDEO-AUFLÖSUNG -->
-                        <Grid Margin="30,22" Visibility="{Binding HasRevealVideo, Converter={StaticResource BoolToVis}}">
+                        <Grid Margin="30,22" Visibility="{Binding HasRevealVideoVisual, Converter={StaticResource BoolToVis}}">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
@@ -1276,6 +1460,35 @@
                             </Border>
 
                             <StackPanel Grid.Row="2" HorizontalAlignment="Center" Margin="0,12,0,2" MaxWidth="1240">
+                                <!-- Kompakter Live-FFT-Visualizer falls im Show-Mix zusätzlich Auflösungs-Audio läuft! -->
+                                <Border Height="54" Background="#070B14" CornerRadius="11" Padding="18,5" Margin="0,0,0,10"
+                                        BorderBrush="#1F2E4D" BorderThickness="1" HorizontalAlignment="Center"
+                                        Visibility="{Binding HasRevealAudio, Converter={StaticResource BoolToVis}}">
+                                    <Viewbox Height="40" Stretch="Uniform">
+                                        <Grid Height="164" VerticalAlignment="Center">
+                                            <ItemsControl ItemsSource="{Binding VisualizerBars}" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Width="14" Height="{Binding Height}" CornerRadius="7" Margin="5,0" VerticalAlignment="Center">
+                                                            <Border.Background>
+                                                                <MultiBinding Converter="{StaticResource DesignAccentGrad}" ConverterParameter="vertical">
+                                                                    <Binding Path="DataContext.Design.PrimaryAccentHex" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                                    <Binding Path="DataContext.Design.SecondaryAccentHex" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                                </MultiBinding>
+                                                            </Border.Background>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Grid>
+                                    </Viewbox>
+                                </Border>
+
                                 <TextBlock Text="{Binding RevealAnswerTitle}" FontSize="38" FontWeight="Black"
                                            Foreground="{Binding Design.TextPrimaryHex, Converter={StaticResource HexToBrush}}"
                                            TextAlignment="Center" TextWrapping="Wrap" />
@@ -1379,7 +1592,7 @@
                             </Border>
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
-                                <TextBlock Text="✦  AUFLÖSUNG  ·  " FontSize="16.5" FontWeight="ExtraBold"
+                                <TextBlock Text="{Binding RevealBadgeText}" FontSize="16.5" FontWeight="ExtraBold"
                                            Foreground="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToReadableBrush}}" />
                                 <TextBlock Text="{Binding ActiveCategoryTitle}" FontSize="16.5" FontWeight="Bold" Foreground="#94A3B8" />
                                 <TextBlock Text="{Binding ActiveQuestionPoints, StringFormat= ({0} Punkte)}" FontSize="16.5" FontWeight="Bold" Foreground="#94A3B8" />
@@ -1403,6 +1616,40 @@
                             <TextBlock Text="{Binding RevealAnswerSubtitle}" FontSize="24" FontWeight="SemiBold"
                                        Foreground="#CBD5E1" TextAlignment="Center" TextWrapping="Wrap"
                                        Visibility="{Binding RevealAnswerSubtitle, Converter={StaticResource StringNotEmptyToVis}}" />
+
+                            <!-- Großer Live-28-Band-FFT-Visualizer bei Audio-Auflösung (z. B. längerer Song-Refrain + Lösungstext!) -->
+                            <Border Background="#070B14" CornerRadius="18" Padding="34,16" Height="168" Margin="0,22,0,0"
+                                    BorderBrush="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToBrush}}" BorderThickness="1.5"
+                                    HorizontalAlignment="Center"
+                                    Visibility="{Binding HasRevealAudio, Converter={StaticResource BoolToVis}}">
+                                <Grid>
+                                    <Ellipse Width="520" Height="120" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                             Fill="{Binding Design.PrimaryAccentHex, Converter={StaticResource DesignAmbientGlow}, ConverterParameter=34}" />
+                                    <Viewbox Height="128" Stretch="Uniform">
+                                        <Grid Height="164" VerticalAlignment="Center">
+                                            <ItemsControl ItemsSource="{Binding VisualizerBars}" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Width="14" Height="{Binding Height}" CornerRadius="7" Margin="5,0" VerticalAlignment="Center">
+                                                            <Border.Background>
+                                                                <MultiBinding Converter="{StaticResource DesignAccentGrad}" ConverterParameter="vertical">
+                                                                    <Binding Path="DataContext.Design.PrimaryAccentHex" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                                    <Binding Path="DataContext.Design.SecondaryAccentHex" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                                </MultiBinding>
+                                                            </Border.Background>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Grid>
+                                    </Viewbox>
+                                </Grid>
+                            </Border>
 
                             <!-- Multiple-Choice Lösungs-Übersicht mit Smaragd-Highlight der richtigen Option + gedimmten Fehlversuchen -->
                             <UniformGrid Columns="2" Margin="0,24,0,0" MinWidth="880"

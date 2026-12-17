@@ -154,12 +154,12 @@ namespace QuizEngine.Views
                 if (vm.UndoCommand.CanExecute(null)) vm.UndoCommand.Execute(null);
                 e.Handled = true;
             }
-            else if (e.Key == Key.Space && vm.ShowAudioVideoEditor)
+            else if (e.Key == Key.Space && vm.ShowLiveMediaPlayer)
             {
                 vm.PlayPauseAudioCommand.Execute(null);
                 e.Handled = true;
             }
-            else if (e.Key == Key.R && vm.ShowAudioVideoEditor)
+            else if (e.Key == Key.R && vm.ShowLiveMediaPlayer)
             {
                 if (vm.ReplayAudioCommand.CanExecute(null)) vm.ReplayAudioCommand.Execute(null);
                 e.Handled = true;

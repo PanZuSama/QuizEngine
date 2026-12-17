@@ -76,7 +76,8 @@ namespace QuizEngine.Services
 
             foreach (var tile in package.AllTiles)
             {
-                if (tile.IsAudioSourceVideo && string.IsNullOrWhiteSpace(tile.RevealVideoFilePath))
+                // Legacy-Migration für ältere Shows (v1): Video nur als Frage-Tonspur ohne separates Auflösungs-Video
+                if (tile.IsAudioSourceVideo && !tile.ShowQuestionVideoVisual && string.IsNullOrWhiteSpace(tile.RevealVideoFilePath))
                 {
                     tile.RevealVideoFilePath = tile.AudioFilePath;
                     tile.RevealStartSeconds = tile.CueStartSeconds;
@@ -518,9 +519,9 @@ namespace QuizEngine.Services
                 foreach (var tile in category.Questions)
                 {
                     if (!string.IsNullOrWhiteSpace(tile.AudioFilePath) && !File.Exists(tile.AudioFilePath))
-                        missing.Add($"{category.Title} ({tile.Points}) [Frage-Audio]: {tile.AudioFilePath}");
+                        missing.Add($"{category.Title} ({tile.Points}) [Frage-Media]: {tile.AudioFilePath}");
                     if (!string.IsNullOrWhiteSpace(tile.RevealVideoFilePath) && !File.Exists(tile.RevealVideoFilePath))
-                        missing.Add($"{category.Title} ({tile.Points}) [Auflösungs-Video]: {tile.RevealVideoFilePath}");
+                        missing.Add($"{category.Title} ({tile.Points}) [Auflösungs-Media]: {tile.RevealVideoFilePath}");
                     if (!string.IsNullOrWhiteSpace(tile.QuestionImagePath) && !File.Exists(tile.QuestionImagePath))
                         missing.Add($"{category.Title} ({tile.Points}) [Frage-Bild]: {tile.QuestionImagePath}");
                     if (!string.IsNullOrWhiteSpace(tile.RevealImagePath) && !File.Exists(tile.RevealImagePath))

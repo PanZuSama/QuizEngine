@@ -711,20 +711,43 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- C) FRAGE-AUDIO & AUFLÖSUNGS-VIDEO (Audio/Video & Show-Mix) -->
+                                <!-- C) FRAGE-MEDIA (AUDIO ODER VIDEO) & AUFLÖSUNGS-MEDIA (VIDEO ODER AUDIO) -->
                                 <Border Background="#0B101B" BorderBrush="#1B4361" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
                                         Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
                                     <StackPanel>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,5">
-                                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0"
-                                                     Fill="{Binding SelectedTile.HasAudio, Converter={StaticResource AudioDotBrush}, FallbackValue=#475569}" />
-                                            <TextBlock Text="🎵 FRAGE-AUDIO (RÄTSEL · NUR TON)" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
-                                        </StackPanel>
+                                        <DockPanel Margin="0,0,0,5">
+                                            <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ClearQuestionMediaCommand}"
+                                                    Style="{StaticResource GhostIconButton}" Padding="5,1" FontSize="11"
+                                                    Visibility="{Binding SelectedTile.HasAudio, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                                                    ToolTip="Frage-Audio / -Video entfernen" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0"
+                                                         Fill="{Binding SelectedTile.HasAudio, Converter={StaticResource AudioDotBrush}, FallbackValue=#475569}" />
+                                                <TextBlock Text="{Binding SelectedTile.QuestionMediaHeaderLabel, FallbackValue='🎵 FRAGE-MEDIA (AUDIO ODER VIDEO)'}"
+                                                           FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                                            </StackPanel>
+                                        </DockPanel>
 
                                         <TextBlock Text="{Binding SelectedTile.AudioFileName, FallbackValue=Keine Kachel gewählt}"
                                                    FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" />
                                         <TextBlock Text="{Binding SelectedTile.TrimSummary, FallbackValue=''}"
                                                    FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,7" />
+
+                                        <!-- Video-Anzeige-Optionen (nur sichtbar, wenn eine Video-Datei als Frage gewählt wurde!) -->
+                                        <Border Background="#0D1A2D" BorderBrush="#264C78" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,0,8"
+                                                Visibility="{Binding SelectedTile.IsAudioSourceVideo, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                            <StackPanel>
+                                                <CheckBox Content="🎬 Videobild im Stream anzeigen (aus = nur Ton)"
+                                                          IsChecked="{Binding SelectedTile.ShowQuestionVideoVisual}"
+                                                          Foreground="#BAE6FD" FontSize="11" FontWeight="Bold"
+                                                          ToolTip="An: Video-Clip läuft sichtbar als Frage · Aus: nur die Tonspur läuft spoilerfrei mit Visualizer" />
+                                                <CheckBox Content="🔇 Stumm abspielen (ohne Ton)"
+                                                          IsChecked="{Binding SelectedTile.MuteQuestionVideo}"
+                                                          Foreground="#FDE68A" FontSize="11" Margin="18,5,0,0"
+                                                          Visibility="{Binding SelectedTile.ShowQuestionVideoVisual, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                                                          ToolTip="Perfekt für stumme Film- oder Video-Rätsel" />
+                                            </StackPanel>
+                                        </Border>
 
                                         <UniformGrid Columns="2" Margin="0,0,0,7">
                                             <StackPanel Margin="0,0,4,0">
@@ -748,7 +771,8 @@
                                         </DockPanel>
 
                                         <UniformGrid Columns="3">
-                                            <Button Content="📁 Audio" Command="{Binding BrowseAudioForSelectedTileCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="0,0,3,0" />
+                                            <Button Content="📁 Datei" Command="{Binding BrowseAudioForSelectedTileCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="0,0,3,0"
+                                                    ToolTip="Audio (MP3/WAV/M4A/FLAC) oder Video (MP4/MOV/MKV) als Frage wählen" />
                                             <Button Content="✂ Schneiden" Command="{Binding TrimSelectedTileMediaCommand}" Style="{StaticResource PrimaryButton}" Padding="6,6" FontSize="11.5" Margin="3,0" />
                                             <Button Content="{Binding PreviewAudioButtonLabel}" Command="{Binding PreviewSelectedTileAudioCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="3,0,0,0" />
                                         </UniformGrid>
@@ -758,11 +782,18 @@
                                 <Border Background="#0B101B" BorderBrush="#63214B" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
                                         Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
                                     <StackPanel>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,5">
-                                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0"
-                                                     Fill="{Binding SelectedTile.HasRevealVideo, Converter={StaticResource VideoDotBrush}, FallbackValue=#475569}" />
-                                            <TextBlock Text="🎬 AUFLÖSUNGS-VIDEO (BILD + TON)" FontSize="10.5" FontWeight="ExtraBold" Foreground="#F9A8D4" />
-                                        </StackPanel>
+                                        <DockPanel Margin="0,0,0,5">
+                                            <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ClearRevealMediaCommand}"
+                                                    Style="{StaticResource GhostIconButton}" Padding="5,1" FontSize="11"
+                                                    Visibility="{Binding SelectedTile.HasRevealVideo, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                                                    ToolTip="Auflösungs-Media entfernen (Auflösung zeigt dann nur Text/Bild)" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0"
+                                                         Fill="{Binding SelectedTile.HasRevealVideo, Converter={StaticResource VideoDotBrush}, FallbackValue=#475569}" />
+                                                <TextBlock Text="{Binding SelectedTile.RevealMediaHeaderLabel, FallbackValue='🎬 / 🎵 AUFLÖSUNGS-MEDIA (VIDEO ODER AUDIO)'}"
+                                                           FontSize="10.5" FontWeight="ExtraBold" Foreground="#F9A8D4" />
+                                            </StackPanel>
+                                        </DockPanel>
 
                                         <TextBlock Text="{Binding SelectedTile.RevealVideoFileName, FallbackValue=Keine Kachel gewählt}"
                                                    FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" />
@@ -771,11 +802,11 @@
 
                                         <UniformGrid Columns="2" Margin="0,0,0,7">
                                             <StackPanel Margin="0,0,4,0">
-                                                <TextBlock Text="Video-Start (Sek.):" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                                <TextBlock Text="Start (Sek.):" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
                                                 <TextBox Text="{Binding SelectedTile.RevealStartSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                             </StackPanel>
                                             <StackPanel Margin="4,0,0,0">
-                                                <TextBlock Text="Video-Ende (0=voll):" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                                <TextBlock Text="Ende (Sek., 0=voll):" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
                                                 <TextBox Text="{Binding SelectedTile.RevealEndSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                             </StackPanel>
                                         </UniformGrid>
@@ -787,10 +818,25 @@
                                             <Slider Minimum="0" Maximum="1" Value="{Binding SelectedTile.RevealVideoVolume}" />
                                         </DockPanel>
 
-                                        <UniformGrid Columns="2">
-                                            <Button Content="📁 Video wählen..." Command="{Binding BrowseRevealVideoForSelectedTileCommand}" Style="{StaticResource CleanButton}" Padding="8,7" FontSize="11.5" Margin="0,0,4,0" />
-                                            <Button Content="✂ Video schneiden" Command="{Binding TrimSelectedTileRevealVideoCommand}" Style="{StaticResource StreamLaunchButton}" Padding="8,7" FontSize="11.5" Margin="4,0,0,0" />
+                                        <UniformGrid Columns="2" Margin="0,0,0,6">
+                                            <Button Content="📁 Video / Audio..." Command="{Binding BrowseRevealVideoForSelectedTileCommand}" Style="{StaticResource CleanButton}" Padding="8,7" FontSize="11.5" Margin="0,0,4,0"
+                                                    ToolTip="Video (MP4/MOV) oder längeres Audio (MP3/WAV) als Auflösung wählen" />
+                                            <Button Content="✂ Schneiden" Command="{Binding TrimSelectedTileRevealVideoCommand}" Style="{StaticResource StreamLaunchButton}" Padding="8,7" FontSize="11.5" Margin="4,0,0,0" />
                                         </UniformGrid>
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button Grid.Column="0" Content="📋 Gleiche Datei wie Frage übernehmen" Command="{Binding CopyQuestionMediaToRevealCommand}"
+                                                    Style="{StaticResource MiniActionButton}" Padding="8,5" FontSize="10.5"
+                                                    ToolTip="Ideal für Songs/Videos: kurzer Ausschnitt als Frage, längerer Ausschnitt aus derselben Datei als Auflösung!" />
+                                            <Button Grid.Column="1" Content="{Binding PreviewRevealAudioButtonLabel}" Command="{Binding PreviewSelectedTileRevealAudioCommand}"
+                                                    Style="{StaticResource MiniActionButton}" Padding="9,5" FontSize="10.5" Margin="6,0,0,0"
+                                                    Visibility="{Binding SelectedTile.IsRevealMediaAudio, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                                                    ToolTip="Auflösungs-Audio über Host-Monitor vorhören" />
+                                        </Grid>
                                     </StackPanel>
                                 </Border>
 
@@ -1257,9 +1303,9 @@
                             </Grid>
                         </Border>
 
-                        <!-- Kompakter Media-Player (Audio & Reveal-Video) -->
+                        <!-- Kompakter Media-Player (Frage-Audio / Frage-Video / Auflösungs-Audio / Auflösungs-Video) -->
                         <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="10" Padding="10,7"
-                                Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
+                                Visibility="{Binding ShowLiveMediaPlayer, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,2">
                                     <TextBlock Text="MEDIA (AUDIO / VIDEO)" FontSize="9.5" FontWeight="Bold" Foreground="#7E90B0" />

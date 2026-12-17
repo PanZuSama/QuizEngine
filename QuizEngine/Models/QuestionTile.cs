@@ -25,14 +25,16 @@ namespace QuizEngine.Models
         private int _points = 100;
         private int _penaltyOnWrong;
 
-        // 1. Frage = immer Audio (spoilerfrei im Quiz)
+        // 1. Frage-Media (Audio oder Video – per ShowQuestionVideoVisual auch mit Bild im Stream!)
         private string _audioFilePath = string.Empty;
         private double _cueStartSeconds;
         private double _cueEndSeconds;
         private double _cueDurationSeconds;
         private float _audioVolume = 0.85f;
+        private bool _showQuestionVideoVisual;
+        private bool _muteQuestionVideo;
 
-        // 2. Auflösung = Video (bei Audio/Video-Quiz)
+        // 2. Auflösungs-Media (Video ODER längeres Audio + Lösungstext)
         private string _revealVideoFilePath = string.Empty;
         private double _revealStartSeconds;
         private double _revealEndSeconds;
@@ -104,7 +106,7 @@ namespace QuizEngine.Models
             }
         }
 
-        // ===== FRAGE-AUDIO =====
+        // ===== FRAGE-MEDIA (AUDIO ODER VIDEO) =====
         public string AudioFilePath
         {
             get => _audioFilePath;
@@ -114,9 +116,39 @@ namespace QuizEngine.Models
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasAudio));
                 OnPropertyChanged(nameof(IsAudioSourceVideo));
+                OnPropertyChanged(nameof(IsQuestionVideoActive));
+                OnPropertyChanged(nameof(IsQuestionAudioOnly));
+                OnPropertyChanged(nameof(QuestionMediaHeaderLabel));
                 OnPropertyChanged(nameof(AudioFileName));
                 OnPropertyChanged(nameof(TrimSummary));
                 OnPropertyChanged(nameof(MediaReadinessTooltip));
+            }
+        }
+
+        public bool ShowQuestionVideoVisual
+        {
+            get => _showQuestionVideoVisual;
+            set
+            {
+                if (_showQuestionVideoVisual == value) return;
+                _showQuestionVideoVisual = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsQuestionVideoActive));
+                OnPropertyChanged(nameof(IsQuestionAudioOnly));
+                OnPropertyChanged(nameof(QuestionMediaHeaderLabel));
+                OnPropertyChanged(nameof(MediaReadinessTooltip));
+            }
+        }
+
+        public bool MuteQuestionVideo
+        {
+            get => _muteQuestionVideo;
+            set
+            {
+                if (_muteQuestionVideo == value) return;
+                _muteQuestionVideo = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(QuestionMediaHeaderLabel));
             }
         }
 
@@ -173,7 +205,7 @@ namespace QuizEngine.Models
         [JsonIgnore]
         public int AudioVolumePercent => (int)Math.Round(AudioVolume * 100f);
 
-        // ===== AUFLÖSUNGS-VIDEO =====
+        // ===== AUFLÖSUNGS-MEDIA (VIDEO ODER AUDIO) =====
         public string RevealVideoFilePath
         {
             get => _revealVideoFilePath;
@@ -182,6 +214,9 @@ namespace QuizEngine.Models
                 _revealVideoFilePath = value ?? string.Empty;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasRevealVideo));
+                OnPropertyChanged(nameof(IsRevealMediaVideo));
+                OnPropertyChanged(nameof(IsRevealMediaAudio));
+                OnPropertyChanged(nameof(RevealMediaHeaderLabel));
                 OnPropertyChanged(nameof(RevealVideoFileName));
                 OnPropertyChanged(nameof(RevealTrimSummary));
                 OnPropertyChanged(nameof(MediaReadinessTooltip));
@@ -382,10 +417,9 @@ namespace QuizEngine.Models
             switch (format)
             {
                 case QuizFormat.AudioVideo:
-                    if (!HasAudio) issues.Add("Frage-Audio fehlt");
-                    else if (!File.Exists(AudioFilePath)) issues.Add("Frage-Audio nicht gefunden");
-                    if (!HasRevealVideo) issues.Add("Auflösungs-Video fehlt");
-                    else if (!File.Exists(RevealVideoFilePath)) issues.Add("Auflösungs-Video nicht gefunden");
+                    if (!HasAudio) issues.Add("Frage-Audio/Video fehlt");
+                    else if (!File.Exists(AudioFilePath)) issues.Add("Frage-Media nicht gefunden");
+                    if (HasRevealVideo && !File.Exists(RevealVideoFilePath)) issues.Add("Auflösungs-Media nicht gefunden");
                     break;
 
                 case QuizFormat.ImageQuiz:
@@ -400,9 +434,9 @@ namespace QuizEngine.Models
                     break;
 
                 case QuizFormat.MixedShow:
-                    if (!HasAnyQuestionContent) issues.Add("Kein Frage-Inhalt (Text, Bild oder Audio)");
-                    if (HasAudio && !File.Exists(AudioFilePath)) issues.Add("Audio-Datei nicht gefunden");
-                    if (HasRevealVideo && !File.Exists(RevealVideoFilePath)) issues.Add("Video-Datei nicht gefunden");
+                    if (!HasAnyQuestionContent) issues.Add("Kein Frage-Inhalt (Text, Bild, Audio oder Video)");
+                    if (HasAudio && !File.Exists(AudioFilePath)) issues.Add("Frage-Audio/Video nicht gefunden");
+                    if (HasRevealVideo && !File.Exists(RevealVideoFilePath)) issues.Add("Auflösungs-Media nicht gefunden");
                     if (HasQuestionImage && !File.Exists(QuestionImagePath)) issues.Add("Frage-Bild nicht gefunden");
                     if (HasRevealImage && !File.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
                     break;
@@ -457,6 +491,8 @@ namespace QuizEngine.Models
             CueEndSeconds = 0;
             CueDurationSeconds = 0;
             AudioVolume = 0.85f;
+            ShowQuestionVideoVisual = false;
+            MuteQuestionVideo = false;
             RevealVideoFilePath = string.Empty;
             RevealStartSeconds = 0;
             RevealEndSeconds = 0;
@@ -492,6 +528,8 @@ namespace QuizEngine.Models
             (a.CueEndSeconds, b.CueEndSeconds) = (b.CueEndSeconds, a.CueEndSeconds);
             (a.CueDurationSeconds, b.CueDurationSeconds) = (b.CueDurationSeconds, a.CueDurationSeconds);
             (a.AudioVolume, b.AudioVolume) = (b.AudioVolume, a.AudioVolume);
+            (a.ShowQuestionVideoVisual, b.ShowQuestionVideoVisual) = (b.ShowQuestionVideoVisual, a.ShowQuestionVideoVisual);
+            (a.MuteQuestionVideo, b.MuteQuestionVideo) = (b.MuteQuestionVideo, a.MuteQuestionVideo);
 
             (a.RevealVideoFilePath, b.RevealVideoFilePath) = (b.RevealVideoFilePath, a.RevealVideoFilePath);
             (a.RevealStartSeconds, b.RevealStartSeconds) = (b.RevealStartSeconds, a.RevealStartSeconds);
@@ -538,6 +576,8 @@ namespace QuizEngine.Models
             CueEndSeconds = source.CueEndSeconds;
             CueDurationSeconds = source.CueDurationSeconds;
             AudioVolume = source.AudioVolume;
+            ShowQuestionVideoVisual = source.ShowQuestionVideoVisual;
+            MuteQuestionVideo = source.MuteQuestionVideo;
 
             RevealVideoFilePath = source.RevealVideoFilePath;
             RevealStartSeconds = source.RevealStartSeconds;
@@ -700,6 +740,30 @@ namespace QuizEngine.Models
         [JsonIgnore]
         public bool IsAudioSourceVideo => IsVideoExtension(AudioFilePath);
 
+        [JsonIgnore]
+        public bool IsQuestionVideoActive => HasAudio && IsAudioSourceVideo && ShowQuestionVideoVisual;
+
+        [JsonIgnore]
+        public bool IsQuestionAudioOnly => HasAudio && !IsQuestionVideoActive;
+
+        [JsonIgnore]
+        public bool IsRevealMediaVideo => HasRevealVideo && IsVideoExtension(RevealVideoFilePath);
+
+        [JsonIgnore]
+        public bool IsRevealMediaAudio => HasRevealVideo && !IsVideoExtension(RevealVideoFilePath);
+
+        [JsonIgnore]
+        public string QuestionMediaHeaderLabel => IsQuestionVideoActive
+            ? (MuteQuestionVideo ? "🎬 FRAGE-VIDEO (STUMM IM STREAM)" : "🎬 FRAGE-VIDEO (BILD + TON)")
+            : "🎵 FRAGE-MEDIA (AUDIO ODER VIDEO)";
+
+        [JsonIgnore]
+        public string RevealMediaHeaderLabel => IsRevealMediaAudio
+            ? "🎵 AUFLÖSUNGS-AUDIO (LÄNGERER CLIP + TEXT)"
+            : (IsRevealMediaVideo
+                ? "🎬 AUFLÖSUNGS-VIDEO (BILD + TON)"
+                : "🎬 / 🎵 AUFLÖSUNGS-MEDIA (VIDEO ODER AUDIO)");
+
         public static bool IsVideoExtension(string? filePath) =>
             !string.IsNullOrWhiteSpace(filePath) && VideoExtensions.Contains(Path.GetExtension(filePath));
 
@@ -727,15 +791,18 @@ namespace QuizEngine.Models
 
         [JsonIgnore]
         public string AudioFileName =>
-            string.IsNullOrWhiteSpace(AudioFilePath) ? "Kein Frage-Audio" : Path.GetFileName(AudioFilePath);
+            string.IsNullOrWhiteSpace(AudioFilePath) ? "Kein Frage-Audio / -Video" : Path.GetFileName(AudioFilePath);
 
         [JsonIgnore]
         public string RevealVideoFileName =>
-            string.IsNullOrWhiteSpace(RevealVideoFilePath) ? "Kein Auflösungs-Video" : Path.GetFileName(RevealVideoFilePath);
+            string.IsNullOrWhiteSpace(RevealVideoFilePath) ? "Kein Auflösungs-Media (nur Text)" : Path.GetFileName(RevealVideoFilePath);
 
         [JsonIgnore]
         public string MediaReadinessTooltip =>
-            $"🎵 Audio: {AudioFileName}\n🎬 Video: {RevealVideoFileName}\n🖼️ Frage-Bild: {QuestionImageFileName}\n❓ Fragetext: {(HasQuestionPrompt ? "Vorhanden" : "Leer")}";
+            $"{(IsQuestionVideoActive ? "🎬 Frage-Video" : "🎵 Frage-Audio")}: {AudioFileName}\n" +
+            $"{(IsRevealMediaAudio ? "🎵 Auflösungs-Audio" : "🎬 Auflösungs-Media")}: {RevealVideoFileName}\n" +
+            $"🖼️ Frage-Bild: {QuestionImageFileName}\n" +
+            $"❓ Fragetext: {(HasQuestionPrompt ? "Vorhanden" : "Leer")}";
 
         private static string FormatTrimSummary(bool hasFile, double start, double end, double fallbackDuration)
         {

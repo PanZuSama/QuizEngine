@@ -67,7 +67,8 @@ namespace QuizEngine.Views
             double initialDurationFallback = 0,
             bool isRevealVideoMode = false,
             float initialVolume = 0.85f,
-            int outputDeviceNumber = -1)
+            int outputDeviceNumber = -1,
+            bool showQuestionVideoVisual = false)
         {
             InitializeComponent();
             WindowThemeHelper.EnableDarkTitleBar(this);
@@ -85,12 +86,31 @@ namespace QuizEngine.Views
             VolumePercentText.Text = $"{(int)Math.Round(_volume * 100)}%";
 
             FileNameText.Text = System.IO.Path.GetFileName(filePath);
-            if (isRevealVideoMode)
+            if (isRevealVideoMode && _isVideo)
             {
                 Title = "QuizEngine – Auflösungs-Video zuschneiden";
                 MediaTypeBadgeText.Text = "🎬 AUFLÖSUNGS-VIDEO";
                 MediaTypeBadge.BorderBrush = ColorPaletteHelper.FreezeBrush(Color.FromRgb(236, 72, 153));
                 MediaTypeBadgeText.Foreground = ColorPaletteHelper.FreezeBrush(Color.FromRgb(251, 207, 232));
+                VideoPreviewContainer.Visibility = Visibility.Visible;
+                ExportWavButton.Visibility = Visibility.Collapsed;
+                Height = 720;
+            }
+            else if (isRevealVideoMode)
+            {
+                Title = "QuizEngine – Auflösungs-Audio zuschneiden";
+                MediaTypeBadgeText.Text = "🎵 AUFLÖSUNGS-AUDIO";
+                MediaTypeBadge.BorderBrush = ColorPaletteHelper.FreezeBrush(Color.FromRgb(236, 72, 153));
+                MediaTypeBadgeText.Foreground = ColorPaletteHelper.FreezeBrush(Color.FromRgb(251, 207, 232));
+                VideoPreviewContainer.Visibility = Visibility.Collapsed;
+                Height = 500;
+            }
+            else if (_isVideo && showQuestionVideoVisual)
+            {
+                Title = "QuizEngine – Frage-Video zuschneiden";
+                MediaTypeBadgeText.Text = "🎬 FRAGE-VIDEO (Bild im Stream)";
+                MediaTypeBadge.BorderBrush = ColorPaletteHelper.FreezeBrush(Color.FromRgb(56, 189, 248));
+                MediaTypeBadgeText.Foreground = ColorPaletteHelper.FreezeBrush(Color.FromRgb(186, 230, 253));
                 VideoPreviewContainer.Visibility = Visibility.Visible;
                 ExportWavButton.Visibility = Visibility.Collapsed;
                 Height = 720;

@@ -88,6 +88,15 @@ namespace QuizEngine.ViewModels
         private double _activeImageOffsetY;
         private bool _activeHasAudio;
 
+        // Frage-Video (sichtbares Video in der Rate-Phase!)
+        private string _activeQuestionVideoFilePath = string.Empty;
+        private string _activeQuestionVideoKey = string.Empty;
+        private string _questionVideoErrorText = string.Empty;
+        private double _activeQuestionVideoVolume = 0.85;
+        private bool _activeQuestionVideoMuted;
+        private bool _isQuestionVideoPlaying;
+        private bool _hasQuestionVideoStartedOnce;
+
         // Multiple Choice (inkl. TV-Einlogg-Highlight & Steal-Eliminierung)
         private bool _activeHasMultipleChoice;
         private string _activeOptionA = string.Empty;
@@ -145,6 +154,18 @@ namespace QuizEngine.ViewModels
         private BitmapImage? _buzzerQrBitmap;
         private int _connectedBuzzerPlayersCount;
 
+        public event Action<string, double, double, double, bool>? QuestionVideoLoadPausedRequested;
+        public event Action? QuestionVideoPlayRequested;
+        public event Action? QuestionVideoPauseRequested;
+        public event Action? QuestionVideoTogglePlayPauseRequested;
+        public event Action? QuestionVideoReplayRequested;
+        public event Action? QuestionVideoStopRequested;
+        public event Action<double>? QuestionVideoVolumeChanged;
+        public event Action<double>? QuestionVideoSeekRequested;
+        public event Action<double, double>? QuestionVideoProgressReported;
+        public event Action<bool>? QuestionVideoPlaybackStateChanged;
+        public event Action? QuestionVideoPlaybackCompleted;
+
         public event Action<string, double, double>? RevealVideoRequested;
         public event Action? RevealVideoTogglePlayPauseRequested;
         public event Action? RevealVideoReplayRequested;
@@ -185,15 +206,15 @@ namespace QuizEngine.ViewModels
             QuizFormat.ImageQuiz => "LIVE BILDER-QUIZ  ·  GLEICH GEHT'S LOS",
             QuizFormat.TextClassic => "LIVE QUIZ-SHOW  ·  GLEICH GEHT'S LOS",
             QuizFormat.MixedShow => "LIVE SHOW-MIX  ·  GLEICH GEHT'S LOS",
-            _ => "LIVE AUDIO QUIZ  ·  GLEICH GEHT'S LOS"
+            _ => "LIVE AUDIO & VIDEO QUIZ  ·  GLEICH GEHT'S LOS"
         };
 
         public string LobbySubtitle => Format switch
         {
             QuizFormat.ImageQuiz => "Augen auf – wer erkennt jedes Bild zuerst?",
             QuizFormat.TextClassic => "Macht euch bereit – gleich startet die nächste Runde!",
-            QuizFormat.MixedShow => "Audio, Bilder, Video & Wissen – alles ist möglich!",
-            _ => "Spitzt die Ohren – keine Bilder, nur Sound!"
+            QuizFormat.MixedShow => "Audio, Video, Bilder & Wissen – alles ist möglich!",
+            _ => "Spitzt die Ohren & Augen auf – gleich startet die nächste Runde!"
         };
 
         public GamePhase Phase
@@ -263,8 +284,7 @@ namespace QuizEngine.ViewModels
                 _activeQuestionPrompt = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasActiveQuestionPrompt));
-                OnPropertyChanged(nameof(ShowLargeAudioVisualizer));
-                OnPropertyChanged(nameof(ShowCompactAudioVisualizer));
+                NotifyQuestionViewLayoutChanged();
             }
         }
         public bool HasActiveQuestionPrompt => !string.IsNullOrWhiteSpace(ActiveQuestionPrompt);
@@ -277,11 +297,70 @@ namespace QuizEngine.ViewModels
                 _activeQuestionImagePath = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasActiveQuestionImage));
-                OnPropertyChanged(nameof(ShowLargeAudioVisualizer));
-                OnPropertyChanged(nameof(ShowCompactAudioVisualizer));
+                NotifyQuestionViewLayoutChanged();
             }
         }
         public bool HasActiveQuestionImage => !string.IsNullOrWhiteSpace(ActiveQuestionImagePath);
+
+        public string ActiveQuestionVideoFilePath
+        {
+            get => _activeQuestionVideoFilePath;
+            private set
+            {
+                if (_activeQuestionVideoFilePath == value) return;
+                _activeQuestionVideoFilePath = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasActiveQuestionVideo));
+                OnPropertyChanged(nameof(AudioStatusHint));
+                NotifyQuestionViewLayoutChanged();
+            }
+        }
+        public bool HasActiveQuestionVideo => !string.IsNullOrWhiteSpace(ActiveQuestionVideoFilePath);
+        public double ActiveQuestionVideoStartSeconds { get; private set; }
+        public double ActiveQuestionVideoEndSeconds { get; private set; }
+        public double ActiveQuestionVideoVolume => _activeQuestionVideoVolume;
+
+        public bool ActiveQuestionVideoMuted
+        {
+            get => _activeQuestionVideoMuted;
+            private set { if (_activeQuestionVideoMuted != value) { _activeQuestionVideoMuted = value; OnPropertyChanged(); OnPropertyChanged(nameof(AudioStatusHint)); } }
+        }
+
+        public bool IsQuestionVideoPlaying
+        {
+            get => _isQuestionVideoPlaying;
+            private set
+            {
+                if (_isQuestionVideoPlaying == value) return;
+                _isQuestionVideoPlaying = value;
+                if (value) HasQuestionVideoStartedOnce = true;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowQuestionVideoCurtain));
+                OnPropertyChanged(nameof(AudioStatusHint));
+                QuestionVideoPlaybackStateChanged?.Invoke(value);
+            }
+        }
+
+        public bool HasQuestionVideoStartedOnce
+        {
+            get => _hasQuestionVideoStartedOnce;
+            private set
+            {
+                if (_hasQuestionVideoStartedOnce == value) return;
+                _hasQuestionVideoStartedOnce = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowQuestionVideoCurtain));
+            }
+        }
+
+        public bool ShowQuestionVideoCurtain => HasActiveQuestionVideo && !HasQuestionVideoStartedOnce && !IsQuestionVideoPlaying;
+
+        public string QuestionVideoErrorText
+        {
+            get => _questionVideoErrorText;
+            private set { _questionVideoErrorText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasQuestionVideoError)); }
+        }
+        public bool HasQuestionVideoError => !string.IsNullOrWhiteSpace(QuestionVideoErrorText);
 
         public double ActiveImageBlurRadius
         {
@@ -307,13 +386,22 @@ namespace QuizEngine.ViewModels
             {
                 _activeHasAudio = value;
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(ShowLargeAudioVisualizer));
-                OnPropertyChanged(nameof(ShowCompactAudioVisualizer));
+                NotifyQuestionViewLayoutChanged();
             }
         }
 
-        public bool ShowLargeAudioVisualizer => !HasActiveQuestionImage && !HasActiveQuestionPrompt && !ActiveHasMultipleChoice;
-        public bool ShowCompactAudioVisualizer => (HasActiveQuestionImage || HasActiveQuestionPrompt || ActiveHasMultipleChoice) && ActiveHasAudio;
+        public bool ShowQuestionImageView => HasActiveQuestionImage && !HasActiveQuestionVideo;
+        public bool ShowLargeAudioVisualizer => !HasActiveQuestionVideo && !HasActiveQuestionImage && !HasActiveQuestionPrompt && !ActiveHasMultipleChoice;
+        public bool ShowCompactAudioVisualizer => !HasActiveQuestionVideo && (HasActiveQuestionImage || HasActiveQuestionPrompt || ActiveHasMultipleChoice) && ActiveHasAudio;
+        public bool ShowTextOrMcOnlyView => !HasActiveQuestionVideo && !HasActiveQuestionImage && !ShowLargeAudioVisualizer;
+
+        private void NotifyQuestionViewLayoutChanged()
+        {
+            OnPropertyChanged(nameof(ShowQuestionImageView));
+            OnPropertyChanged(nameof(ShowLargeAudioVisualizer));
+            OnPropertyChanged(nameof(ShowCompactAudioVisualizer));
+            OnPropertyChanged(nameof(ShowTextOrMcOnlyView));
+        }
 
         // Multiple Choice
         public bool ActiveHasMultipleChoice
@@ -323,8 +411,7 @@ namespace QuizEngine.ViewModels
             {
                 _activeHasMultipleChoice = value;
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(ShowLargeAudioVisualizer));
-                OnPropertyChanged(nameof(ShowCompactAudioVisualizer));
+                NotifyQuestionViewLayoutChanged();
             }
         }
         public string ActiveOptionA { get => _activeOptionA; private set { _activeOptionA = value; OnPropertyChanged(); } }
@@ -375,15 +462,92 @@ namespace QuizEngine.ViewModels
             if (next <= 1.05) { ActiveImageOffsetX = 0; ActiveImageOffsetY = 0; }
         }
 
+        // Frage-Video Steuerung
+        public void PrepareQuestionVideoPaused(string tileId, string filePath, double startSeconds, double endSeconds, double volume, bool muted)
+        {
+            double start = Math.Max(0, startSeconds);
+            double end = endSeconds > start ? endSeconds : 0;
+            string key = $"{tileId}|{filePath}|{start:0.###}|{end:0.###}|{(muted ? 1 : 0)}";
+
+            ActiveQuestionVideoStartSeconds = start;
+            ActiveQuestionVideoEndSeconds = end;
+            _activeQuestionVideoVolume = Math.Clamp(volume, 0.0, 1.0);
+            ActiveQuestionVideoMuted = muted;
+            ActiveQuestionVideoFilePath = filePath;
+
+            if (!string.Equals(_activeQuestionVideoKey, key, StringComparison.Ordinal))
+            {
+                ClearQuestionVideoError();
+                HasQuestionVideoStartedOnce = false;
+                IsQuestionVideoPlaying = false;
+                _activeQuestionVideoKey = key;
+                QuestionVideoLoadPausedRequested?.Invoke(filePath, start, end, _activeQuestionVideoVolume, muted);
+            }
+        }
+
+        public void PlayQuestionVideo()
+        {
+            if (!HasActiveQuestionVideo) return;
+            HasQuestionVideoStartedOnce = true;
+            QuestionVideoPlayRequested?.Invoke();
+        }
+
+        public void PauseQuestionVideo()
+        {
+            if (!HasActiveQuestionVideo) return;
+            QuestionVideoPauseRequested?.Invoke();
+        }
+
+        public void ToggleQuestionVideoPlayPause()
+        {
+            if (!HasActiveQuestionVideo) return;
+            HasQuestionVideoStartedOnce = true;
+            QuestionVideoTogglePlayPauseRequested?.Invoke();
+        }
+
+        public void ReplayQuestionVideo()
+        {
+            if (!HasActiveQuestionVideo) return;
+            HasQuestionVideoStartedOnce = true;
+            QuestionVideoReplayRequested?.Invoke();
+        }
+
+        public void StopQuestionVideoPlayback() => QuestionVideoStopRequested?.Invoke();
+        public void SeekQuestionVideo(double seconds) => QuestionVideoSeekRequested?.Invoke(seconds);
+        public void ReportQuestionVideoProgress(double pos, double dur) => QuestionVideoProgressReported?.Invoke(pos, dur);
+        public void ReportQuestionVideoPlayingState(bool isPlaying) => IsQuestionVideoPlaying = isPlaying;
+        public void ReportQuestionVideoCompleted() => QuestionVideoPlaybackCompleted?.Invoke();
+        public void ReportQuestionVideoError(string message) => QuestionVideoErrorText = message;
+        public void ClearQuestionVideoError() => QuestionVideoErrorText = string.Empty;
+
+        public void SetQuestionVideoVolume(double volume)
+        {
+            _activeQuestionVideoVolume = Math.Clamp(volume, 0.0, 1.0);
+            QuestionVideoVolumeChanged?.Invoke(_activeQuestionVideoVolume);
+        }
+
         // Auflösung
         public string RevealAnswerTitle { get => _revealAnswerTitle; private set { _revealAnswerTitle = value; OnPropertyChanged(); } }
         public string RevealAnswerSubtitle { get => _revealAnswerSubtitle; private set { _revealAnswerSubtitle = value; OnPropertyChanged(); } }
         public string RevealVideoFilePath
         {
             get => _revealVideoFilePath;
-            private set { _revealVideoFilePath = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasRevealVideo)); OnPropertyChanged(nameof(HasRevealImage)); OnPropertyChanged(nameof(HasTextOnlyReveal)); }
+            private set
+            {
+                _revealVideoFilePath = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasRevealVideo));
+                OnPropertyChanged(nameof(HasRevealVideoVisual));
+                OnPropertyChanged(nameof(HasRevealAudio));
+                OnPropertyChanged(nameof(HasRevealImage));
+                OnPropertyChanged(nameof(HasTextOnlyReveal));
+                OnPropertyChanged(nameof(RevealBadgeText));
+            }
         }
-        public bool HasRevealVideo => !string.IsNullOrWhiteSpace(RevealVideoFilePath);
+        public bool HasRevealVideoVisual => !string.IsNullOrWhiteSpace(RevealVideoFilePath) && QuestionTile.IsVideoExtension(RevealVideoFilePath);
+        public bool HasRevealVideo => HasRevealVideoVisual;
+        public bool HasRevealAudio => !string.IsNullOrWhiteSpace(RevealVideoFilePath) && !QuestionTile.IsVideoExtension(RevealVideoFilePath);
+        public string RevealBadgeText => HasRevealAudio ? "🎵 AUDIO-AUFLÖSUNG  ·  " : "✦  AUFLÖSUNG  ·  ";
 
         public string RevealVideoErrorText
         {
@@ -397,8 +561,8 @@ namespace QuizEngine.ViewModels
             get => _revealImagePath;
             private set { _revealImagePath = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasRevealImage)); OnPropertyChanged(nameof(HasTextOnlyReveal)); }
         }
-        public bool HasRevealImage => !HasRevealVideo && !string.IsNullOrWhiteSpace(RevealImagePath);
-        public bool HasTextOnlyReveal => !HasRevealVideo && !HasRevealImage;
+        public bool HasRevealImage => !HasRevealVideoVisual && !string.IsNullOrWhiteSpace(RevealImagePath);
+        public bool HasTextOnlyReveal => !HasRevealVideoVisual && !HasRevealImage;
 
         public double RevealVideoStartSeconds { get; private set; }
         public double RevealVideoEndSeconds { get; private set; }
@@ -484,10 +648,26 @@ namespace QuizEngine.ViewModels
 
         public bool IsAudioCountdownActive => CountdownSecondsRemaining > 0;
 
-        public string AudioStatusHint =>
-            IsAudioCountdownActive
-                ? $"Hörprobe startet in {CountdownSecondsRemaining} Sek. – spitzt die Ohren!"
-                : (IsAudioPlaying ? "Hörprobe läuft – hört genau hin..." : "Bereit – Audio startet auf Signal der Regie...");
+        public string AudioStatusHint
+        {
+            get
+            {
+                if (HasActiveQuestionVideo)
+                {
+                    if (IsAudioCountdownActive)
+                        return $"Video startet in {CountdownSecondsRemaining} Sek. – Augen auf!";
+                    if (IsQuestionVideoPlaying)
+                        return ActiveQuestionVideoMuted
+                            ? "Stummer Video-Clip läuft – genau hinschauen..."
+                            : "Video-Clip läuft – schaut & hört genau hin...";
+                    return "Bereit – Video startet auf Signal der Regie...";
+                }
+
+                return IsAudioCountdownActive
+                    ? $"Hörprobe startet in {CountdownSecondsRemaining} Sek. – spitzt die Ohren!"
+                    : (IsAudioPlaying ? "Hörprobe läuft – hört genau hin..." : "Bereit – Audio startet auf Signal der Regie...");
+            }
+        }
 
         public string ProgressText { get => _progressText; private set { if (_progressText != value) { _progressText = value; OnPropertyChanged(); } } }
         public bool IsAlwaysOnTop { get => _isAlwaysOnTop; set { if (_isAlwaysOnTop != value) { _isAlwaysOnTop = value; OnPropertyChanged(); } } }
@@ -758,6 +938,19 @@ namespace QuizEngine.ViewModels
                 }
                 ActiveHasAudio = q.HasAudio;
 
+                if (engine.Phase == GamePhase.Question && q.IsQuestionVideoActive && File.Exists(q.AudioFilePath))
+                {
+                    double qStart = q.CueStartSeconds;
+                    double qEnd = q.CueEndSeconds > qStart
+                        ? q.CueEndSeconds
+                        : (q.CueDurationSeconds > 0 ? qStart + q.CueDurationSeconds : 0);
+                    PrepareQuestionVideoPaused(q.Id, q.AudioFilePath, qStart, qEnd, q.AudioVolume, q.MuteQuestionVideo);
+                }
+                else
+                {
+                    ClearQuestionVideo();
+                }
+
                 var ownerCat = engine.Package.Categories.FirstOrDefault(c => c.Questions.Contains(q));
                 ActiveCategoryTitle = ownerCat?.Title ?? string.Empty;
                 ActiveCategoryAccentHex = string.IsNullOrWhiteSpace(ownerCat?.AccentColorHex) ? "#06B6D4" : ownerCat.AccentColorHex;
@@ -771,18 +964,39 @@ namespace QuizEngine.ViewModels
                     {
                         double start = q.RevealStartSeconds;
                         double end = q.RevealEndSeconds > start ? q.RevealEndSeconds : 0;
-                        string key = $"{q.Id}|{q.RevealVideoFilePath}|{start:0.###}|{end:0.###}";
                         RevealVideoStartSeconds = start;
                         RevealVideoEndSeconds = end;
                         SetRevealVideoVolume(q.RevealVideoVolume);
-                        RevealVideoFilePath = q.RevealVideoFilePath;
-                        RevealImagePath = string.Empty;
 
-                        if (!string.Equals(_activeRevealPlaybackKey, key, StringComparison.Ordinal))
+                        if (q.IsRevealMediaVideo)
                         {
+                            string key = $"{q.Id}|{q.RevealVideoFilePath}|{start:0.###}|{end:0.###}";
+                            RevealVideoFilePath = q.RevealVideoFilePath;
+                            RevealImagePath = string.Empty;
+
+                            if (!string.Equals(_activeRevealPlaybackKey, key, StringComparison.Ordinal))
+                            {
+                                ClearRevealVideoError();
+                                _activeRevealPlaybackKey = key;
+                                RevealVideoRequested?.Invoke(RevealVideoFilePath, start, end);
+                            }
+                        }
+                        else
+                        {
+                            // Auflösungs-Audio (z. B. längerer Song-Ausschnitt + Lösungstext & optionales Lösungsbild!)
+                            if (!string.IsNullOrEmpty(_activeRevealPlaybackKey))
+                            {
+                                _activeRevealPlaybackKey = string.Empty;
+                                RevealVideoStopRequested?.Invoke();
+                            }
                             ClearRevealVideoError();
-                            _activeRevealPlaybackKey = key;
-                            RevealVideoRequested?.Invoke(RevealVideoFilePath, start, end);
+                            RevealVideoFilePath = q.RevealVideoFilePath;
+                            if (q.HasRevealImage && File.Exists(q.RevealImagePath))
+                                RevealImagePath = q.RevealImagePath;
+                            else if (q.HasQuestionImage && File.Exists(q.QuestionImagePath))
+                                RevealImagePath = q.QuestionImagePath;
+                            else
+                                RevealImagePath = string.Empty;
                         }
                     }
                     else
@@ -826,12 +1040,14 @@ namespace QuizEngine.ViewModels
                 RevealAnswerSubtitle = string.Empty;
                 RevealImagePath = string.Empty;
                 CountdownSecondsRemaining = 0;
+                ClearQuestionVideo();
                 ClearRevealVideo();
             }
 
             if (engine.Phase != GamePhase.Question)
             {
                 CountdownSecondsRemaining = 0;
+                ClearQuestionVideo();
                 ClearStealAndBuzzerOverlays();
             }
 
@@ -876,6 +1092,24 @@ namespace QuizEngine.ViewModels
             }
         }
 
+        private void ClearQuestionVideo()
+        {
+            bool hadVideo = !string.IsNullOrEmpty(ActiveQuestionVideoFilePath) || !string.IsNullOrEmpty(_activeQuestionVideoKey);
+            _activeQuestionVideoKey = string.Empty;
+            ClearQuestionVideoError();
+            IsQuestionVideoPlaying = false;
+            HasQuestionVideoStartedOnce = false;
+            ActiveQuestionVideoMuted = false;
+            if (!string.IsNullOrEmpty(ActiveQuestionVideoFilePath))
+            {
+                ActiveQuestionVideoFilePath = string.Empty;
+            }
+            if (hadVideo)
+            {
+                QuestionVideoStopRequested?.Invoke();
+            }
+        }
+
         private void ClearRevealVideo()
         {
             bool hadVideo = !string.IsNullOrEmpty(RevealVideoFilePath) || !string.IsNullOrEmpty(_activeRevealPlaybackKey);
@@ -891,6 +1125,8 @@ namespace QuizEngine.ViewModels
             }
             OnPropertyChanged(nameof(HasRevealImage));
             OnPropertyChanged(nameof(HasTextOnlyReveal));
+            OnPropertyChanged(nameof(HasRevealAudio));
+            OnPropertyChanged(nameof(HasRevealVideoVisual));
         }
 
         private void BuildRanking(List<(int Rank, Team Team)> denseRanking)

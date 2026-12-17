@@ -9,10 +9,10 @@ Ein Fenster dient als aufgeräumte, dunkle **Host-Regie** (inkl. spoilerfreier L
 ## Highlights
 
 - **4 Quiz-Formate mit passendem Editor:**
-  - **Audio & Video:** Spoilerfreie Hörproben mit echtem 28-Band-FFT-Visualizer, 5-Sekunden-Vorlauf, integriertem Audio-/Video-Trimmer, Auto-Pegel, Host-Monitor-Routing und automatischer Video-Auflösung.
+  - **Audio & Video:** Sowohl Frage als auch Antwort flexibel als **Audio** (mit 28-Band-FFT-Visualizer) **oder Video** (sichtbar im Stream, auch stumm schaltbar) – ideal z. B. für kurze Song-/Video-Ausschnitte als Frage und längeres Audio/Video + Lösungstext als Antwort, inkl. 1-Klick-Übernahme derselben Datei, 5s-Vorlauf, integriertem Trimmer, Auto-Pegel & Host-Monitor-Routing.
   - **Bilder-Quiz:** WYSIWYG-Bildstudio mit proportionalem Blur, Zoom & Ausschnitt, Live-Tipps (`H` / `Z`) und separatem Auflösungsbild.
   - **Klassisches Fragen- & Multiple-Choice-Quiz:** Textfragen, A/B/C/D-Optionen mit **TV-Show-Einloggen (1. Klick = Gold-Highlight)**, **Steal-Ausgrauen** bei Fehlversuchen, Antwort-Timer und Excel/CSV-Import.
-  - **Show-Mix (Hybrid):** Alle Medientypen pro Kachel frei kombinierbar.
+  - **Show-Mix (Mix-Up / Hybrid):** **Alle Funktionen gleichzeitig** – Audio, sichtbares/stummes Video, Blur-Bild, Fragetext, A/B/C/D und Video-/Audio-/Bild-Auflösung pro Kachel beliebig kombinierbar.
 - **Dynamisches Design-Studio (Ebene 2):**
   - 7 vorgefertigte Themes + volle Kontrolle über Hintergründe (Einfarbig, Linear-/Radial-Verlauf, eigenes Bild), RGB-/Hex-Farbregler, Kachel-/Header-/Scoreboard-Stile, Schriftarten und Live-3-Tab-Vorschau – sowohl das **Host-/Editor-Fenster** als auch das **Stream-Fenster** übernehmen das Design in Echtzeit.
 - **Echter Echtzeit-Buzzer & spoilerfreies Antwort-Klauen (Steal):**
