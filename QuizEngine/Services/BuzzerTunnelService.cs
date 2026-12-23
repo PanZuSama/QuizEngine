@@ -14,13 +14,16 @@ using System.Threading.Tasks;
 namespace QuizEngine.Services
 {
     // Optionaler 1-Klick HTTPS-Internet-Tunnel für Discord-Runden (nutzt mitgeliefertes/installiertes cloudflared, sonst Windows-eigenes OpenSSH + localhost.run)
-    public sealed class BuzzerTunnelService : IDisposable
+    public sealed partial class BuzzerTunnelService : IDisposable
     {
         public const string CloudflaredDownloadUrl =
             "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
 
-        private static readonly Regex CloudflareUrlRegex = new(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-        private static readonly Regex LocalhostRunUrlRegex = new(@"https://[a-z0-9-]+\.lhr\.life", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        [GeneratedRegex(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase)]
+        private static partial Regex CloudflareUrlRegex();
+
+        [GeneratedRegex(@"https://[a-z0-9-]+\.lhr\.life", RegexOptions.IgnoreCase)]
+        private static partial Regex LocalhostRunUrlRegex();
 
         private Process? _process;
         private CancellationTokenSource? _cts;
@@ -52,14 +55,14 @@ namespace QuizEngine.Services
             {
                 fileName = cloudflaredPath;
                 arguments = $"tunnel --url http://127.0.0.1:{localPort} --no-autoupdate";
-                urlRegex = CloudflareUrlRegex;
+                urlRegex = CloudflareUrlRegex();
                 ProviderName = "Cloudflare Quick Tunnel";
             }
             else if (sshPath != null)
             {
                 fileName = sshPath;
                 arguments = $"-o StrictHostKeyChecking=no -o BatchMode=yes -o ServerAliveInterval=25 -o ConnectTimeout=12 -R 80:127.0.0.1:{localPort} nokey@localhost.run";
-                urlRegex = LocalhostRunUrlRegex;
+                urlRegex = LocalhostRunUrlRegex();
                 ProviderName = "SSH-Tunnel (localhost.run)";
             }
             else
@@ -186,9 +189,9 @@ namespace QuizEngine.Services
         internal static string? TryExtractTunnelUrl(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
-            var cf = CloudflareUrlRegex.Match(text);
+            var cf = CloudflareUrlRegex().Match(text);
             if (cf.Success) return cf.Value;
-            var lhr = LocalhostRunUrlRegex.Match(text);
+            var lhr = LocalhostRunUrlRegex().Match(text);
             if (lhr.Success) return lhr.Value;
             return null;
         }

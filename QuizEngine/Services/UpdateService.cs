@@ -63,14 +63,15 @@ namespace QuizEngine.Services
     }
 
     // Optionaler, niemals erzwingender GitHub-Releases Auto-Updater mit strikter SHA-256-Prüfung (App läuft auch ohne Update unverändert weiter)
-    public sealed class UpdateService
+    public sealed partial class UpdateService
     {
         public const string GitHubOwner = "PanZuSama";
         public const string GitHubRepo = "QuizEngine";
         public const string LatestReleaseApiUrl = $"https://api.github.com/repos/{GitHubOwner}/{GitHubRepo}/releases/latest";
         public const string ReleasesPageUrl = $"https://github.com/{GitHubOwner}/{GitHubRepo}/releases";
 
-        private static readonly Regex Sha256LineRegex = new(@"^([0-9a-fA-F]{64})\s+\*?(.+)$", RegexOptions.Compiled);
+        [GeneratedRegex(@"^([0-9a-fA-F]{64})\s+\*?(.+)$")]
+        private static partial Regex Sha256LineRegex();
 
         private readonly HttpMessageHandler? _customHandler;
 
@@ -174,7 +175,7 @@ namespace QuizEngine.Services
                 string trimmed = line.Trim().TrimStart('\uFEFF');
                 if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith('#')) continue;
 
-                var match = Sha256LineRegex.Match(trimmed);
+                var match = Sha256LineRegex().Match(trimmed);
                 if (!match.Success) continue;
 
                 string candidateHash = match.Groups[1].Value.ToLowerInvariant();
