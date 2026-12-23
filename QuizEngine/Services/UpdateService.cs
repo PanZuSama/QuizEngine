@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System;
+using System.Buffers;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -73,6 +74,8 @@ namespace QuizEngine.Services
         [GeneratedRegex(@"^([0-9a-fA-F]{64})\s+\*?(.+)$")]
         private static partial Regex Sha256LineRegex();
 
+        private static readonly SearchValues<char> VersionSuffixSeparators = SearchValues.Create(['-', '+']);
+
         private readonly HttpMessageHandler? _customHandler;
 
         // Für Unit-Tests überschreibbar, Produktion prüft standardmäßig >= 5 MB
@@ -133,7 +136,7 @@ namespace QuizEngine.Services
             }
 
             // Pre-Release-Suffix (-beta.1, -rc1) oder Build-Metadaten (+abc) abtrennen
-            int sepIdx = cleaned.IndexOfAny(new[] { '-', '+' });
+            int sepIdx = cleaned.AsSpan().IndexOfAny(VersionSuffixSeparators);
             if (sepIdx > 0) cleaned = cleaned[..sepIdx];
 
             if (!Version.TryParse(cleaned, out var raw)) return false;

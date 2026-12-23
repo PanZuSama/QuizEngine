@@ -5,5 +5,15 @@
     <Deterministic>true</Deterministic>
     <AnalysisLevel>latest</AnalysisLevel>
     <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <DefaultItemExcludes>$(DefaultItemExcludes);**/*_wpftmp*</DefaultItemExcludes>
   </PropertyGroup>
+
+  <!-- Räumt temporäre WPF-Compiler-Artefakte (*_wpftmp*) nach jedem Build auf, damit IDE/DotRush keine doppelten AssemblyInfo-Fehler (CS0579) meldet -->
+  <Target Name="CleanWpfTempArtifacts" AfterTargets="CoreBuild" Condition="'$(UseWPF)' == 'true'">
+    <ItemGroup>
+      <_WpfTmpFiles Include="$(IntermediateOutputPath)*_wpftmp*" />
+      <_WpfTmpFiles Include="$(BaseIntermediateOutputPath)*_wpftmp*" />
+    </ItemGroup>
+    <Delete Files="@(_WpfTmpFiles)" ContinueOnError="true" />
+  </Target>
 </Project>
