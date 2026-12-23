@@ -10,6 +10,21 @@ using System.Text.Json;
 
 namespace QuizEngine.Services
 {
+    public sealed class WindowPlacementSettings
+    {
+        public double Left { get; set; } = double.NaN;
+        public double Top { get; set; } = double.NaN;
+        public double Width { get; set; } = double.NaN;
+        public double Height { get; set; } = double.NaN;
+        public bool IsMaximized { get; set; }
+
+        public bool IsValid =>
+            !double.IsNaN(Left) && !double.IsInfinity(Left) &&
+            !double.IsNaN(Top) && !double.IsInfinity(Top) &&
+            !double.IsNaN(Width) && Width >= 320 &&
+            !double.IsNaN(Height) && Height >= 240;
+    }
+
     public sealed class UserAppSettings
     {
         public int StreamOutputDeviceNumber { get; set; } = -1;
@@ -21,6 +36,8 @@ namespace QuizEngine.Services
         public bool StreamWindowTopmost { get; set; }
         public bool CheckUpdatesOnStartup { get; set; } = true;
         public string SkippedUpdateVersion { get; set; } = string.Empty;
+        public WindowPlacementSettings? HostWindowPlacement { get; set; }
+        public WindowPlacementSettings? StreamWindowPlacement { get; set; }
         public List<string> RecentQuizFiles { get; set; } = new();
     }
 

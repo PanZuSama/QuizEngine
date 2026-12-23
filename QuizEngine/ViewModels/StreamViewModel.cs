@@ -11,6 +11,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using QuizEngine.Helpers;
 using QuizEngine.Models;
 using QuizEngine.Services;
 
@@ -285,6 +286,7 @@ namespace QuizEngine.ViewModels
             get => _activeQuestionPrompt;
             private set
             {
+                if (_activeQuestionPrompt == value) return;
                 _activeQuestionPrompt = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasActiveQuestionPrompt));
@@ -298,6 +300,7 @@ namespace QuizEngine.ViewModels
             get => _activeQuestionImagePath;
             private set
             {
+                if (_activeQuestionImagePath == value) return;
                 _activeQuestionImagePath = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasActiveQuestionImage));
@@ -388,6 +391,7 @@ namespace QuizEngine.ViewModels
             get => _activeHasAudio;
             private set
             {
+                if (_activeHasAudio == value) return;
                 _activeHasAudio = value;
                 OnPropertyChanged();
                 NotifyQuestionViewLayoutChanged();
@@ -413,16 +417,17 @@ namespace QuizEngine.ViewModels
             get => _activeHasMultipleChoice;
             private set
             {
+                if (_activeHasMultipleChoice == value) return;
                 _activeHasMultipleChoice = value;
                 OnPropertyChanged();
                 NotifyQuestionViewLayoutChanged();
             }
         }
-        public string ActiveOptionA { get => _activeOptionA; private set { _activeOptionA = value; OnPropertyChanged(); } }
-        public string ActiveOptionB { get => _activeOptionB; private set { _activeOptionB = value; OnPropertyChanged(); } }
-        public string ActiveOptionC { get => _activeOptionC; private set { _activeOptionC = value; OnPropertyChanged(); } }
-        public string ActiveOptionD { get => _activeOptionD; private set { _activeOptionD = value; OnPropertyChanged(); } }
-        public int ActiveCorrectOptionIndex { get => _activeCorrectOptionIndex; private set { _activeCorrectOptionIndex = value; OnPropertyChanged(); } }
+        public string ActiveOptionA { get => _activeOptionA; private set { if (_activeOptionA != value) { _activeOptionA = value; OnPropertyChanged(); } } }
+        public string ActiveOptionB { get => _activeOptionB; private set { if (_activeOptionB != value) { _activeOptionB = value; OnPropertyChanged(); } } }
+        public string ActiveOptionC { get => _activeOptionC; private set { if (_activeOptionC != value) { _activeOptionC = value; OnPropertyChanged(); } } }
+        public string ActiveOptionD { get => _activeOptionD; private set { if (_activeOptionD != value) { _activeOptionD = value; OnPropertyChanged(); } } }
+        public int ActiveCorrectOptionIndex { get => _activeCorrectOptionIndex; private set { if (_activeCorrectOptionIndex != value) { _activeCorrectOptionIndex = value; OnPropertyChanged(); } } }
 
         // Antwort-Timer
         public int AnswerTimerTotalSeconds
@@ -531,13 +536,14 @@ namespace QuizEngine.ViewModels
         }
 
         // Auflösung
-        public string RevealAnswerTitle { get => _revealAnswerTitle; private set { _revealAnswerTitle = value; OnPropertyChanged(); } }
-        public string RevealAnswerSubtitle { get => _revealAnswerSubtitle; private set { _revealAnswerSubtitle = value; OnPropertyChanged(); } }
+        public string RevealAnswerTitle { get => _revealAnswerTitle; private set { if (_revealAnswerTitle != value) { _revealAnswerTitle = value; OnPropertyChanged(); } } }
+        public string RevealAnswerSubtitle { get => _revealAnswerSubtitle; private set { if (_revealAnswerSubtitle != value) { _revealAnswerSubtitle = value; OnPropertyChanged(); } } }
         public string RevealVideoFilePath
         {
             get => _revealVideoFilePath;
             private set
             {
+                if (_revealVideoFilePath == value) return;
                 _revealVideoFilePath = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasRevealVideo));
@@ -563,7 +569,14 @@ namespace QuizEngine.ViewModels
         public string RevealImagePath
         {
             get => _revealImagePath;
-            private set { _revealImagePath = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasRevealImage)); OnPropertyChanged(nameof(HasTextOnlyReveal)); }
+            private set
+            {
+                if (_revealImagePath == value) return;
+                _revealImagePath = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasRevealImage));
+                OnPropertyChanged(nameof(HasTextOnlyReveal));
+            }
         }
         public bool HasRevealImage => !HasRevealVideoVisual && !string.IsNullOrWhiteSpace(RevealImagePath);
         public bool HasTextOnlyReveal => !HasRevealVideoVisual && !HasRevealImage;
@@ -928,7 +941,7 @@ namespace QuizEngine.ViewModels
                 ActiveOptionD = q.OptionD;
                 ActiveCorrectOptionIndex = engine.Phase == GamePhase.Reveal ? q.CorrectOptionIndex : -1;
 
-                string newImgPath = (q.HasQuestionImage && File.Exists(q.QuestionImagePath))
+                string newImgPath = (q.HasQuestionImage && MediaIndex.Exists(q.QuestionImagePath))
                     ? q.QuestionImagePath
                     : string.Empty;
                 bool imageChanged = !string.Equals(ActiveQuestionImagePath, newImgPath, StringComparison.OrdinalIgnoreCase);
@@ -942,7 +955,7 @@ namespace QuizEngine.ViewModels
                 }
                 ActiveHasAudio = q.HasAudio;
 
-                if (engine.Phase == GamePhase.Question && q.IsQuestionVideoActive && File.Exists(q.AudioFilePath))
+                if (engine.Phase == GamePhase.Question && q.IsQuestionVideoActive && MediaIndex.Exists(q.AudioFilePath))
                 {
                     double qStart = q.CueStartSeconds;
                     double qEnd = q.CueEndSeconds > qStart
@@ -964,7 +977,7 @@ namespace QuizEngine.ViewModels
                     RevealAnswerTitle = string.IsNullOrWhiteSpace(q.AnswerTitle) ? "Auflösung" : q.AnswerTitle;
                     RevealAnswerSubtitle = q.AnswerSubtitle;
 
-                    if (q.HasRevealVideo && File.Exists(q.RevealVideoFilePath))
+                    if (q.HasRevealVideo && MediaIndex.Exists(q.RevealVideoFilePath))
                     {
                         double start = q.RevealStartSeconds;
                         double end = q.RevealEndSeconds > start ? q.RevealEndSeconds : 0;
@@ -995,9 +1008,9 @@ namespace QuizEngine.ViewModels
                             }
                             ClearRevealVideoError();
                             RevealVideoFilePath = q.RevealVideoFilePath;
-                            if (q.HasRevealImage && File.Exists(q.RevealImagePath))
+                            if (q.HasRevealImage && MediaIndex.Exists(q.RevealImagePath))
                                 RevealImagePath = q.RevealImagePath;
-                            else if (q.HasQuestionImage && File.Exists(q.QuestionImagePath))
+                            else if (q.HasQuestionImage && MediaIndex.Exists(q.QuestionImagePath))
                                 RevealImagePath = q.QuestionImagePath;
                             else
                                 RevealImagePath = string.Empty;
@@ -1006,9 +1019,9 @@ namespace QuizEngine.ViewModels
                     else
                     {
                         ClearRevealVideo();
-                        if (q.HasRevealImage && File.Exists(q.RevealImagePath))
+                        if (q.HasRevealImage && MediaIndex.Exists(q.RevealImagePath))
                             RevealImagePath = q.RevealImagePath;
-                        else if (q.HasQuestionImage && File.Exists(q.QuestionImagePath))
+                        else if (q.HasQuestionImage && MediaIndex.Exists(q.QuestionImagePath))
                             RevealImagePath = q.QuestionImagePath;
                         else
                             RevealImagePath = string.Empty;

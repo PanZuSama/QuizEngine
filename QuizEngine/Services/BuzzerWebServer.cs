@@ -101,12 +101,14 @@ namespace QuizEngine.Services
         private BuzzerPublicState _currentState = new();
         private string _currentStateJson = "{}";
         private int _lastReportedConnectedCount;
+        private long _broadcastCount;
 
         public bool IsRunning => _listener != null && _cts != null && !_cts.IsCancellationRequested;
         public int Port { get; private set; }
         public string LocalhostUrl => IsRunning ? $"http://127.0.0.1:{Port}" : string.Empty;
         public string LocalLanUrl => IsRunning ? $"http://{DetectBestLanIp()}:{Port}" : string.Empty;
         public int ConnectedPlayersCount => ComputeConnectedPlayersCount();
+        public long BroadcastCount => Interlocked.Read(ref _broadcastCount);
 
         public event Action<int, string, long>? BuzzReceived;
         public event Action<int>? ConnectedPlayersChanged;
@@ -234,9 +236,12 @@ namespace QuizEngine.Services
             try { cts?.Dispose(); } catch { /* best-effort shutdown */ }
         }
 
-        public void UpdateState(BuzzerPublicState state)
+        public void UpdateState(BuzzerPublicState state) => TryUpdateState(state);
+
+        // L4: Sendet SSE-Broadcast nur, wenn sich das serialisierte JSON gegenüber dem letzten Zustand tatsächlich geändert hat
+        internal bool TryUpdateState(BuzzerPublicState state)
         {
-            if (state == null) return;
+            if (state == null) return false;
 
             // Farben & Spielernamen vor Serialisierung streng bereinigen (XSS-/CSS-Schutz)
             state.WinnerColorHex = SanitizeColorHex(state.WinnerColorHex);
@@ -260,12 +265,19 @@ namespace QuizEngine.Services
             lock (_stateLock)
             {
                 state.ConnectedPlayers = ComputeConnectedPlayersCount();
+                json = JsonSerializer.Serialize(state, JsonOpts);
+                if (string.Equals(json, _currentStateJson, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
                 _currentState = state;
-                _currentStateJson = JsonSerializer.Serialize(state, JsonOpts);
-                json = _currentStateJson;
+                _currentStateJson = json;
             }
 
+            Interlocked.Increment(ref _broadcastCount);
             _ = BroadcastSseAsync($"data: {json}\n\n");
+            return true;
         }
 
         private async Task AcceptLoopAsync(CancellationToken ct)

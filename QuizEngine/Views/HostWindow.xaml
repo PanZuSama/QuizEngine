@@ -883,6 +883,143 @@
                     </ScrollViewer>
                 </DockPanel>
             </Border>
+
+            <!-- ===== DRAWER E (RECHTS): KLICKBARER QUIZ-CHECK MIT KACHEL-SPRUNG (U2) ===== -->
+            <Border x:Name="QuizCheckDrawerPanel" Width="430" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                    BorderThickness="1.3,0,0,0"
+                    Visibility="{Binding IsQuizCheckDrawerOpen, Converter={StaticResource BoolToVis}}">
+                <Border.Background>
+                    <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="drawer">
+                        <Binding Path="Design.CardSurfaceHex" />
+                        <Binding Path="Design.CardOpacity" />
+                    </MultiBinding>
+                </Border.Background>
+                <Border.BorderBrush>
+                    <MultiBinding Converter="{StaticResource DesignPanelBorder}" ConverterParameter="bright">
+                        <Binding Path="Design.PrimaryAccentHex" />
+                        <Binding Path="Design.CardSurfaceHex" />
+                    </MultiBinding>
+                </Border.BorderBrush>
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="QuizCheckDrawerTransform" X="0" />
+                </Border.RenderTransform>
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" Padding="18,14">
+                        <Border.Background>
+                            <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="subtle">
+                                <Binding Path="Design.CardSurfaceHex" />
+                                <Binding Path="Design.CardOpacity" />
+                            </MultiBinding>
+                        </Border.Background>
+                        <Border.BorderBrush>
+                            <MultiBinding Converter="{StaticResource DesignPanelBorder}">
+                                <Binding Path="Design.PrimaryAccentHex" />
+                                <Binding Path="Design.CardSurfaceHex" />
+                            </MultiBinding>
+                        </Border.BorderBrush>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseDrawersCommand}"
+                                    Style="{StaticResource GhostIconButton}" FontSize="14" ToolTip="Schließen (Esc)" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding QuizCheckHeadline}" FontSize="15.5" FontWeight="ExtraBold" Foreground="#F8FAFC" />
+                                <TextBlock Text="{Binding QuizCheckSubline}" FontSize="11" Foreground="#7E90B0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Fußleiste: Erneut prüfen + (vor Show-Start) Trotzdem starten -->
+                    <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="16,12">
+                        <Border.Background>
+                            <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="subtle">
+                                <Binding Path="Design.CardSurfaceHex" />
+                                <Binding Path="Design.CardOpacity" />
+                            </MultiBinding>
+                        </Border.Background>
+                        <Border.BorderBrush>
+                            <MultiBinding Converter="{StaticResource DesignPanelBorder}">
+                                <Binding Path="Design.PrimaryAccentHex" />
+                                <Binding Path="Design.CardSurfaceHex" />
+                            </MultiBinding>
+                        </Border.BorderBrush>
+                        <StackPanel>
+                            <Button Content="▶ Trotzdem Show starten" Command="{Binding StartGameIgnoringIssuesCommand}"
+                                    Style="{StaticResource SuccessButton}" Padding="12,9" FontSize="12.5" FontWeight="ExtraBold" Margin="0,0,0,8"
+                                    Visibility="{Binding IsQuizCheckPreStartMode, Converter={StaticResource BoolToVis}}" />
+                            <Button Content="🔄 Quiz-Check erneut ausführen" Command="{Binding RunQuizCheckCommand}"
+                                    Style="{StaticResource CleanButton}" Padding="10,7" FontSize="11.5" />
+                        </StackPanel>
+                    </Border>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,14">
+                        <StackPanel>
+                            <!-- Alles komplett -->
+                            <Border Background="#0B2922" BorderBrush="#10B981" BorderThickness="1.2" CornerRadius="12" Padding="16"
+                                    Visibility="{Binding IsQuizCheckAllReady, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="✔ Alle Kacheln sind startklar!" FontSize="14.5" FontWeight="ExtraBold" Foreground="#6EE7B7" Margin="0,0,0,4" />
+                                    <TextBlock Text="Alle benötigten Medien, Fragen und Lösungen für das aktive Format sind vorhanden. Deine Show kann sofort losgehen!"
+                                               FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Klickbare Liste offener Punkte -->
+                            <ItemsControl ItemsSource="{Binding QuizCheckIssues}"
+                                          Visibility="{Binding HasQuizCheckIssues, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding DataContext.JumpToQuizCheckIssueCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                Style="{StaticResource DrawerMenuItemButton}"
+                                                BorderBrush="#78350F" Padding="11,9" Margin="0,0,0,7"
+                                                ToolTip="Klicken, um direkt zu dieser Kachel zu springen">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="→" FontSize="15" FontWeight="Black" Foreground="#FBBF24" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding LocationBadge}" FontSize="12" FontWeight="ExtraBold" Foreground="#FDE68A" />
+                                                    <TextBlock Text="{Binding Summary}" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
         </Grid>
+
+        <!-- ===== NICHT-BLOCKIERENDE TOAST-/SNACKBAR-BENACHRICHTIGUNG MIT RÜCKGÄNGIG (U1 / K6) ===== -->
+        <Border Panel.ZIndex="200"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Margin="0,0,22,52" MaxWidth="520"
+                CornerRadius="12" BorderThickness="1.3"
+                Background="{Binding ActiveToast.BackgroundHex, Converter={StaticResource HexToBrush}}"
+                BorderBrush="{Binding ActiveToast.AccentHex, Converter={StaticResource HexToBrush}}"
+                Visibility="{Binding HasActiveToast, Converter={StaticResource BoolToVis}}">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.55" Color="#000000" />
+            </Border.Effect>
+            <DockPanel Margin="12,9">
+                <Border DockPanel.Dock="Left" Width="4" CornerRadius="2" Margin="0,0,10,0"
+                        Background="{Binding ActiveToast.AccentHex, Converter={StaticResource HexToBrush}}" />
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                    <Button Content="{Binding ActiveToast.ActionLabel}"
+                            Command="{Binding InvokeToastActionCommand}"
+                            Style="{StaticResource MiniActionButton}" Padding="10,5" FontSize="11.5" FontWeight="Bold" Margin="0,0,6,0"
+                            Visibility="{Binding ActiveToast.HasAction, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="✕" Command="{Binding DismissToastCommand}"
+                            Style="{StaticResource GhostIconButton}" Padding="5,3" FontSize="11.5" ToolTip="Schließen" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ActiveToast.Icon}" FontSize="14" FontWeight="Black" Margin="0,0,8,0" VerticalAlignment="Center"
+                               Foreground="{Binding ActiveToast.AccentHex, Converter={StaticResource HexToBrush}}" />
+                    <TextBlock Text="{Binding ActiveToast.Message}" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC"
+                               TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="310" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
     </Grid>
 </Window>

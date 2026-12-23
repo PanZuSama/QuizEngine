@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using QuizEngine.Helpers;
 using QuizEngine.Models;
 using QuizEngine.Services;
 using QuizEngine.Views;
@@ -27,7 +28,8 @@ namespace QuizEngine.ViewModels
         private readonly Action<float> _syncHostVolume;
         private readonly Action<string> _setStatus;
         private readonly Action _markDirty;
-        private readonly Action _syncAll;
+        private readonly Action _syncEditorUi;
+        private readonly Action<string, ToastKind, string?, Action?>? _showToast;
         private QuestionTile? _clipboardSnapshot;
 
         public bool HasCopiedTile => _clipboardSnapshot != null;
@@ -42,7 +44,8 @@ namespace QuizEngine.ViewModels
             Action<float> syncHostVolume,
             Action<string> setStatus,
             Action markDirty,
-            Action syncAll)
+            Action syncEditorUi,
+            Action<string, ToastKind, string?, Action?>? showToast = null)
         {
             _getSelectedTile = getSelectedTile;
             _setSelectedTile = setSelectedTile;
@@ -53,22 +56,30 @@ namespace QuizEngine.ViewModels
             _syncHostVolume = syncHostVolume;
             _setStatus = setStatus;
             _markDirty = markDirty;
-            _syncAll = syncAll;
+            _syncEditorUi = syncEditorUi;
+            _showToast = showToast;
+        }
+
+        private void NotifyToast(string message, ToastKind kind, string? actionLabel = null, Action? action = null)
+        {
+            _setStatus(message);
+            _showToast?.Invoke(message, kind, actionLabel, action);
         }
 
         public void AssignDroppedFile(QuestionTile tile, string filePath)
         {
+            MediaIndex.MarkKnownExists(filePath);
             if (QuestionTile.IsImageExtension(filePath))
             {
                 if (!tile.HasQuestionImage)
                 {
                     tile.QuestionImagePath = filePath;
-                    _setStatus($"Frage-Bild zugewiesen: {Path.GetFileName(filePath)} → {tile.Points} Punkte");
+                    NotifyToast($"Frage-Bild zugewiesen: {Path.GetFileName(filePath)} → {tile.Points} Pkt", ToastKind.Success);
                 }
                 else
                 {
                     tile.RevealImagePath = filePath;
-                    _setStatus($"Auflösungs-Bild zugewiesen: {Path.GetFileName(filePath)}");
+                    NotifyToast($"Auflösungs-Bild zugewiesen: {Path.GetFileName(filePath)}", ToastKind.Success);
                 }
             }
             else if (QuestionTile.IsVideoExtension(filePath))
@@ -81,11 +92,7 @@ namespace QuizEngine.ViewModels
                 {
                     if (!AudioEngine.CanDecodeAudio(filePath, out string err))
                     {
-                        StudioDialogWindow.Show(
-                            $"Hinweis zur Tonspur:\n{err}\n\nDas Video wurde als Auflösungs-Video gesetzt.",
-                            "Tonspur-Hinweis",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Warning);
+                        NotifyToast($"Als Auflösungs-Video gesetzt – Tonspur-Hinweis: {err}", ToastKind.Warning);
                     }
                     else
                     {
@@ -93,30 +100,26 @@ namespace QuizEngine.ViewModels
                         tile.CueStartSeconds = 0;
                         tile.CueEndSeconds = 0;
                         tile.CueDurationSeconds = 0;
+                        NotifyToast($"Video als Auflösung + Frage-Audio zugewiesen: {Path.GetFileName(filePath)}", ToastKind.Success);
                     }
-                    _setStatus($"Video als Auflösung + Frage-Audio zugewiesen: {Path.GetFileName(filePath)}");
                 }
                 else
                 {
-                    _setStatus($"Auflösungs-Video zugewiesen: {Path.GetFileName(filePath)}");
+                    NotifyToast($"Auflösungs-Video zugewiesen: {Path.GetFileName(filePath)}", ToastKind.Success);
                 }
             }
             else
             {
                 if (!AudioEngine.CanDecodeAudio(filePath, out string err))
                 {
-                    StudioDialogWindow.Show(
-                        $"Audio-Datei konnte nicht geladen werden:\n{err}",
-                        "Nicht unterstütztes Audioformat",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    NotifyToast($"Audioformat nicht unterstützt: {err}", ToastKind.Warning);
                     return;
                 }
 
                 bool changedAudio = !string.Equals(tile.AudioFilePath, filePath, StringComparison.OrdinalIgnoreCase);
                 tile.AudioFilePath = filePath;
                 if (changedAudio) { tile.CueStartSeconds = 0; tile.CueEndSeconds = 0; tile.CueDurationSeconds = 0; }
-                _setStatus($"Frage-Audio zugewiesen: {Path.GetFileName(filePath)} → {tile.Points} Punkte");
+                NotifyToast($"Frage-Audio zugewiesen: {Path.GetFileName(filePath)} → {tile.Points} Pkt", ToastKind.Success);
             }
 
             if (string.IsNullOrWhiteSpace(tile.AnswerTitle))
@@ -124,6 +127,7 @@ namespace QuizEngine.ViewModels
 
             _setSelectedTile(tile);
             _markDirty();
+            _syncEditorUi();
             CommandManager.InvalidateRequerySuggested();
         }
 
@@ -135,32 +139,62 @@ namespace QuizEngine.ViewModels
             _getPackage().ApplyRightmostBonusRule(forceUpdateRightmost: false);
             _setSelectedTile(target);
             _markDirty();
-            _setStatus($"Kachel-Inhalte getauscht ({source.Points} Pkt ↔ {target.Points} Pkt).");
-            _syncAll();
+            _syncEditorUi();
+            NotifyToast(
+                $"Kachel-Inhalte getauscht ({source.Points} Pkt ↔ {target.Points} Pkt).",
+                ToastKind.Info,
+                "↩ Rückgängig",
+                () =>
+                {
+                    QuestionTile.SwapContent(source, target);
+                    _getPackage().ApplyRightmostBonusRule(forceUpdateRightmost: false);
+                    _setSelectedTile(source);
+                    _markDirty();
+                    _syncEditorUi();
+                    _setStatus("Kachel-Tausch rückgängig gemacht.");
+                });
         }
 
         public void ClearSelectedTile() => ClearTile(_getSelectedTile());
 
+        // U1 / K6: Kein modaler Blockier-Dialog – leert sofort und bietet nicht-blockierendes „Rückgängig“ im Toast!
         public void ClearTile(QuestionTile? tile)
         {
             if (tile == null) return;
 
             bool hasData = tile.HasAnyQuestionContent || tile.HasAnyRevealMedia || !string.IsNullOrWhiteSpace(tile.AnswerTitle) || tile.IsSpecialQuestion;
+            QuestionTile? backup = null;
             if (hasData)
             {
-                var confirm = StudioDialogWindow.Show(
-                    $"Möchtest du wirklich alle Inhalte der Kachel ({tile.Points} Punkte) leeren?\n\nPunktwert und Position bleiben erhalten.",
-                    "Kachel leeren?",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
-                if (confirm != MessageBoxResult.Yes) return;
+                backup = new QuestionTile();
+                backup.CopyContentFrom(tile);
             }
 
             tile.ClearContent();
             _getPackage().ApplyRightmostBonusRule(forceUpdateRightmost: false);
             _markDirty();
-            _setStatus($"Kachel ({tile.Points} Punkte) wurde geleert.");
-            _syncAll();
+            _syncEditorUi();
+
+            if (backup != null)
+            {
+                NotifyToast(
+                    $"Kachel ({tile.Points} Punkte) wurde geleert.",
+                    ToastKind.Warning,
+                    "↩ Rückgängig",
+                    () =>
+                    {
+                        tile.CopyContentFrom(backup);
+                        _getPackage().ApplyRightmostBonusRule(forceUpdateRightmost: false);
+                        _setSelectedTile(tile);
+                        _markDirty();
+                        _syncEditorUi();
+                        _setStatus($"Kachel ({tile.Points} Punkte) wiederhergestellt.");
+                    });
+            }
+            else
+            {
+                _setStatus($"Kachel ({tile.Points} Punkte) war bereits leer.");
+            }
         }
 
         public void CopyTileContent(QuestionTile? tile)
@@ -169,19 +203,34 @@ namespace QuizEngine.ViewModels
             var clone = new QuestionTile();
             clone.CopyContentFrom(tile);
             _clipboardSnapshot = clone;
-            _setStatus($"📋 Kachel-Inhalt kopiert ({tile.Points} Pkt · {(string.IsNullOrWhiteSpace(tile.AnswerTitle) ? "Ohne Titel" : tile.AnswerTitle)}).");
+            NotifyToast($"📋 Kachel kopiert ({tile.Points} Pkt · {(string.IsNullOrWhiteSpace(tile.AnswerTitle) ? "Ohne Titel" : tile.AnswerTitle)})", ToastKind.Info);
             CommandManager.InvalidateRequerySuggested();
         }
 
         public void PasteTileContent(QuestionTile? target)
         {
             if (target == null || _clipboardSnapshot == null) return;
+            var previous = new QuestionTile();
+            previous.CopyContentFrom(target);
+
             target.CopyContentFrom(_clipboardSnapshot);
             _getPackage().ApplyRightmostBonusRule(forceUpdateRightmost: false);
             _setSelectedTile(target);
             _markDirty();
-            _setStatus($"📥 Kachel-Inhalt eingefügt → {target.Points} Punkte.");
-            _syncAll();
+            _syncEditorUi();
+            NotifyToast(
+                $"📥 Kachel-Inhalt eingefügt → {target.Points} Pkt.",
+                ToastKind.Success,
+                "↩ Rückgängig",
+                () =>
+                {
+                    target.CopyContentFrom(previous);
+                    _getPackage().ApplyRightmostBonusRule(forceUpdateRightmost: false);
+                    _setSelectedTile(target);
+                    _markDirty();
+                    _syncEditorUi();
+                    _setStatus("Einfügen rückgängig gemacht.");
+                });
         }
 
         public void ToggleSpecialQuestion(QuestionTile? tile)
@@ -194,7 +243,7 @@ namespace QuizEngine.ViewModels
             _setStatus(tile.IsSpecialQuestion
                 ? $"★ Kachel ({tile.Points} Pkt) als Sonderfrage markiert."
                 : $"Sonderfrage-Markierung für Kachel ({tile.Points} Pkt) entfernt.");
-            _syncAll();
+            _syncEditorUi();
         }
 
         public void BrowseQuestionImage()
@@ -208,12 +257,13 @@ namespace QuizEngine.ViewModels
             };
             if (dlg.ShowDialog() == true)
             {
+                MediaIndex.MarkKnownExists(dlg.FileName);
                 tile.QuestionImagePath = dlg.FileName;
                 if (string.IsNullOrWhiteSpace(tile.AnswerTitle))
                     tile.AnswerTitle = Path.GetFileNameWithoutExtension(dlg.FileName);
                 _markDirty();
                 _setStatus($"Frage-Bild gewählt: {Path.GetFileName(dlg.FileName)}");
-                _syncAll();
+                _syncEditorUi();
             }
         }
 
@@ -224,7 +274,7 @@ namespace QuizEngine.ViewModels
             tile.QuestionImagePath = string.Empty;
             tile.ResetImageAdjustments();
             _markDirty();
-            _syncAll();
+            _syncEditorUi();
         }
 
         public void ResetImageAdjustments()
@@ -233,7 +283,7 @@ namespace QuizEngine.ViewModels
             if (tile == null) return;
             tile.ResetImageAdjustments();
             _markDirty();
-            _syncAll();
+            _syncEditorUi();
         }
 
         public void BrowseRevealImage()
@@ -247,10 +297,11 @@ namespace QuizEngine.ViewModels
             };
             if (dlg.ShowDialog() == true)
             {
+                MediaIndex.MarkKnownExists(dlg.FileName);
                 tile.RevealImagePath = dlg.FileName;
                 _markDirty();
                 _setStatus($"Auflösungs-Bild gewählt: {Path.GetFileName(dlg.FileName)}");
-                _syncAll();
+                _syncEditorUi();
             }
         }
 
@@ -260,7 +311,7 @@ namespace QuizEngine.ViewModels
             if (tile == null) return;
             tile.RevealImagePath = string.Empty;
             _markDirty();
-            _syncAll();
+            _syncEditorUi();
         }
 
         public void BrowseAudio()
@@ -278,14 +329,11 @@ namespace QuizEngine.ViewModels
                 bool isVideo = QuestionTile.IsVideoExtension(dlg.FileName);
                 if (!isVideo && !AudioEngine.CanDecodeAudio(dlg.FileName, out string err))
                 {
-                    StudioDialogWindow.Show(
-                        $"Diese Datei kann nicht als Audio abgespielt werden:\n{err}",
-                        "Audioformat nicht unterstützt",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    NotifyToast($"Audioformat nicht unterstützt: {err}", ToastKind.Warning);
                     return;
                 }
 
+                MediaIndex.MarkKnownExists(dlg.FileName);
                 bool changed = !string.Equals(tile.AudioFilePath, dlg.FileName, StringComparison.OrdinalIgnoreCase);
                 tile.AudioFilePath = dlg.FileName;
                 tile.ShowQuestionVideoVisual = isVideo;
@@ -296,7 +344,7 @@ namespace QuizEngine.ViewModels
                 _setStatus(isVideo
                     ? $"🎬 Frage-Video gewählt: {Path.GetFileName(dlg.FileName)} (Bild im Stream aktiv – optional abschaltbar)"
                     : $"🎵 Frage-Audio gewählt: {Path.GetFileName(dlg.FileName)}");
-                _syncAll();
+                _syncEditorUi();
             }
         }
 
@@ -314,7 +362,7 @@ namespace QuizEngine.ViewModels
             tile.MuteQuestionVideo = false;
             _markDirty();
             _setStatus("Frage-Audio / -Video entfernt.");
-            _syncAll();
+            _syncEditorUi();
         }
 
         public void BrowseRevealVideo()
@@ -332,14 +380,11 @@ namespace QuizEngine.ViewModels
                 bool isVideo = QuestionTile.IsVideoExtension(dlg.FileName);
                 if (!isVideo && !AudioEngine.CanDecodeAudio(dlg.FileName, out string err))
                 {
-                    StudioDialogWindow.Show(
-                        $"Diese Audio-Datei konnte nicht geladen werden:\n{err}",
-                        "Audioformat nicht unterstützt",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    NotifyToast($"Audioformat nicht unterstützt: {err}", ToastKind.Warning);
                     return;
                 }
 
+                MediaIndex.MarkKnownExists(dlg.FileName);
                 bool changed = !string.Equals(tile.RevealVideoFilePath, dlg.FileName, StringComparison.OrdinalIgnoreCase);
                 tile.RevealVideoFilePath = dlg.FileName;
                 if (changed) { tile.RevealStartSeconds = 0; tile.RevealEndSeconds = 0; }
@@ -349,7 +394,7 @@ namespace QuizEngine.ViewModels
                 _setStatus(isVideo
                     ? $"🎬 Auflösungs-Video gewählt: {Path.GetFileName(dlg.FileName)}"
                     : $"🎵 Auflösungs-Audio gewählt: {Path.GetFileName(dlg.FileName)}");
-                _syncAll();
+                _syncEditorUi();
             }
         }
 
@@ -362,7 +407,7 @@ namespace QuizEngine.ViewModels
             tile.RevealEndSeconds = 0;
             _markDirty();
             _setStatus("Auflösungs-Media entfernt (Lösung zeigt Text / Bild).");
-            _syncAll();
+            _syncEditorUi();
         }
 
         public void CopyQuestionMediaToReveal()
@@ -375,7 +420,7 @@ namespace QuizEngine.ViewModels
             tile.RevealVideoVolume = tile.AudioVolume;
             _markDirty();
             _setStatus($"📋 Gleiche Datei für Auflösung übernommen: {tile.RevealVideoFileName} (jetzt über „✂ Schneiden“ längeren Bereich wählen!).");
-            _syncAll();
+            _syncEditorUi();
         }
 
         public void PreviewSelectedTileRevealAudio()
@@ -446,7 +491,7 @@ namespace QuizEngine.ViewModels
             if (tile == null || !tile.HasAudio) return;
             if (!File.Exists(tile.AudioFilePath))
             {
-                StudioDialogWindow.Show($"Die Audio-Datei wurde nicht gefunden:\n{tile.AudioFilePath}", "Datei nicht gefunden", MessageBoxButton.OK, MessageBoxImage.Warning);
+                NotifyToast($"Audio-Datei nicht gefunden: {Path.GetFileName(tile.AudioFilePath)}", ToastKind.Warning);
                 return;
             }
 
@@ -469,6 +514,7 @@ namespace QuizEngine.ViewModels
 
             if (trimmer.ShowDialog() == true)
             {
+                MediaIndex.MarkKnownExists(trimmer.ResultFilePath);
                 tile.AudioFilePath = trimmer.ResultFilePath;
                 tile.CueStartSeconds = trimmer.ResultStartSeconds;
                 tile.CueEndSeconds = trimmer.ResultEndSeconds;
@@ -477,8 +523,8 @@ namespace QuizEngine.ViewModels
                 tile.AudioVolume = trimmer.ResultVolume;
                 _syncHostVolume(trimmer.ResultVolume);
                 _markDirty();
-                _setStatus($"{(tile.IsQuestionVideoActive ? "Frage-Video" : "Frage-Audio")} gespeichert ({tile.AudioFileName}): {tile.TrimSummary} · {tile.AudioVolumePercent}%");
-                _syncAll();
+                NotifyToast($"{(tile.IsQuestionVideoActive ? "Frage-Video" : "Frage-Audio")} gespeichert ({tile.AudioFileName}): {tile.TrimSummary}", ToastKind.Success);
+                _syncEditorUi();
             }
         }
 
@@ -488,7 +534,7 @@ namespace QuizEngine.ViewModels
             if (tile == null || !tile.HasRevealVideo) return;
             if (!File.Exists(tile.RevealVideoFilePath))
             {
-                StudioDialogWindow.Show($"Die Auflösungs-Datei wurde nicht gefunden:\n{tile.RevealVideoFilePath}", "Datei nicht gefunden", MessageBoxButton.OK, MessageBoxImage.Warning);
+                NotifyToast($"Auflösungs-Datei nicht gefunden: {Path.GetFileName(tile.RevealVideoFilePath)}", ToastKind.Warning);
                 return;
             }
 
@@ -511,13 +557,14 @@ namespace QuizEngine.ViewModels
 
             if (trimmer.ShowDialog() == true)
             {
+                MediaIndex.MarkKnownExists(trimmer.ResultFilePath);
                 tile.RevealVideoFilePath = trimmer.ResultFilePath;
                 tile.RevealStartSeconds = trimmer.ResultStartSeconds;
                 tile.RevealEndSeconds = trimmer.ResultEndSeconds;
                 tile.RevealVideoVolume = trimmer.ResultVolume;
                 _markDirty();
-                _setStatus($"{(isVideoReveal ? "Auflösungs-Video" : "Auflösungs-Audio")} gespeichert ({tile.RevealVideoFileName}): {tile.RevealTrimSummary} · {tile.RevealVideoVolumePercent}%");
-                _syncAll();
+                NotifyToast($"{(isVideoReveal ? "Auflösungs-Video" : "Auflösungs-Audio")} gespeichert ({tile.RevealVideoFileName}): {tile.RevealTrimSummary}", ToastKind.Success);
+                _syncEditorUi();
             }
         }
     }

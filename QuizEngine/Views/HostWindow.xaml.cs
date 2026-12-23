@@ -17,6 +17,7 @@ namespace QuizEngine.Views
     public partial class HostWindow : Window
     {
         private MainHostViewModel? _boundVm;
+        private bool _hasAppliedPlacement;
 
         public HostWindow()
         {
@@ -37,6 +38,11 @@ namespace QuizEngine.Views
             if (_boundVm != null)
             {
                 _boundVm.OverlayDrawerChanged += OnOverlayDrawerChanged;
+                if (!_hasAppliedPlacement)
+                {
+                    _hasAppliedPlacement = true;
+                    WindowPlacementHelper.ApplyPlacement(this, _boundVm.GetHostWindowPlacement());
+                }
             }
         }
 
@@ -65,6 +71,9 @@ namespace QuizEngine.Views
                     case StudioOverlayDrawer.ShortcutsHelp:
                         ShortcutsDrawerTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(22, 0, dur) { EasingFunction = ease });
                         break;
+                    case StudioOverlayDrawer.QuizCheck:
+                        QuizCheckDrawerTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(430, 0, dur) { EasingFunction = ease });
+                        break;
                 }
             });
         }
@@ -79,9 +88,15 @@ namespace QuizEngine.Views
 
         private void Window_Closing(object? sender, CancelEventArgs e)
         {
-            if (DataContext is MainHostViewModel vm && !vm.ConfirmCanDiscardChanges())
+            if (DataContext is MainHostViewModel vm)
             {
-                e.Cancel = true;
+                if (!vm.ConfirmCanDiscardChanges())
+                {
+                    e.Cancel = true;
+                    return;
+                }
+
+                vm.SaveHostWindowPlacement(WindowPlacementHelper.CapturePlacement(this));
             }
         }
 

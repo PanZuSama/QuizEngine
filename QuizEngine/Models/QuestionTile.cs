@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using QuizEngine.Helpers;
 
 namespace QuizEngine.Models
 {
@@ -422,27 +423,27 @@ namespace QuizEngine.Models
             {
                 case QuizFormat.AudioVideo:
                     if (!HasAudio) issues.Add("Frage-Audio/Video fehlt");
-                    else if (!File.Exists(AudioFilePath)) issues.Add("Frage-Media nicht gefunden");
-                    if (HasRevealVideo && !File.Exists(RevealVideoFilePath)) issues.Add("Auflösungs-Media nicht gefunden");
+                    else if (!MediaIndex.Exists(AudioFilePath)) issues.Add("Frage-Media nicht gefunden");
+                    if (HasRevealVideo && !MediaIndex.Exists(RevealVideoFilePath)) issues.Add("Auflösungs-Media nicht gefunden");
                     break;
 
                 case QuizFormat.ImageQuiz:
                     if (!HasQuestionImage) issues.Add("Frage-Bild fehlt");
-                    else if (!File.Exists(QuestionImagePath)) issues.Add("Frage-Bild nicht gefunden");
-                    if (HasRevealImage && !File.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
+                    else if (!MediaIndex.Exists(QuestionImagePath)) issues.Add("Frage-Bild nicht gefunden");
+                    if (HasRevealImage && !MediaIndex.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
                     break;
 
                 case QuizFormat.TextClassic:
                     if (!HasQuestionPrompt) issues.Add("Fragetext fehlt");
-                    if (HasRevealImage && !File.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
+                    if (HasRevealImage && !MediaIndex.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
                     break;
 
                 case QuizFormat.MixedShow:
                     if (!HasAnyQuestionContent) issues.Add("Kein Frage-Inhalt (Text, Bild, Audio oder Video)");
-                    if (HasAudio && !File.Exists(AudioFilePath)) issues.Add("Frage-Audio/Video nicht gefunden");
-                    if (HasRevealVideo && !File.Exists(RevealVideoFilePath)) issues.Add("Auflösungs-Media nicht gefunden");
-                    if (HasQuestionImage && !File.Exists(QuestionImagePath)) issues.Add("Frage-Bild nicht gefunden");
-                    if (HasRevealImage && !File.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
+                    if (HasAudio && !MediaIndex.Exists(AudioFilePath)) issues.Add("Frage-Audio/Video nicht gefunden");
+                    if (HasRevealVideo && !MediaIndex.Exists(RevealVideoFilePath)) issues.Add("Auflösungs-Media nicht gefunden");
+                    if (HasQuestionImage && !MediaIndex.Exists(QuestionImagePath)) issues.Add("Frage-Bild nicht gefunden");
+                    if (HasRevealImage && !MediaIndex.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
                     break;
             }
 

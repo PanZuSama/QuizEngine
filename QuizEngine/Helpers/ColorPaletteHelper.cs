@@ -23,9 +23,19 @@ namespace QuizEngine.Helpers
         };
 
         private const int MaxBrushCacheEntries = 512;
+
+        private readonly record struct LinearGradientKey(uint StartArgb, uint EndArgb, int EndX100, int EndY100);
+        private readonly record struct AngleGradientKey(uint StartArgb, uint EndArgb, int AngleDeg);
+        private readonly record struct RadialGradientKey(uint InnerArgb, uint OuterArgb, int CenterX100, int CenterY100, int OriginY100, int Radius100);
+
+        private static readonly ConcurrentDictionary<string, Color> ParsedHexCache = new(StringComparer.OrdinalIgnoreCase);
         private static readonly ConcurrentDictionary<uint, SolidColorBrush> SolidBrushCache = new();
-        private static readonly ConcurrentDictionary<string, LinearGradientBrush> GradientCache = new();
-        private static readonly ConcurrentDictionary<string, RadialGradientBrush> RadialCache = new();
+        private static readonly ConcurrentDictionary<LinearGradientKey, LinearGradientBrush> LinearGradientCache = new();
+        private static readonly ConcurrentDictionary<AngleGradientKey, LinearGradientBrush> AngleGradientCache = new();
+        private static readonly ConcurrentDictionary<RadialGradientKey, RadialGradientBrush> RadialGradientCache = new();
+
+        private static uint PackArgb(Color c) =>
+            ((uint)c.A << 24) | ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
 
         public static bool IsValidHex(string? hex)
         {
@@ -33,9 +43,15 @@ namespace QuizEngine.Helpers
             string trimmed = hex.Trim();
             if (!trimmed.StartsWith('#') || (trimmed.Length != 7 && trimmed.Length != 9 && trimmed.Length != 4))
                 return false;
+            if (ParsedHexCache.ContainsKey(trimmed)) return true;
             try
             {
-                return ColorConverter.ConvertFromString(trimmed) is Color;
+                if (ColorConverter.ConvertFromString(trimmed) is Color c)
+                {
+                    StoreParsedHex(trimmed, c);
+                    return true;
+                }
+                return false;
             }
             catch
             {
@@ -47,16 +63,36 @@ namespace QuizEngine.Helpers
         {
             if (value is string hex && !string.IsNullOrWhiteSpace(hex))
             {
+                string trimmed = hex.Trim();
+                if (ParsedHexCache.TryGetValue(trimmed, out Color cached))
+                {
+                    return cached;
+                }
+
                 try
                 {
-                    var parsed = ColorConverter.ConvertFromString(hex.Trim());
-                    if (parsed is Color c) return c;
+                    var parsed = ColorConverter.ConvertFromString(trimmed);
+                    if (parsed is Color c)
+                    {
+                        StoreParsedHex(trimmed, c);
+                        return c;
+                    }
                 }
                 catch
                 {
+                    // Ungültiger Farbwert -> Fallback
                 }
             }
             return fallback;
+        }
+
+        private static void StoreParsedHex(string key, Color color)
+        {
+            if (ParsedHexCache.Count >= MaxBrushCacheEntries && !ParsedHexCache.ContainsKey(key))
+            {
+                ParsedHexCache.Clear();
+            }
+            ParsedHexCache[key] = color;
         }
 
         public static Color Blend(Color baseColor, Color accent, double amount)
@@ -81,8 +117,8 @@ namespace QuizEngine.Helpers
 
         public static SolidColorBrush FreezeBrush(Color c)
         {
-            uint key = ((uint)c.A << 24) | ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
-            if (SolidBrushCache.Count > MaxBrushCacheEntries && !SolidBrushCache.ContainsKey(key))
+            uint key = PackArgb(c);
+            if (SolidBrushCache.Count >= MaxBrushCacheEntries && !SolidBrushCache.ContainsKey(key))
             {
                 SolidBrushCache.Clear();
             }
@@ -96,13 +132,18 @@ namespace QuizEngine.Helpers
 
         public static LinearGradientBrush FreezeGradient(Color start, Color end, double endX = 1, double endY = 1)
         {
-            string key = $"{start.A:X2}{start.R:X2}{start.G:X2}{start.B:X2}-{end.A:X2}{end.R:X2}{end.G:X2}{end.B:X2}-{endX:0.##}-{endY:0.##}";
-            if (GradientCache.Count > MaxBrushCacheEntries && !GradientCache.ContainsKey(key))
+            var key = new LinearGradientKey(
+                PackArgb(start),
+                PackArgb(end),
+                (int)Math.Round(endX * 100.0),
+                (int)Math.Round(endY * 100.0));
+
+            if (LinearGradientCache.Count >= MaxBrushCacheEntries && !LinearGradientCache.ContainsKey(key))
             {
-                GradientCache.Clear();
+                LinearGradientCache.Clear();
             }
 
-            return GradientCache.GetOrAdd(key, _ =>
+            return LinearGradientCache.GetOrAdd(key, _ =>
             {
                 var g = new LinearGradientBrush(start, end, new Point(0, 0), new Point(endX, endY));
                 g.Freeze();
@@ -114,13 +155,14 @@ namespace QuizEngine.Helpers
         {
             int roundedAngle = (int)Math.Round(angleDegrees) % 360;
             if (roundedAngle < 0) roundedAngle += 360;
-            string key = $"A:{start.R:X2}{start.G:X2}{start.B:X2}-{end.R:X2}{end.G:X2}{end.B:X2}-{roundedAngle}";
-            if (GradientCache.Count > MaxBrushCacheEntries && !GradientCache.ContainsKey(key))
+            var key = new AngleGradientKey(PackArgb(start), PackArgb(end), roundedAngle);
+
+            if (AngleGradientCache.Count >= MaxBrushCacheEntries && !AngleGradientCache.ContainsKey(key))
             {
-                GradientCache.Clear();
+                AngleGradientCache.Clear();
             }
 
-            return GradientCache.GetOrAdd(key, _ =>
+            return AngleGradientCache.GetOrAdd(key, _ =>
             {
                 double rad = roundedAngle * Math.PI / 180.0;
                 double dx = Math.Cos(rad) * 0.5;
@@ -133,13 +175,20 @@ namespace QuizEngine.Helpers
 
         public static RadialGradientBrush FreezeRadialGradient(Color inner, Color outer, double centerX = 0.5, double centerY = 0.5, double originY = 0.5, double radius = 0.5)
         {
-            string key = $"R:{inner.A:X2}{inner.R:X2}{inner.G:X2}{inner.B:X2}-{outer.A:X2}{outer.R:X2}{outer.G:X2}{outer.B:X2}-{centerX:0.##}-{centerY:0.##}-{originY:0.##}-{radius:0.##}";
-            if (RadialCache.Count > MaxBrushCacheEntries && !RadialCache.ContainsKey(key))
+            var key = new RadialGradientKey(
+                PackArgb(inner),
+                PackArgb(outer),
+                (int)Math.Round(centerX * 100.0),
+                (int)Math.Round(centerY * 100.0),
+                (int)Math.Round(originY * 100.0),
+                (int)Math.Round(radius * 100.0));
+
+            if (RadialGradientCache.Count >= MaxBrushCacheEntries && !RadialGradientCache.ContainsKey(key))
             {
-                RadialCache.Clear();
+                RadialGradientCache.Clear();
             }
 
-            return RadialCache.GetOrAdd(key, _ =>
+            return RadialGradientCache.GetOrAdd(key, _ =>
             {
                 var rad = new RadialGradientBrush(inner, outer)
                 {

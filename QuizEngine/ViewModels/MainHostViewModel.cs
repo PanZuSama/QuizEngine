@@ -31,7 +31,8 @@ namespace QuizEngine.ViewModels
         FileMenu,
         BoardSetup,
         AudioShow,
-        ShortcutsHelp
+        ShortcutsHelp,
+        QuizCheck
     }
 
     public class MainHostViewModel : ObservableObject, IDisposable
@@ -46,7 +47,12 @@ namespace QuizEngine.ViewModels
         private readonly UpdateService _updateService = new();
         private readonly UserAppSettings _userSettings;
         private readonly DispatcherTimer _autosaveTimer;
+        private readonly DispatcherTimer _toastTimer;
         private readonly CancellationTokenSource _lifecycleCts = new();
+        private ToastNotification? _activeToast;
+        private bool _isQuizCheckPreStartMode;
+        private bool _syncPending;
+        private double _lastSyncAllDurationMs;
         private BitmapImage? _buzzerQrBitmap;
         private bool _isTunnelStarting;
         private bool _isDownloadingCloudflared;
@@ -89,6 +95,7 @@ namespace QuizEngine.ViewModels
         public ObservableCollection<Team> Teams { get; } = new();
         public ObservableCollection<AudioOutputDeviceInfo> AvailableOutputDevices { get; } = new();
         public ObservableCollection<string> RecentQuizFiles { get; } = new();
+        public ObservableCollection<QuizCheckIssue> QuizCheckIssues { get; } = new();
         public ObservableCollection<Team> EligibleStealTeams => LiveShow.EligibleStealTeams;
         public List<int> TimerPresetOptions { get; } = new() { 0, 15, 30, 45, 60 };
         public List<string> MultipleChoiceLetters { get; } = new() { "A", "B", "C", "D" };
@@ -325,6 +332,7 @@ namespace QuizEngine.ViewModels
                 OnPropertyChanged(nameof(IsBoardSetupDrawerOpen));
                 OnPropertyChanged(nameof(IsAudioShowDrawerOpen));
                 OnPropertyChanged(nameof(IsShortcutsDrawerOpen));
+                OnPropertyChanged(nameof(IsQuizCheckDrawerOpen));
                 OverlayDrawerChanged?.Invoke(_activeOverlayDrawer);
             }
         }
@@ -334,6 +342,42 @@ namespace QuizEngine.ViewModels
         public bool IsBoardSetupDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.BoardSetup;
         public bool IsAudioShowDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.AudioShow;
         public bool IsShortcutsDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.ShortcutsHelp;
+        public bool IsQuizCheckDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.QuizCheck;
+
+        // ===== U1 (K6): NICHT-BLOCKIERENDE TOASTS / SNACKBARS =====
+        public ToastNotification? ActiveToast
+        {
+            get => _activeToast;
+            private set
+            {
+                _activeToast = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasActiveToast));
+            }
+        }
+
+        public bool HasActiveToast => _activeToast != null;
+
+        // ===== U2: KLICKBARER QUIZ-CHECK =====
+        public bool HasQuizCheckIssues => QuizCheckIssues.Count > 0;
+        public bool IsQuizCheckAllReady => QuizCheckIssues.Count == 0;
+
+        public bool IsQuizCheckPreStartMode
+        {
+            get => _isQuizCheckPreStartMode;
+            private set { if (_isQuizCheckPreStartMode != value) { _isQuizCheckPreStartMode = value; OnPropertyChanged(); } }
+        }
+
+        public string QuizCheckHeadline => HasQuizCheckIssues
+            ? $"⚠ Quiz-Check ({QuizCheckIssues.Count} offen)"
+            : "✔ Quiz-Check bestanden";
+
+        public string QuizCheckSubline => HasQuizCheckIssues
+            ? $"Format „{SelectedFormatDisplayName}“ – klicke auf einen Eintrag, um direkt zur Kachel zu springen"
+            : $"Format „{SelectedFormatDisplayName}“ – alle {Package.AllTiles.Count()} Kacheln sind vollständig";
+
+        // ===== L2: PERFORMANCE-METRIK FÜR SYNCALL =====
+        public double LastSyncAllDurationMs => _lastSyncAllDurationMs;
 
         public bool IsTileInspectorOpen
         {
@@ -686,24 +730,30 @@ namespace QuizEngine.ViewModels
                 int clamped = Math.Max(10, value);
                 if (Package.PointStep == clamped) return;
 
-                bool overwriteCustom = false;
-                if (Package.HasAnyCustomPointTiles())
-                {
-                    var res = StudioDialogWindow.Show(
-                        "Einzelne Kacheln haben manuell angepasste Punktwerte.\nSollen auch diese Kacheln auf die neue Punktestaffel zurückgesetzt werden?",
-                        "Manuelle Punktwerte beibehalten?",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Question);
-                    overwriteCustom = res == MessageBoxResult.Yes;
-                }
-
+                bool hadCustom = Package.HasAnyCustomPointTiles();
                 Package.PointStep = clamped;
-                Package.RecalculatePointsAndPenalties(overwriteCustom);
+                Package.RecalculatePointsAndPenalties(overwriteCustomPoints: false);
                 MarkDirty();
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(StepPlusLabel));
                 OnPropertyChanged(nameof(StepMinusLabel));
-                SyncAll();
+                SyncEditorAndMediaUi();
+
+                if (hadCustom)
+                {
+                    ShowToast(
+                        $"Punktestaffel auf +{clamped} angepasst (manuelle Kacheln behalten).",
+                        ToastKind.Info,
+                        "Alle überschreiben",
+                        () =>
+                        {
+                            Package.RecalculatePointsAndPenalties(overwriteCustomPoints: true);
+                            MarkDirty();
+                            SyncEditorAndMediaUi();
+                            ShowToast($"Alle Kacheln auf +{clamped}-Staffel zurückgesetzt.", ToastKind.Success);
+                        },
+                        durationSeconds: 6.0);
+                }
             }
         }
 
@@ -1054,6 +1104,10 @@ namespace QuizEngine.ViewModels
         public ICommand IncrementMinusValueCommand { get; }
         public ICommand DecrementMinusValueCommand { get; }
         public ICommand RunQuizCheckCommand { get; }
+        public ICommand JumpToQuizCheckIssueCommand { get; }
+        public ICommand StartGameIgnoringIssuesCommand { get; }
+        public ICommand DismissToastCommand { get; }
+        public ICommand InvokeToastActionCommand { get; }
         public ICommand SaveQuizCommand { get; }
         public ICommand SaveQuizAsCommand { get; }
         public ICommand LoadQuizCommand { get; }
@@ -1100,7 +1154,7 @@ namespace QuizEngine.ViewModels
             DesignStudio = new DesignStudioViewModel(
                 () => Package.Design,
                 msg => StatusMessage = msg,
-                () => { MarkDirty(); SyncAll(); });
+                () => { MarkDirty(); SyncDesignAndBoardPreviewUi(); });
 
             LiveShow = new LiveShowController(
                 _engine,
@@ -1137,7 +1191,7 @@ namespace QuizEngine.ViewModels
                     else if (_audio.IsPlaying)
                         _audio.TogglePlayPause();
                 }
-                SyncAll();
+                SyncBuzzerAndAnswerUi();
             };
 
             LiveShow.BuzzerStateChanged += PushBuzzerWebState;
@@ -1204,13 +1258,17 @@ namespace QuizEngine.ViewModels
                 SyncHostAudioVolume,
                 msg => StatusMessage = msg,
                 MarkDirty,
-                SyncAll);
+                SyncEditorAndMediaUi,
+                (msg, kind, actionLabel, action) => ShowToast(msg, kind, actionLabel, action));
 
             Teams.CollectionChanged += OnTeamsCollectionChanged;
 
             _autosaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
             _autosaveTimer.Tick += (_, _) => SaveDraftAutosaveIfDirty();
             _autosaveTimer.Start();
+
+            _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.5) };
+            _toastTimer.Tick += (_, _) => DismissToast();
 
             _audio.PlaybackStateChanged += () =>
             {
@@ -1354,7 +1412,7 @@ namespace QuizEngine.ViewModels
                 {
                     team.ColorHex = ColorPaletteHelper.GetNextColorFromPalette(team.ColorHex, ColorPaletteHelper.TeamColorPalette);
                     MarkDirty();
-                    SyncAll();
+                    PushBuzzerWebState();
                 }
             });
             CycleCategoryColorCommand = new RelayCommand(p =>
@@ -1363,11 +1421,12 @@ namespace QuizEngine.ViewModels
                 {
                     cat.AccentColorHex = ColorPaletteHelper.GetNextColorFromPalette(cat.AccentColorHex, QuizPackage.CategoryColorPalette);
                     MarkDirty();
-                    SyncAll();
+                    SyncDesignAndBoardPreviewUi();
                 }
             });
 
-            StartGameCommand = new RelayCommand(_ => StartGame());
+            StartGameCommand = new RelayCommand(_ => StartGame(skipPreStartCheck: false));
+            StartGameIgnoringIssuesCommand = new RelayCommand(_ => StartGame(skipPreStartCheck: true));
             BackToSetupCommand = new RelayCommand(_ => BackToSetup());
             TileClickCommand = new RelayCommand(p => HandleTileClick(p as QuestionTile));
             AnswerCorrectCommand = new RelayCommand(_ => EvaluateAnswer(true), _ => CanEvaluatePrimaryAnswer);
@@ -1430,7 +1489,10 @@ namespace QuizEngine.ViewModels
             IncrementMinusValueCommand = new RelayCommand(_ => MinusValue += 50, _ => HasBonusCategory);
             DecrementMinusValueCommand = new RelayCommand(_ => MinusValue = Math.Max(0, MinusValue - 50), _ => HasBonusCategory && MinusValue > 0);
 
-            RunQuizCheckCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; RunQuizCheck(); });
+            RunQuizCheckCommand = new RelayCommand(_ => RunQuizCheck(isPreStartCheck: false));
+            JumpToQuizCheckIssueCommand = new RelayCommand(p => JumpToQuizCheckIssue(p as QuizCheckIssue));
+            DismissToastCommand = new RelayCommand(_ => DismissToast());
+            InvokeToastActionCommand = new RelayCommand(_ => InvokeToastAction(), _ => ActiveToast?.HasAction == true);
             SaveQuizCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; SaveQuiz(forceSaveAs: false); });
             SaveQuizAsCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; SaveQuiz(forceSaveAs: true); });
             LoadQuizCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; LoadQuiz(); });
@@ -1663,12 +1725,84 @@ namespace QuizEngine.ViewModels
                 _storage.ClearLiveSession();
         }
 
+        // ===== U10: FENSTER-ZUSTAND SPEICHERN & WIEDERHERSTELLEN =====
+        public WindowPlacementSettings? GetHostWindowPlacement() => _userSettings.HostWindowPlacement;
+
+        public void SaveHostWindowPlacement(WindowPlacementSettings? placement)
+        {
+            if (placement == null || !placement.IsValid) return;
+            _userSettings.HostWindowPlacement = placement;
+            _settingsService.Save(_userSettings);
+        }
+
+        public WindowPlacementSettings? GetStreamWindowPlacement() => _userSettings.StreamWindowPlacement;
+
+        public void SaveStreamWindowPlacement(WindowPlacementSettings? placement)
+        {
+            if (placement == null || !placement.IsValid) return;
+            _userSettings.StreamWindowPlacement = placement;
+            _settingsService.Save(_userSettings);
+        }
+
+        // ===== U1 (K6): TOASTS / SNACKBARS =====
+        public void ShowToast(
+            string message,
+            ToastKind kind = ToastKind.Info,
+            string? actionLabel = null,
+            Action? actionCallback = null,
+            double durationSeconds = 4.5)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+
+            void Apply()
+            {
+                _toastTimer.Stop();
+                ActiveToast = new ToastNotification
+                {
+                    Message = message,
+                    Kind = kind,
+                    ActionLabel = actionLabel,
+                    ActionCallback = actionCallback
+                };
+                double effectiveSeconds = actionCallback != null ? Math.Max(durationSeconds, 6.0) : durationSeconds;
+                _toastTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(effectiveSeconds, 2.0, 12.0));
+                _toastTimer.Start();
+            }
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+                dispatcher.BeginInvoke(Apply);
+            else
+                Apply();
+        }
+
+        public void DismissToast()
+        {
+            _toastTimer.Stop();
+            ActiveToast = null;
+        }
+
+        public void InvokeToastAction()
+        {
+            var cb = ActiveToast?.ActionCallback;
+            DismissToast();
+            cb?.Invoke();
+        }
+
         // ===== STREAM-FENSTER =====
         public void OpenStreamWindow()
         {
             if (_streamWindow == null || !_streamWindow.IsLoaded)
             {
                 _streamWindow = new StreamWindow { DataContext = StreamVM };
+                WindowPlacementHelper.ApplyPlacement(_streamWindow, GetStreamWindowPlacement());
+                _streamWindow.Closing += (_, _) =>
+                {
+                    if (_streamWindow != null && !StreamVM.IsBorderlessFullscreen)
+                    {
+                        SaveStreamWindowPlacement(WindowPlacementHelper.CapturePlacement(_streamWindow));
+                    }
+                };
                 _streamWindow.Closed += (_, _) =>
                 {
                     _streamWindow = null;
@@ -1846,8 +1980,9 @@ namespace QuizEngine.ViewModels
             OnPropertyChanged(nameof(AudioTestButtonLabel));
         }
 
-        private void StartGame()
+        private void StartGame(bool skipPreStartCheck = false)
         {
+            // K6: Modale Sicherheitsabfrage bei Show-Reset mit laufendem Fortschritt bleibt erhalten!
             if (HasLiveShowProgress && Application.Current?.MainWindow != null)
             {
                 var confirmRestart = StudioDialogWindow.Show(
@@ -1858,16 +1993,18 @@ namespace QuizEngine.ViewModels
                 if (confirmRestart != MessageBoxResult.Yes) return;
             }
 
-            var missing = _storage.ValidateAudioFiles(Package);
-            if (missing.Count > 0)
+            // U2: Vor Show-Start automatisch klickbaren Quiz-Check anbieten, wenn noch Kacheln/Medien fehlen
+            if (!skipPreStartCheck && Application.Current?.MainWindow != null)
             {
-                var result = StudioDialogWindow.Show(
-                    $"Folgende Media-Dateien wurden nicht gefunden:\n\n{string.Join("\n", missing.Take(6))}\n\nTrotzdem starten?",
-                    "Fehlende Dateien",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
-
-                if (result == MessageBoxResult.No) return;
+                var issues = _storage.RunStructuredQuizCheck(Package);
+                if (issues.Count > 0)
+                {
+                    PopulateQuizCheckDrawer(issues, isPreStartCheck: true);
+                    ShowToast(
+                        $"⚠ {issues.Count} offene Punkte vor Show-Start gefunden – klicken zum Beheben oder direkt starten.",
+                        ToastKind.Warning);
+                    return;
+                }
             }
 
             LiveShow.CancelAudioCountdown();
@@ -1879,6 +2016,7 @@ namespace QuizEngine.ViewModels
             StreamVM.ClearTeamRollState();
             StreamVM.ResetMultipleChoiceLiveState();
             ActiveOverlayDrawer = StudioOverlayDrawer.None;
+            IsQuizCheckPreStartMode = false;
             IsEditorMode = false;
             StreamVM.ClearLastAnswerResult();
             _engine.StartNewGame(Package, Teams.ToList(), startIdx);
@@ -1927,16 +2065,7 @@ namespace QuizEngine.ViewModels
 
             if (Phase != GamePhase.Board) return;
 
-            if (tile.State == TileState.Played)
-            {
-                var res = StudioDialogWindow.Show(
-                    "Diese Kachel wurde bereits gespielt.\nMöchtest du sie trotzdem erneut öffnen?",
-                    "Kachel erneut öffnen",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
-
-                if (res == MessageBoxResult.No) return;
-            }
+            bool reopenedPlayedTile = tile.State == TileState.Played;
 
             LiveShow.CancelAudioCountdown();
             LiveShow.StopAnswerTimer();
@@ -1947,6 +2076,15 @@ namespace QuizEngine.ViewModels
             LiveShow.SetupAnswerTimerForTile(tile, DefaultQuestionTimerSeconds);
             SyncAll();
             PersistLiveSessionIfPlaying();
+
+            if (reopenedPlayedTile)
+            {
+                ShowToast(
+                    $"Bereits gespielte Kachel ({tile.Points} Pkt) erneut geöffnet.",
+                    ToastKind.Info,
+                    "↩ Abbrechen",
+                    CancelQuestion);
+            }
 
             if (tile.IsQuestionVideoActive)
             {
@@ -2492,30 +2630,62 @@ namespace QuizEngine.ViewModels
         public void AssignAudioFileToTile(QuestionTile tile, string filePath) => TileEditor.AssignDroppedFile(tile, filePath);
         public void SwapTiles(QuestionTile source, QuestionTile target) => TileEditor.SwapTiles(source, target);
 
-        // ===== QUIZ-CHECK & DATEI / ZIP / CSV I/O (MIT TRY/CATCH & DUNKLEM DIALOG) =====
-        private void RunQuizCheck()
+        // ===== U2: KLICKBARER QUIZ-CHECK & DATEI / ZIP / CSV I/O =====
+        public void RunQuizCheck(bool isPreStartCheck = false)
         {
-            var issues = _storage.RunFullQuizCheck(Package);
+            var issues = _storage.RunStructuredQuizCheck(Package);
+            PopulateQuizCheckDrawer(issues, isPreStartCheck);
+
             if (issues.Count == 0)
             {
-                StudioDialogWindow.Show(
-                    $"Alle {Package.AllTiles.Count()} Kacheln sind für das Format „{SelectedFormatDisplayName}“ vollständig und alle Mediendateien sind vorhanden!\n\nDie Show ist startklar!",
-                    "✔ Quiz-Check bestanden",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
                 StatusMessage = "✔ Quiz-Check bestanden – alle Kacheln sind startklar!";
+                ShowToast($"✔ Quiz-Check bestanden – alle {Package.AllTiles.Count()} Kacheln sind startklar!", ToastKind.Success);
             }
             else
             {
-                string preview = string.Join("\n", issues.Take(16));
-                if (issues.Count > 16) preview += $"\n... und {issues.Count - 16} weitere Hinweise.";
-                StudioDialogWindow.Show(
-                    $"Es wurden {issues.Count} offene Punkte im Format „{SelectedFormatDisplayName}“ gefunden:\n\n{preview}",
-                    "⚠ Quiz-Check – Hinweise",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                StatusMessage = $"⚠ Quiz-Check: {issues.Count} unvollständige Kacheln gefunden.";
+                StatusMessage = $"⚠ Quiz-Check: {issues.Count} offene Punkte gefunden – im Drawer anklicken zum Beheben.";
             }
+        }
+
+        private void PopulateQuizCheckDrawer(List<QuizCheckIssue> issues, bool isPreStartCheck)
+        {
+            QuizCheckIssues.Clear();
+            foreach (var issue in issues) QuizCheckIssues.Add(issue);
+            IsQuizCheckPreStartMode = isPreStartCheck && issues.Count > 0;
+
+            OnPropertyChanged(nameof(HasQuizCheckIssues));
+            OnPropertyChanged(nameof(IsQuizCheckAllReady));
+            OnPropertyChanged(nameof(QuizCheckHeadline));
+            OnPropertyChanged(nameof(QuizCheckSubline));
+            NotifyReadinessChanged();
+
+            ActiveOverlayDrawer = StudioOverlayDrawer.QuizCheck;
+        }
+
+        public void JumpToQuizCheckIssue(QuizCheckIssue? issue)
+        {
+            if (issue == null) return;
+            ActiveOverlayDrawer = StudioOverlayDrawer.None;
+            IsQuizCheckPreStartMode = false;
+
+            if (issue.IsBackgroundIssue)
+            {
+                ActiveStage = 1;
+                StatusMessage = $"🎨 Hintergrundbild im Design-Studio prüfen ({issue.Summary}).";
+                ShowToast("🎨 Zum Design-Studio gesprungen – Hintergrundbild neu wählen.", ToastKind.Info);
+                return;
+            }
+
+            ActiveStage = 2;
+            if (IsSetupPhase) IsEditorMode = true;
+            if (issue.Tile != null)
+            {
+                SelectedTile = issue.Tile;
+            }
+            IsTileInspectorOpen = true;
+            TileInspectorTab = issue.FocusSolutionTab ? 1 : 0;
+            StatusMessage = $"🎯 Kachel gewählt: {issue.LocationBadge} – {issue.Summary}";
+            ShowToast($"🎯 {issue.LocationBadge}: {issue.Summary}", ToastKind.Info);
         }
 
         public string SavegamesFolderPath => UserSettingsService.SavegamesDirectory;
@@ -2570,9 +2740,9 @@ namespace QuizEngine.ViewModels
             }
             catch (Exception ex)
             {
-                if (Application.Current?.MainWindow != null)
-                    StudioDialogWindow.Show($"Speichern fehlgeschlagen:\n{ex.Message}", "Speicherfehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppLog.Error("MainHostVM", "Speichern fehlgeschlagen.", ex);
                 StatusMessage = $"Speichern fehlgeschlagen: {ex.Message}";
+                ShowToast($"Speichern fehlgeschlagen: {ex.Message}", ToastKind.Error);
                 return false;
             }
         }
@@ -2636,7 +2806,7 @@ namespace QuizEngine.ViewModels
         {
             if (!File.Exists(filePath))
             {
-                StudioDialogWindow.Show($"Die Datei wurde nicht gefunden:\n{filePath}", "Datei nicht gefunden", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ShowToast($"Datei nicht gefunden: {Path.GetFileName(filePath)}", ToastKind.Warning);
                 RecentQuizFiles.Remove(filePath);
                 OnPropertyChanged(nameof(HasRecentQuizzes));
                 return;
@@ -2691,7 +2861,8 @@ namespace QuizEngine.ViewModels
             catch (Exception ex)
             {
                 _suppressDirtyTracking = false;
-                StudioDialogWindow.Show($"Quiz-Datei konnte nicht geladen werden:\n{ex.Message}", "Ladefehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppLog.Error("MainHostVM", $"Quiz-Datei '{filePath}' konnte nicht geladen werden.", ex);
+                ShowToast($"Quiz konnte nicht geladen werden: {ex.Message}", ToastKind.Error);
             }
         }
 
@@ -2742,13 +2913,16 @@ namespace QuizEngine.ViewModels
                 AppLog.Info("MainHostVM", $"Teilbares Paket exportiert ({mediaCount} Medien): {Path.GetFileName(targetPath)}");
                 StatusMessage = $"📦 Teilbares Paket exportiert ({mediaCount} Mediendateien eingebettet): {Path.GetFileName(targetPath)}";
 
-                if (showCompletionDialog && Application.Current?.MainWindow != null)
+                if (showCompletionDialog)
                 {
-                    StudioDialogWindow.Show(
-                        $"Das Quiz wurde erfolgreich mit {mediaCount} eingebetteten Mediendateien exportiert:\n{targetPath}\n\nDu kannst diese eine Datei direkt verschicken – auf jedem anderen PC lässt sie sich per Doppelklick oder über „Quiz öffnen“ direkt starten!",
-                        "Teilbares Paket exportiert",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
+                    string? outDir = Path.GetDirectoryName(targetPath);
+                    ShowToast(
+                        $"📦 Teilbares Paket exportiert ({mediaCount} Medien): {Path.GetFileName(targetPath)}",
+                        ToastKind.Success,
+                        !string.IsNullOrEmpty(outDir) ? "📁 Ordner öffnen" : null,
+                        !string.IsNullOrEmpty(outDir)
+                            ? () => { try { Process.Start(new ProcessStartInfo { FileName = outDir, UseShellExecute = true }); } catch { } }
+                            : null);
                 }
                 return (true, mediaCount, string.Empty);
             }
@@ -2756,16 +2930,14 @@ namespace QuizEngine.ViewModels
             {
                 AppLog.Info("MainHostVM", $"Paket-Export abgebrochen: {Path.GetFileName(targetPath)}");
                 StatusMessage = "Paket-Export abgebrochen.";
+                ShowToast("Paket-Export abgebrochen.", ToastKind.Info);
                 return (false, 0, "Export abgebrochen.");
             }
             catch (Exception ex)
             {
                 AppLog.Error("MainHostVM", "Paket-Export fehlgeschlagen.", ex);
                 StatusMessage = $"Paket-Export fehlgeschlagen: {ex.Message}";
-                if (Application.Current?.MainWindow != null)
-                {
-                    StudioDialogWindow.Show($"Paket-Export fehlgeschlagen:\n{ex.Message}", "Export-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
+                ShowToast($"Paket-Export fehlgeschlagen: {ex.Message}", ToastKind.Error);
                 return (false, 0, ex.Message);
             }
             finally
@@ -2839,9 +3011,8 @@ namespace QuizEngine.ViewModels
             catch (Exception ex)
             {
                 AppLog.Error("MainHostVM", $"Paket-Import fehlgeschlagen für '{archivePath}'.", ex);
-                if (Application.Current?.MainWindow != null)
-                    StudioDialogWindow.Show($"Paket-Import fehlgeschlagen:\n{ex.Message}", "Import-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
                 StatusMessage = $"Paket-Import fehlgeschlagen: {ex.Message}";
+                ShowToast($"Paket-Import fehlgeschlagen: {ex.Message}", ToastKind.Error);
                 return false;
             }
         }
@@ -2886,20 +3057,19 @@ namespace QuizEngine.ViewModels
             {
                 AppLog.ExportDiagnosticBundle(dlg.FileName);
                 StatusMessage = $"🩺 Diagnose-Paket gespeichert: {Path.GetFileName(dlg.FileName)}";
-                if (Application.Current?.MainWindow != null)
-                {
-                    StudioDialogWindow.Show(
-                        $"Das Diagnose-Paket wurde erstellt:\n{dlg.FileName}\n\nEnthalten sind System-Infos, aktuelle Fehlerprotokolle und bereinigte Einstellungen (ohne Quiz-Inhalte oder persönliche Ordnerpfade).",
-                        "🩺 Diagnose-Paket erstellt",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
-                }
+                string? diagDir = Path.GetDirectoryName(dlg.FileName);
+                ShowToast(
+                    $"🩺 Diagnose-Paket erstellt: {Path.GetFileName(dlg.FileName)}",
+                    ToastKind.Success,
+                    !string.IsNullOrEmpty(diagDir) ? "📁 Ordner öffnen" : null,
+                    !string.IsNullOrEmpty(diagDir)
+                        ? () => { try { Process.Start(new ProcessStartInfo { FileName = diagDir, UseShellExecute = true }); } catch { } }
+                        : null);
             }
             catch (Exception ex)
             {
                 AppLog.Error("MainHostVM", "Diagnose-Paket konnte nicht erstellt werden.", ex);
-                if (Application.Current?.MainWindow != null)
-                    StudioDialogWindow.Show($"Diagnose-Paket konnte nicht erstellt werden:\n{ex.Message}", "Export-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                ShowToast($"Diagnose-Paket fehlgeschlagen: {ex.Message}", ToastKind.Error);
             }
         }
 
@@ -3012,14 +3182,9 @@ namespace QuizEngine.ViewModels
                 if (userInitiated)
                 {
                     StatusMessage = result.Message;
-                    if (Application.Current?.MainWindow != null)
-                    {
-                        StudioDialogWindow.Show(
-                            result.Message,
-                            "Update-Prüfung",
-                            MessageBoxButton.OK,
-                            result.Status == UpdateCheckStatus.UpToDate ? MessageBoxImage.Information : MessageBoxImage.Warning);
-                    }
+                    ShowToast(
+                        result.Message,
+                        result.Status == UpdateCheckStatus.UpToDate ? ToastKind.Success : ToastKind.Warning);
                 }
             }
             finally
@@ -3111,14 +3276,7 @@ namespace QuizEngine.ViewModels
                 if (!ok || prepared == null)
                 {
                     StatusMessage = $"Update abgebrochen: {err}";
-                    if (Application.Current?.MainWindow != null)
-                    {
-                        StudioDialogWindow.Show(
-                            $"{err}\n\nDeine aktuelle Version {AppVersionText} bleibt unverändert und läuft ganz normal weiter.",
-                            "Update nicht durchgeführt",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Warning);
-                    }
+                    ShowToast($"Update nicht durchgeführt: {err}", ToastKind.Warning, durationSeconds: 6.5);
                     return;
                 }
 
@@ -3157,22 +3315,12 @@ namespace QuizEngine.ViewModels
                 if (FileAssociationService.RegisterForCurrentUser(out string err))
                 {
                     StatusMessage = "✔ .quiz & .qez wurden mit QuizEngine verknüpft (Doppelklick im Explorer aktiv!).";
-                    if (Application.Current?.MainWindow != null)
-                    {
-                        StudioDialogWindow.Show(
-                            "Die Dateiendungen .quiz (Quiz-Projekt) und .qez (portables Quiz-Paket inkl. Medien) sind jetzt für deinen Windows-Benutzer mit QuizEngine verknüpft.\n\nDu kannst gespeicherte Shows ab sofort direkt per Doppelklick im Explorer öffnen!",
-                            "✔ Dateiverknüpfung aktiv",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Information);
-                    }
+                    ShowToast("✔ .quiz & .qez sind jetzt per Doppelklick mit QuizEngine verknüpft.", ToastKind.Success);
                 }
                 else
                 {
                     StatusMessage = $"Verknüpfung nicht möglich: {err}";
-                    if (Application.Current?.MainWindow != null)
-                    {
-                        StudioDialogWindow.Show(err, "Dateiverknüpfung", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    }
+                    ShowToast($"Dateiverknüpfung nicht möglich: {err}", ToastKind.Warning);
                 }
             }
 
@@ -3229,15 +3377,12 @@ namespace QuizEngine.ViewModels
             {
                 _storage.ExportPackageToCsv(Package, dlg.FileName);
                 StatusMessage = $"📊 CSV-Export gespeichert: {Path.GetFileName(dlg.FileName)}";
-                StudioDialogWindow.Show(
-                    $"Alle {Package.AllTiles.Count()} Kacheln wurden als Excel-kompatible CSV-Datei exportiert:\n{dlg.FileName}",
-                    "CSV-Export erfolgreich",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                ShowToast($"📊 CSV-Export gespeichert ({Package.AllTiles.Count()} Kacheln): {Path.GetFileName(dlg.FileName)}", ToastKind.Success);
             }
             catch (Exception ex)
             {
-                StudioDialogWindow.Show($"CSV-Export fehlgeschlagen:\n{ex.Message}", "Export-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppLog.Error("MainHostVM", "CSV-Export fehlgeschlagen.", ex);
+                ShowToast($"CSV-Export fehlgeschlagen: {ex.Message}", ToastKind.Error);
             }
         }
 
@@ -3280,11 +3425,8 @@ namespace QuizEngine.ViewModels
             catch (Exception ex)
             {
                 _suppressDirtyTracking = false;
-                StudioDialogWindow.Show(
-                    $"CSV-Import fehlgeschlagen:\n{ex.Message}\n\nErwartete Spalten:\nKategorie;Punkte;Frage;OptionA;OptionB;OptionC;OptionD;Richtig;Loesung;Zusatzinfo;TimerSek",
-                    "CSV-Import-Fehler",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                AppLog.Warn("MainHostVM", "CSV-Import fehlgeschlagen.", ex);
+                ShowToast($"CSV-Import fehlgeschlagen: {ex.Message}", ToastKind.Warning, durationSeconds: 6.0);
             }
         }
 
@@ -3446,18 +3588,65 @@ namespace QuizEngine.ViewModels
             return cleaned;
         }
 
-        private void SyncAll()
+        // ===== L2: ZERLEGTES SYNC-SYSTEM (GEZIELTE TEIL-UPDATES + COALESCING + ZEITMESSUNG) =====
+        internal void RequestSyncAll()
         {
-            StreamVM.SyncFromEngine(_engine);
+            if (_syncPending) return;
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null)
+            {
+                SyncAll();
+                return;
+            }
+
+            _syncPending = true;
+            dispatcher.BeginInvoke(() =>
+            {
+                _syncPending = false;
+                SyncAll();
+            }, DispatcherPriority.DataBind);
+        }
+
+        private void SyncDesignAndBoardPreviewUi()
+        {
+            OnPropertyChanged(nameof(Design));
+            NotifyReadinessChanged();
+        }
+
+        private void SyncEditorAndMediaUi() => SyncEditorAndMediaUi(syncStreamIfLive: true, invalidateCommands: true);
+
+        private void SyncEditorAndMediaUi(bool syncStreamIfLive, bool invalidateCommands)
+        {
+            OnPropertyChanged(nameof(IsSelectedTileInBonusCategory));
+            OnPropertyChanged(nameof(IsSelectedTileRegular));
+            OnPropertyChanged(nameof(ShowLiveImageHintControls));
+            OnPropertyChanged(nameof(ShowLiveMediaPlayer));
+            OnPropertyChanged(nameof(IsOneShotReplayBlocked));
+            OnPropertyChanged(nameof(SelectedTileCategoryTitle));
+            OnPropertyChanged(nameof(SelectedTileContextHeader));
+            OnPropertyChanged(nameof(SelectedTileIndexLabel));
+            OnPropertyChanged(nameof(ShowTeamBuzzerKeyBadges));
+            OnPropertyChanged(nameof(PreviewAudioButtonLabel));
+            OnPropertyChanged(nameof(PreviewRevealAudioButtonLabel));
+            NotifyReadinessChanged();
+            OnPropertyChanged(nameof(ShowDockedTileInspector));
+
+            if (syncStreamIfLive && IsLiveShowMode)
+            {
+                StreamVM.SyncFromEngine(_engine);
+            }
+            if (invalidateCommands)
+            {
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        private void SyncBuzzerAndAnswerUi() => SyncBuzzerAndAnswerUi(invalidateCommands: true);
+
+        private void SyncBuzzerAndAnswerUi(bool invalidateCommands)
+        {
             LiveShow.RebuildEligibleStealTeams();
 
-            OnPropertyChanged(nameof(Phase));
-            OnPropertyChanged(nameof(IsSetupPhase));
-            OnPropertyChanged(nameof(IsBoardPhase));
-            OnPropertyChanged(nameof(IsQuestionPhase));
-            OnPropertyChanged(nameof(IsRevealPhase));
-            OnPropertyChanged(nameof(IsFinishedPhase));
-            OnPropertyChanged(nameof(CanMoveCategories));
             OnPropertyChanged(nameof(IsBuzzerActiveForCurrentQuestion));
             OnPropertyChanged(nameof(IsStealRoundActive));
             OnPropertyChanged(nameof(IsBuzzerArmed));
@@ -3471,32 +3660,45 @@ namespace QuizEngine.ViewModels
             NotifyMultipleChoiceSelectionChanged();
             OnPropertyChanged(nameof(AnswerCorrectButtonLabel));
             OnPropertyChanged(nameof(AnswerWrongButtonLabel));
+
+            PushBuzzerWebState();
+            if (invalidateCommands)
+            {
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        private void SyncGamePhaseUi()
+        {
+            OnPropertyChanged(nameof(Phase));
+            OnPropertyChanged(nameof(IsSetupPhase));
+            OnPropertyChanged(nameof(IsBoardPhase));
+            OnPropertyChanged(nameof(IsQuestionPhase));
+            OnPropertyChanged(nameof(IsRevealPhase));
+            OnPropertyChanged(nameof(IsFinishedPhase));
+            OnPropertyChanged(nameof(CanMoveCategories));
             OnPropertyChanged(nameof(CurrentTeam));
             OnPropertyChanged(nameof(ActiveQuestion));
             OnPropertyChanged(nameof(CanUndo));
-            OnPropertyChanged(nameof(IsSelectedTileInBonusCategory));
-            OnPropertyChanged(nameof(IsSelectedTileRegular));
-            OnPropertyChanged(nameof(ShowLiveImageHintControls));
-            OnPropertyChanged(nameof(ShowLiveMediaPlayer));
-            OnPropertyChanged(nameof(IsOneShotReplayBlocked));
-            OnPropertyChanged(nameof(SelectedTileCategoryTitle));
-            OnPropertyChanged(nameof(SelectedTileContextHeader));
-            OnPropertyChanged(nameof(SelectedTileIndexLabel));
             OnPropertyChanged(nameof(LiveProgressSummary));
             OnPropertyChanged(nameof(HasLiveShowProgress));
-            OnPropertyChanged(nameof(ShowTeamBuzzerKeyBadges));
-            OnPropertyChanged(nameof(PreviewAudioButtonLabel));
-            OnPropertyChanged(nameof(PreviewRevealAudioButtonLabel));
-            NotifyReadinessChanged();
             OnPropertyChanged(nameof(IsLiveActionDockVisible));
-            OnPropertyChanged(nameof(ShowDockedTileInspector));
+        }
 
-            PushBuzzerWebState();
+        internal void SyncAll()
+        {
+            long startTicks = Stopwatch.GetTimestamp();
+            StreamVM.SyncFromEngine(_engine);
+            SyncGamePhaseUi();
+            SyncBuzzerAndAnswerUi(invalidateCommands: false);
+            SyncEditorAndMediaUi(syncStreamIfLive: false, invalidateCommands: false);
             CommandManager.InvalidateRequerySuggested();
+            _lastSyncAllDurationMs = (Stopwatch.GetTimestamp() - startTicks) * 1000.0 / Stopwatch.Frequency;
         }
 
         public void Dispose()
         {
+            _toastTimer.Stop();
             try { _exportArchiveCts?.Cancel(); } catch { /* shutdown */ }
             try { _exportArchiveCts?.Dispose(); } catch { /* shutdown */ }
             try { _lifecycleCts.Cancel(); } catch { /* shutdown */ }

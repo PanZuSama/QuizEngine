@@ -12,10 +12,26 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using QuizEngine.Helpers;
 using QuizEngine.Models;
 
 namespace QuizEngine.Services
 {
+    // U2: Strukturierter Befund für den klickbaren Quiz-Check mit direktem Sprung zur Kachel oder zum Design-Studio
+    public sealed class QuizCheckIssue
+    {
+        public bool IsBackgroundIssue { get; init; }
+        public int CategoryIndex { get; init; } = -1;
+        public string CategoryTitle { get; init; } = string.Empty;
+        public QuestionTile? Tile { get; init; }
+        public int Points { get; init; }
+        public string Summary { get; init; } = string.Empty;
+        public bool FocusSolutionTab { get; init; }
+
+        public string LocationBadge => IsBackgroundIssue
+            ? "🎨 Design-Studio"
+            : $"{CategoryTitle} · {Points} Pkt";
+    }
     public sealed class LiveSessionSnapshot
     {
         public DateTime SavedAtUtc { get; set; } = DateTime.UtcNow;
@@ -95,6 +111,7 @@ namespace QuizEngine.Services
 
             package.EnsureCategoryColors();
             package.ApplyRightmostBonusRule(forceUpdateRightmost: true);
+            MediaIndex.InvalidateAll();
             return package;
         }
 
@@ -728,26 +745,53 @@ namespace QuizEngine.Services
             return missing;
         }
 
-        public List<string> RunFullQuizCheck(QuizPackage package)
+        public List<QuizCheckIssue> RunStructuredQuizCheck(QuizPackage package)
         {
-            var report = new List<string>();
+            // Expliziter Check liest garantiert frischen Dateisystem-Zustand
+            MediaIndex.InvalidateAll();
+
+            var issues = new List<QuizCheckIssue>();
             if (!string.IsNullOrWhiteSpace(package.Design.BgImagePath) && !File.Exists(package.Design.BgImagePath))
             {
-                report.Add($"• Hintergrundbild fehlt: {package.Design.BgImagePath}");
+                issues.Add(new QuizCheckIssue
+                {
+                    IsBackgroundIssue = true,
+                    Summary = $"Hintergrundbild fehlt: {Path.GetFileName(package.Design.BgImagePath)}"
+                });
             }
 
-            foreach (var category in package.Categories)
+            for (int cIdx = 0; cIdx < package.Categories.Count; cIdx++)
             {
+                var category = package.Categories[cIdx];
                 foreach (var tile in category.Questions)
                 {
                     var (isReady, text) = tile.EvaluateReadiness(package.Format);
                     if (!isReady)
                     {
-                        report.Add($"• {category.Title} ({tile.Points} Pkt): {text.Replace("⚠ Unvollständig: ", "")}");
+                        string cleaned = text.Replace("⚠ Unvollständig: ", string.Empty).Trim();
+                        bool onlySolutionMissing = string.Equals(cleaned, "Lösungstitel fehlt", StringComparison.OrdinalIgnoreCase);
+                        issues.Add(new QuizCheckIssue
+                        {
+                            CategoryIndex = cIdx,
+                            CategoryTitle = string.IsNullOrWhiteSpace(category.Title) ? $"Kategorie {cIdx + 1}" : category.Title,
+                            Tile = tile,
+                            Points = tile.Points,
+                            Summary = cleaned,
+                            FocusSolutionTab = onlySolutionMissing
+                        });
                     }
                 }
             }
-            return report;
+            return issues;
+        }
+
+        public List<string> RunFullQuizCheck(QuizPackage package)
+        {
+            return RunStructuredQuizCheck(package)
+                .Select(i => i.IsBackgroundIssue
+                    ? $"• {i.Summary}"
+                    : $"• {i.CategoryTitle} ({i.Points} Pkt): {i.Summary}")
+                .ToList();
         }
 
         public QuizPackage CreateDefaultPackage(int categoryCount = 5, int questionsPerCategory = 5)
