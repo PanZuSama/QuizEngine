@@ -6,6 +6,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -51,18 +52,21 @@ namespace QuizEngine.Services
         public string WinnerPlayerName { get; set; } = string.Empty;
         public string WinnerColorHex { get; set; } = "#38BDF8";
         public int ConnectedPlayers { get; set; }
-        public List<BuzzerTeamDto> Teams { get; set; } = new();
-        public List<BuzzerQueueDto> Queue { get; set; } = new();
+        public List<BuzzerTeamDto> Teams { get; set; } = [];
+        public List<BuzzerQueueDto> Queue { get; set; } = [];
     }
 
     // Eingebauter leichtgewichtiger HTTP + Server-Sent-Events Buzzer-Server (benötigt KEINE Admin-Rechte!)
-    public sealed class BuzzerWebServer : IDisposable
+    public sealed partial class BuzzerWebServer : IDisposable
     {
         public const int MaxPlayerNameLength = 28;
         private const int MaxClientIdLength = 64;
 
-        private static readonly Regex Hex6Regex = new("^#[0-9A-Fa-f]{6}$", RegexOptions.Compiled);
-        private static readonly Regex Hex8Regex = new("^#[0-9A-Fa-f]{8}$", RegexOptions.Compiled);
+        [GeneratedRegex("^#[0-9A-Fa-f]{6}$")]
+        private static partial Regex Hex6Regex();
+
+        [GeneratedRegex("^#[0-9A-Fa-f]{8}$")]
+        private static partial Regex Hex8Regex();
 
         private const string HtmlContentSecurityPolicy =
             "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
@@ -117,9 +121,9 @@ namespace QuizEngine.Services
         {
             if (string.IsNullOrWhiteSpace(hex)) return fallback;
             string trimmed = hex.Trim();
-            if (Hex6Regex.IsMatch(trimmed)) return trimmed;
+            if (Hex6Regex().IsMatch(trimmed)) return trimmed;
             // WPF #AARRGGBB -> CSS-sicheres #RRGGBB konvertieren
-            if (Hex8Regex.IsMatch(trimmed)) return "#" + trimmed[3..];
+            if (Hex8Regex().IsMatch(trimmed)) return "#" + trimmed[3..];
             return fallback;
         }
 
@@ -328,7 +332,7 @@ namespace QuizEngine.Services
 
                 if (method == "OPTIONS")
                 {
-                    await WriteResponseAsync(stream, "204 No Content", "text/plain", Array.Empty<byte>(), ct).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, "204 No Content", "text/plain", [], ct).ConfigureAwait(false);
                     return;
                 }
 
@@ -598,9 +602,10 @@ namespace QuizEngine.Services
                 int colon = lines[i].IndexOf(':');
                 if (colon <= 0) continue;
                 string key = lines[i][..colon].Trim();
-                if (key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+                if (key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) &&
+                    int.TryParse(lines[i][(colon + 1)..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedLength))
                 {
-                    int.TryParse(lines[i][(colon + 1)..].Trim(), out contentLength);
+                    contentLength = parsedLength;
                 }
             }
 
@@ -645,16 +650,16 @@ namespace QuizEngine.Services
             string? cspHeader = null)
         {
             var sb = new StringBuilder();
-            sb.Append($"HTTP/1.1 {status}\r\n");
-            sb.Append($"Content-Type: {contentType}\r\n");
-            sb.Append($"Content-Length: {body.Length}\r\n");
+            sb.Append(CultureInfo.InvariantCulture, $"HTTP/1.1 {status}\r\n");
+            sb.Append(CultureInfo.InvariantCulture, $"Content-Type: {contentType}\r\n");
+            sb.Append(CultureInfo.InvariantCulture, $"Content-Length: {body.Length}\r\n");
             sb.Append("Cache-Control: no-store, no-cache\r\n");
             sb.Append("X-Content-Type-Options: nosniff\r\n");
             sb.Append("X-Frame-Options: DENY\r\n");
             sb.Append("Referrer-Policy: no-referrer\r\n");
             if (!string.IsNullOrWhiteSpace(cspHeader))
             {
-                sb.Append($"Content-Security-Policy: {cspHeader}\r\n");
+                sb.Append(CultureInfo.InvariantCulture, $"Content-Security-Policy: {cspHeader}\r\n");
             }
             sb.Append("Access-Control-Allow-Origin: *\r\n");
             sb.Append("Access-Control-Allow-Headers: Content-Type\r\n");
@@ -695,8 +700,8 @@ namespace QuizEngine.Services
                         if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
                         if (IPAddress.IsLoopback(ua.Address)) continue;
                         string ip = ua.Address.ToString();
-                        if (ip.StartsWith("169.254.")) continue;
-                        if (ip.StartsWith("192.168.") || ip.StartsWith("10.")) return ip;
+                        if (ip.StartsWith("169.254.", StringComparison.Ordinal)) continue;
+                        if (ip.StartsWith("192.168.", StringComparison.Ordinal) || ip.StartsWith("10.", StringComparison.Ordinal)) return ip;
                         fallback ??= ip;
                     }
                 }
