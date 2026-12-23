@@ -38,7 +38,7 @@ namespace QuizEngine.Views
         private readonly double _initialDurationFallback;
         private readonly DispatcherTimer _videoTimer;
         private readonly CancellationTokenSource _waveformCts = new();
-        private readonly List<Rectangle> _waveformBars = new();
+        private readonly List<Rectangle> _waveformBars = [];
 
         private AudioEngine? _audioEngine;
         private bool _useSeparateMonitorAudioForVideo;
@@ -52,7 +52,7 @@ namespace QuizEngine.Views
         private bool _isClosed;
         private bool _isDisposed;
         private double _volume = 0.85;
-        private float[] _waveformPeaks = Array.Empty<float>();
+        private float[] _waveformPeaks = [];
         private TimelineDragMode _dragMode = TimelineDragMode.None;
         private DateTime _lastVideoSeekUtc = DateTime.MinValue;
 
@@ -412,9 +412,9 @@ namespace QuizEngine.Views
                 _videoTimer.Start();
                 PlayPauseButton.Content = "⏸ Pause (Leertaste)";
             }
-            else if (_audioEngine != null)
+            else
             {
-                _audioEngine.PlayFrom(startPos, stopAtSeconds: 0);
+                _audioEngine?.PlayFrom(startPos, stopAtSeconds: 0);
             }
         }
 
@@ -438,9 +438,9 @@ namespace QuizEngine.Views
                 _videoTimer.Start();
                 PlayPauseButton.Content = "⏸ Pause (Leertaste)";
             }
-            else if (_audioEngine != null)
+            else
             {
-                _audioEngine.PlayFrom(_startSeconds, stopAtSeconds: _endSeconds);
+                _audioEngine?.PlayFrom(_startSeconds, stopAtSeconds: _endSeconds);
             }
 
             UpdateLabels();
