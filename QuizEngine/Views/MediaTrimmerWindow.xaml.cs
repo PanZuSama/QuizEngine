@@ -20,7 +20,7 @@ using Microsoft.Win32;
 
 namespace QuizEngine.Views
 {
-    public partial class MediaTrimmerWindow : Window
+    public sealed partial class MediaTrimmerWindow : Window, IDisposable
     {
         private enum TimelineDragMode
         {
@@ -50,6 +50,7 @@ namespace QuizEngine.Views
         private bool _isPlaying;
         private bool _isPlayingSelectionOnly;
         private bool _isClosed;
+        private bool _isDisposed;
         private double _volume = 0.85;
         private float[] _waveformPeaks = Array.Empty<float>();
         private TimelineDragMode _dragMode = TimelineDragMode.None;
@@ -912,7 +913,16 @@ namespace QuizEngine.Views
         protected override void OnClosed(EventArgs e)
         {
             _isClosed = true;
-            _waveformCts.Cancel();
+            Dispose();
+            base.OnClosed(e);
+        }
+
+        public void Dispose()
+        {
+            if (_isDisposed) return;
+            _isDisposed = true;
+
+            try { _waveformCts.Cancel(); } catch { /* already cancelled */ }
             _waveformCts.Dispose();
             _videoTimer.Stop();
 
@@ -924,7 +934,7 @@ namespace QuizEngine.Views
                     VideoPlayer.Close();
                     VideoPlayer.Source = null;
                 }
-                catch { }
+                catch { /* best-effort video shutdown */ }
             }
 
             if (_audioEngine != null)
@@ -934,8 +944,6 @@ namespace QuizEngine.Views
                 _audioEngine.Dispose();
                 _audioEngine = null;
             }
-
-            base.OnClosed(e);
         }
 
         private static string FormatTime(double seconds)

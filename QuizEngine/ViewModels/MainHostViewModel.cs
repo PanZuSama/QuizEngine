@@ -3263,6 +3263,7 @@ namespace QuizEngine.ViewModels
             _audio.Dispose();
             _sfx.Dispose();
             _streamWindow?.Close();
+            GC.SuppressFinalize(this);
         }
     }
 }

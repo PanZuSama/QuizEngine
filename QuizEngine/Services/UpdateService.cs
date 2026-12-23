@@ -5,6 +5,7 @@
 using System;
 using System.Buffers;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -568,9 +569,9 @@ namespace QuizEngine.Services
             sb.AppendLine("@echo off");
             sb.AppendLine("chcp 65001 >nul");
             sb.AppendLine("setlocal");
-            sb.AppendLine($"set \"PID={currentPid}\"");
-            sb.AppendLine($"set \"SRC={newExePath}\"");
-            sb.AppendLine($"set \"DST={targetExePath}\"");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"set \"PID={currentPid}\"");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"set \"SRC={newExePath}\"");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"set \"DST={targetExePath}\"");
             sb.AppendLine("set /a TRIES=0");
             sb.AppendLine(":waitloop");
             sb.AppendLine("tasklist /FI \"PID eq %PID%\" 2>nul | find \"%PID%\" >nul");

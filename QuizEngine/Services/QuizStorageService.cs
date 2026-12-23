@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -448,7 +449,7 @@ namespace QuizEngine.Services
                     string correctLetter = tile.IsMultipleChoice ? tile.CorrectOptionLetter : string.Empty;
                     sb.AppendLine(string.Join(";",
                         EscapeCsv(cat.Title),
-                        tile.Points.ToString(),
+                        tile.Points.ToString(CultureInfo.InvariantCulture),
                         EscapeCsv(tile.QuestionPromptText),
                         EscapeCsv(tile.OptionA),
                         EscapeCsv(tile.OptionB),
@@ -457,7 +458,7 @@ namespace QuizEngine.Services
                         EscapeCsv(correctLetter),
                         EscapeCsv(tile.AnswerTitle),
                         EscapeCsv(tile.AnswerSubtitle),
-                        tile.AnswerTimerSeconds.ToString()));
+                        tile.AnswerTimerSeconds.ToString(CultureInfo.InvariantCulture)));
                 }
             }
 

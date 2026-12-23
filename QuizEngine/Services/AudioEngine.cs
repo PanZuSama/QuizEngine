@@ -578,6 +578,7 @@ namespace QuizEngine.Services
         {
             _isDisposed = true;
             StopAndDisposeAudio();
+            GC.SuppressFinalize(this);
         }
 
         // Zero-Allocation Echtzeit-FFT (vorberechnete Hann-LUT + wiederverwendete Puffer) + 25ms Mikro-Fade-In

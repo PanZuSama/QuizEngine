@@ -83,7 +83,7 @@ namespace QuizEngine.Tests
             });
 
             Assert.False(oldBonus.IsRightmostBonus);
-            Assert.Equal(new[] { 100, 200, 300 }, oldBonus.Questions.Select(q => q.Points).ToArray());
+            Assert.Equal([100, 200, 300], oldBonus.Questions.Select(q => q.Points).ToArray());
             Assert.All(oldBonus.Questions, q => Assert.Equal(0, q.PenaltyOnWrong));
         }
 
@@ -100,7 +100,7 @@ namespace QuizEngine.Tests
             pkg.ApplyRightmostBonusRule(forceUpdateRightmost: true);
 
             Assert.False(rightmost.IsRightmostBonus);
-            Assert.Equal(new[] { 100, 200, 300 }, rightmost.Questions.Select(q => q.Points).ToArray());
+            Assert.Equal([100, 200, 300], rightmost.Questions.Select(q => q.Points).ToArray());
             Assert.All(rightmost.Questions, q => Assert.Equal(0, q.PenaltyOnWrong));
         }
 

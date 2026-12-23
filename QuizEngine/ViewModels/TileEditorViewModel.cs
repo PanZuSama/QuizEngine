@@ -498,7 +498,7 @@ namespace QuizEngine.ViewModels
             _cancelCountdown();
             _audio.Stop();
 
-            var trimmer = new MediaTrimmerWindow(
+            using var trimmer = new MediaTrimmerWindow(
                 tile.AudioFilePath,
                 tile.IsAudioSourceVideo,
                 tile.CueStartSeconds,
@@ -542,7 +542,7 @@ namespace QuizEngine.ViewModels
             _audio.Stop();
 
             bool isVideoReveal = tile.IsRevealMediaVideo;
-            var trimmer = new MediaTrimmerWindow(
+            using var trimmer = new MediaTrimmerWindow(
                 tile.RevealVideoFilePath,
                 isVideoFile: isVideoReveal,
                 tile.RevealStartSeconds,
