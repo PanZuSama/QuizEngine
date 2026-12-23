@@ -63,8 +63,9 @@ namespace QuizEngine.Services
                     });
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("AudioEngine", "Ausgabegeräte konnten nicht vollständig abgefragt werden.", ex);
             }
 
             return list;
@@ -159,8 +160,9 @@ namespace QuizEngine.Services
                 _timer.Start();
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("AudioEngine", "Studio-Soundcheck konnte nicht gestartet werden.", ex);
                 StopAndDisposeAudio();
                 return false;
             }
@@ -210,7 +212,10 @@ namespace QuizEngine.Services
                     return new WaveOutEvent { DeviceNumber = deviceNumber };
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLog.Warn("AudioEngine", $"Ausgabegerät #{deviceNumber} nicht verfügbar – nutze Systemstandard.", ex);
+            }
             return new WaveOutEvent { DeviceNumber = -1 };
         }
 
@@ -261,8 +266,9 @@ namespace QuizEngine.Services
 
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("AudioEngine", $"Audio-Datei konnte nicht geladen werden: '{Path.GetFileName(filePath)}'.", ex);
                 StopAndDisposeAudio();
                 return false;
             }
@@ -344,8 +350,9 @@ namespace QuizEngine.Services
                 using var reader = new AudioFileReader(filePath);
                 return reader.TotalTime.TotalSeconds;
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("AudioEngine", $"Dauer konnte nicht ermittelt werden: '{Path.GetFileName(filePath)}'.", ex);
                 return 0;
             }
         }
@@ -420,8 +427,9 @@ namespace QuizEngine.Services
                     peaks[i] = Math.Clamp(peaks[i] / norm, 0.04f, 1.0f);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("AudioEngine", $"Wellenform konnte nicht gelesen werden: '{Path.GetFileName(filePath)}'.", ex);
                 for (int i = 0; i < barCount; i++) peaks[i] = 0.25f;
             }
 
@@ -551,14 +559,14 @@ namespace QuizEngine.Services
             if (_outputDevice != null)
             {
                 _outputDevice.PlaybackStopped -= OnPlaybackStopped;
-                try { _outputDevice.Stop(); } catch { }
-                try { _outputDevice.Dispose(); } catch { }
+                try { _outputDevice.Stop(); } catch { /* best-effort audio stop */ }
+                try { _outputDevice.Dispose(); } catch { /* best-effort audio dispose */ }
                 _outputDevice = null;
             }
 
             if (_audioReader != null)
             {
-                try { _audioReader.Dispose(); } catch { }
+                try { _audioReader.Dispose(); } catch { /* best-effort reader dispose */ }
                 _audioReader = null;
             }
 

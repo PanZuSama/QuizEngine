@@ -23,6 +23,8 @@ namespace QuizEngine
 
             base.OnStartup(e);
 
+            AppLog.Info("App", $"QuizEngine {UpdateService.FormatVersion(UpdateService.GetCurrentAppVersion())} gestartet.");
+
             // Standard-Savegames-Ordner (Dokumente\QuizEngine\Savegames) direkt bereitstellen
             UserSettingsService.EnsureSavegamesDirectory();
 
@@ -59,6 +61,9 @@ namespace QuizEngine
             {
                 hostVm.CheckAndOfferStartupRecovery();
             }
+
+            // K2 + W6: Veraltete Importe (> 30 Tage) & alte Logs (> 7 Tage) leise im Hintergrund aufräumen
+            hostVm.StartBackgroundMaintenance();
 
             // Optionaler, leiser Hintergrund-Update-Check (blockiert nie, erzwingt nichts)
             hostVm.StartBackgroundUpdateCheckIfEnabled();

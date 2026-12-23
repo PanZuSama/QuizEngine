@@ -65,8 +65,9 @@ namespace QuizEngine.Services
                     _mixer?.AddMixerInput(provider);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("SoundEffectEngine", $"SFX '{type}' konnte nicht abgespielt werden.", ex);
             }
         }
 
@@ -164,8 +165,8 @@ namespace QuizEngine.Services
         {
             if (_outputDevice != null)
             {
-                try { _outputDevice.Stop(); } catch { }
-                try { _outputDevice.Dispose(); } catch { }
+                try { _outputDevice.Stop(); } catch { /* best-effort sfx stop */ }
+                try { _outputDevice.Dispose(); } catch { /* best-effort sfx dispose */ }
                 _outputDevice = null;
             }
             _mixer = null;

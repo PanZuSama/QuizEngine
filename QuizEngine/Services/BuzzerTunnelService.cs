@@ -144,6 +144,7 @@ namespace QuizEngine.Services
             }
             catch (Exception ex)
             {
+                AppLog.Error("BuzzerTunnel", $"Start des Internet-Tunnels ({ProviderName}) fehlgeschlagen.", ex);
                 Stop();
                 SetStatus($"Tunnel-Fehler: {ex.Message}");
                 return (false, ex.Message);
@@ -162,8 +163,8 @@ namespace QuizEngine.Services
                 _cts = null;
             }
 
-            try { cts?.Cancel(); } catch { }
-            try { cts?.Dispose(); } catch { }
+            try { cts?.Cancel(); } catch { /* best-effort tunnel cancel */ }
+            try { cts?.Dispose(); } catch { /* best-effort tunnel dispose */ }
 
             if (proc != null)
             {
@@ -171,8 +172,8 @@ namespace QuizEngine.Services
                 {
                     if (!proc.HasExited) proc.Kill(entireProcessTree: true);
                 }
-                catch { }
-                try { proc.Dispose(); } catch { }
+                catch { /* process already exited */ }
+                try { proc.Dispose(); } catch { /* best-effort process dispose */ }
             }
 
             bool wasActive = !string.IsNullOrEmpty(PublicUrl);
@@ -255,12 +256,13 @@ namespace QuizEngine.Services
             }
             catch (OperationCanceledException)
             {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* best-effort temp cleanup */ }
                 return (false, "Download abgebrochen.");
             }
             catch (Exception ex)
             {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                AppLog.Error("BuzzerTunnel", "cloudflared-Download fehlgeschlagen.", ex);
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* best-effort temp cleanup */ }
                 return (false, $"Download-Fehler: {ex.Message}");
             }
         }

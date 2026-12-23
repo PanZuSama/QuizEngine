@@ -55,6 +55,10 @@ namespace QuizEngine.ViewModels
         private bool _isDownloadingUpdate;
         private double _updateDownloadProgress;
         private bool _isUpdateBannerDismissed;
+        private bool _isExportingArchive;
+        private double _exportArchiveProgress;
+        private string _exportArchiveTargetName = string.Empty;
+        private CancellationTokenSource? _exportArchiveCts;
 
         private StreamWindow? _streamWindow;
         private QuizPackage _package = new();
@@ -227,6 +231,35 @@ namespace QuizEngine.ViewModels
                 return "🔄  Nach Updates suchen";
             }
         }
+
+        public bool IsExportingArchive
+        {
+            get => _isExportingArchive;
+            private set
+            {
+                if (_isExportingArchive == value) return;
+                _isExportingArchive = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ExportArchiveStatusLabel));
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        public double ExportArchiveProgress
+        {
+            get => _exportArchiveProgress;
+            private set
+            {
+                if (Math.Abs(_exportArchiveProgress - value) < 0.01) return;
+                _exportArchiveProgress = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ExportArchiveStatusLabel));
+            }
+        }
+
+        public string ExportArchiveStatusLabel => IsExportingArchive
+            ? $"📦 Packe teilbares Quiz-Paket „{_exportArchiveTargetName}“… {(int)Math.Round(ExportArchiveProgress)}%"
+            : string.Empty;
 
         public bool ShowCloudflaredInstallHint => !BuzzerTunnelService.IsCloudflaredAvailable;
 
@@ -1026,11 +1059,13 @@ namespace QuizEngine.ViewModels
         public ICommand LoadQuizCommand { get; }
         public ICommand OpenRecentQuizCommand { get; }
         public ICommand ExportZipCommand { get; }
+        public ICommand CancelExportArchiveCommand { get; }
         public ICommand ImportZipCommand { get; }
         public ICommand ExportCsvCommand { get; }
         public ICommand ImportCsvCommand { get; }
         public ICommand NewQuizCommand { get; }
         public ICommand OpenSavegamesFolderCommand { get; }
+        public ICommand ExportDiagnosticBundleCommand { get; }
         public ICommand ToggleFileAssociationsCommand { get; }
         public ICommand ShowAboutDialogCommand { get; }
         public ICommand CheckForUpdatesCommand { get; }
@@ -1405,12 +1440,14 @@ namespace QuizEngine.ViewModels
                 if (p is string path && ConfirmCanDiscardChanges())
                     OpenQuizAnyFormat(path);
             });
-            ExportZipCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ExportQuizZip(); });
+            ExportZipCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; _ = ExportQuizZipAsync(); }, _ => !IsExportingArchive);
+            CancelExportArchiveCommand = new RelayCommand(_ => CancelExportArchive(), _ => IsExportingArchive);
             ImportZipCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ImportQuizZip(); });
             ExportCsvCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ExportQuizCsv(); });
             ImportCsvCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ImportQuizCsv(); });
             NewQuizCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; NewQuiz(); });
             OpenSavegamesFolderCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; OpenSavegamesFolder(); });
+            ExportDiagnosticBundleCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ExportDiagnosticBundle(); });
             ToggleFileAssociationsCommand = new RelayCommand(_ => ToggleFileAssociations());
             ShowAboutDialogCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ShowAboutDialog(); });
             CheckForUpdatesCommand = new RelayCommand(_ => _ = CheckForUpdatesAsync(userInitiated: true), _ => !IsCheckingForUpdates && !IsDownloadingUpdate);
@@ -1612,7 +1649,10 @@ namespace QuizEngine.ViewModels
             {
                 _storage.SavePackage(Package, UserSettingsService.AutosaveDraftFilePath, Teams);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLog.Warn("MainHostVM", "Autosave-Entwurf konnte nicht geschrieben werden.", ex);
+            }
         }
 
         private void PersistLiveSessionIfPlaying()
@@ -2267,8 +2307,9 @@ namespace QuizEngine.ViewModels
                 Clipboard.SetText(BuzzerActiveJoinUrl);
                 StatusMessage = $"📋 Buzzer-Link in Zwischenablage kopiert: {BuzzerActiveJoinUrl}";
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("MainHostVM", "Buzzer-Link konnte nicht in die Zwischenablage kopiert werden.", ex);
             }
         }
 
@@ -2541,16 +2582,23 @@ namespace QuizEngine.ViewModels
             string? targetPath = forceSaveAs ? null : _currentQuizFilePath;
             if (string.IsNullOrWhiteSpace(targetPath))
             {
+                // K1: Strg+S speichert standardmäßig blitzschnell als .quiz (JSON); .qez inkl. Medien über Teilen/Exportieren (async)
                 var dlg = new SaveFileDialog
                 {
-                    Title = forceSaveAs ? "Quiz speichern unter… (Savegames)" : "Quiz speichern (Savegames)",
+                    Title = forceSaveAs ? "Quiz speichern unter… (Savegames)" : "Quiz schnell speichern (.quiz)",
                     InitialDirectory = ResolveInitialSaveDirectory(),
-                    Filter = "Teilbares Quiz-Paket inkl. Medien (*.qez)|*.qez|QuizEngine Projekt (*.quiz)|*.quiz|Quiz-JSON (*.json)|*.json",
-                    DefaultExt = ".qez",
-                    FileName = $"{SanitizeFileName(Package.Title)}.qez"
+                    Filter = "QuizEngine Projekt – schnell (*.quiz)|*.quiz|Quiz-JSON (*.json)|*.json|Teilbares Quiz-Paket inkl. Medien (*.qez)|*.qez",
+                    DefaultExt = ".quiz",
+                    FileName = $"{SanitizeFileName(Package.Title)}.quiz"
                 };
                 if (dlg.ShowDialog() != true) return false;
                 targetPath = dlg.FileName;
+            }
+
+            if (FileAssociationService.IsArchiveExtension(targetPath))
+            {
+                _ = ExportQuizZipToPathAsync(targetPath, showCompletionDialog: false);
+                return true;
             }
 
             return SaveQuizToPath(targetPath);
@@ -2647,11 +2695,13 @@ namespace QuizEngine.ViewModels
             }
         }
 
-        private void ExportQuizZip()
+        private async Task ExportQuizZipAsync()
         {
+            if (IsExportingArchive) return;
+
             var dlg = new SaveFileDialog
             {
-                Title = "Teilbares Quiz-Paket mit allen Medien speichern (.qez / .zip)",
+                Title = "Teilbares Quiz-Paket mit allen Medien exportieren (.qez / .zip)",
                 InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
                 Filter = "Teilbares QuizEngine Paket (*.qez)|*.qez|ZIP-Archiv (*.zip)|*.zip",
                 DefaultExt = ".qez",
@@ -2659,21 +2709,76 @@ namespace QuizEngine.ViewModels
             };
             if (dlg.ShowDialog() != true) return;
 
+            await ExportQuizZipToPathAsync(dlg.FileName, showCompletionDialog: true);
+        }
+
+        internal async Task<(bool Success, int MediaCount, string ErrorMessage)> ExportQuizZipToPathAsync(
+            string targetPath,
+            bool showCompletionDialog = false)
+        {
+            if (IsExportingArchive)
+                return (false, 0, "Es läuft bereits ein Paket-Export.");
+
+            _exportArchiveCts?.Dispose();
+            _exportArchiveCts = CancellationTokenSource.CreateLinkedTokenSource(_lifecycleCts.Token);
+            var ct = _exportArchiveCts.Token;
+
+            _exportArchiveTargetName = Path.GetFileName(targetPath);
+            ExportArchiveProgress = 0;
+            IsExportingArchive = true;
+            StatusMessage = $"📦 Packe teilbares Quiz-Paket „{_exportArchiveTargetName}“…";
+
             try
             {
-                int mediaCount = _storage.ExportPackageAsZip(Package, Teams, dlg.FileName);
-                AddToRecentQuizzes(dlg.FileName);
-                StatusMessage = $"📦 Teilbares Paket gespeichert ({mediaCount} Mediendateien eingebettet): {Path.GetFileName(dlg.FileName)}";
-                StudioDialogWindow.Show(
-                    $"Das Quiz wurde erfolgreich mit {mediaCount} eingebetteten Mediendateien gespeichert:\n{dlg.FileName}\n\nDu kannst diese eine Datei direkt verschicken – auf jedem anderen PC lässt sie sich per Doppelklick oder über „Quiz öffnen“ direkt starten!",
-                    "Teilbares Paket gespeichert",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                var progress = new Progress<double>(p =>
+                {
+                    ExportArchiveProgress = Math.Clamp(p * 100.0, 0.0, 100.0);
+                    StatusMessage = ExportArchiveStatusLabel;
+                });
+
+                int mediaCount = await _storage.ExportPackageAsZipAsync(Package, Teams, targetPath, progress, ct);
+                ExportArchiveProgress = 100;
+                AddToRecentQuizzes(targetPath);
+                AppLog.Info("MainHostVM", $"Teilbares Paket exportiert ({mediaCount} Medien): {Path.GetFileName(targetPath)}");
+                StatusMessage = $"📦 Teilbares Paket exportiert ({mediaCount} Mediendateien eingebettet): {Path.GetFileName(targetPath)}";
+
+                if (showCompletionDialog && Application.Current?.MainWindow != null)
+                {
+                    StudioDialogWindow.Show(
+                        $"Das Quiz wurde erfolgreich mit {mediaCount} eingebetteten Mediendateien exportiert:\n{targetPath}\n\nDu kannst diese eine Datei direkt verschicken – auf jedem anderen PC lässt sie sich per Doppelklick oder über „Quiz öffnen“ direkt starten!",
+                        "Teilbares Paket exportiert",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+                return (true, mediaCount, string.Empty);
+            }
+            catch (OperationCanceledException)
+            {
+                AppLog.Info("MainHostVM", $"Paket-Export abgebrochen: {Path.GetFileName(targetPath)}");
+                StatusMessage = "Paket-Export abgebrochen.";
+                return (false, 0, "Export abgebrochen.");
             }
             catch (Exception ex)
             {
-                StudioDialogWindow.Show($"Paket-Export fehlgeschlagen:\n{ex.Message}", "Export-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                AppLog.Error("MainHostVM", "Paket-Export fehlgeschlagen.", ex);
+                StatusMessage = $"Paket-Export fehlgeschlagen: {ex.Message}";
+                if (Application.Current?.MainWindow != null)
+                {
+                    StudioDialogWindow.Show($"Paket-Export fehlgeschlagen:\n{ex.Message}", "Export-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                return (false, 0, ex.Message);
             }
+            finally
+            {
+                IsExportingArchive = false;
+                _exportArchiveCts?.Dispose();
+                _exportArchiveCts = null;
+            }
+        }
+
+        private void CancelExportArchive()
+        {
+            try { _exportArchiveCts?.Cancel(); } catch { /* already cancelled */ }
         }
 
         private void ImportQuizZip()
@@ -2695,40 +2800,106 @@ namespace QuizEngine.ViewModels
         {
             try
             {
-                string folderName = $"{Path.GetFileNameWithoutExtension(archivePath)}_{DateTime.Now:yyyyMMdd_HHmmss}";
                 string? sourceDir = Path.GetDirectoryName(archivePath);
                 string tempRoot = Path.GetFullPath(Path.GetTempPath());
                 bool isTempArchive = !string.IsNullOrWhiteSpace(sourceDir) &&
                                      Path.GetFullPath(sourceDir).StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase);
 
                 string baseTarget = isTempArchive
-                    ? sourceDir!
+                    ? Path.Combine(sourceDir!, "_imported")
                     : Path.Combine(UserSettingsService.EnsureSavegamesDirectory(), "Imported");
                 if (!CanWriteToDirectory(baseTarget))
                 {
-                    try { Directory.CreateDirectory(baseTarget); } catch { }
+                    try { Directory.CreateDirectory(baseTarget); } catch (Exception ex) { AppLog.Warn("MainHostVM", $"Import-Ordner '{baseTarget}' konnte nicht angelegt werden.", ex); }
                 }
                 if (!CanWriteToDirectory(baseTarget))
                 {
                     baseTarget = Path.Combine(UserSettingsService.AppDataDirectory, "Imported");
                 }
 
-                string extractDir = Path.Combine(baseTarget, folderName);
+                // K2: Deterministischer Paket-Hash-Ordner (Wiederverwendung ohne Duplikate) + 30-Tage-Cleanup im Hintergrund
+                var (_, jsonPath, reusedExisting) = _storage.ImportPackageFromZipCached(archivePath, baseTarget);
+                string? activeExtractDir = Path.GetDirectoryName(jsonPath);
 
-                var (_, jsonPath) = _storage.ImportPackageFromZip(archivePath, extractDir);
                 LoadQuizFromPath(jsonPath);
-                // Beim erneuten Strg+S direkt wieder das ursprüngliche .qez-Paket aktualisieren und unter "Zuletzt" merken
-                _currentQuizFilePath = archivePath;
+                // K1: Strg+S speichert blitzschnell lokal in der entpackten Arbeitskopie statt synchron riesige .qez-ZIPs neu zu packen
+                _currentQuizFilePath = jsonPath;
                 AddToRecentQuizzes(archivePath);
-                StatusMessage = $"📦 Quiz-Paket geladen ({Path.GetFileName(archivePath)} · Medien entpackt in Savegames\\Imported)";
+
+                if (!isTempArchive)
+                {
+                    _ = Task.Run(() => QuizStorageService.CleanupStaleImportedArchives(baseTarget, TimeSpan.FromDays(30), activeExtractDir));
+                }
+
+                StatusMessage = reusedExisting
+                    ? $"📦 Quiz-Paket sofort aus Import-Cache geladen ({Path.GetFileName(archivePath)} · Strg+S speichert schnell lokal)"
+                    : $"📦 Quiz-Paket entpackt & geladen ({Path.GetFileName(archivePath)} · Strg+S speichert schnell lokal)";
                 return true;
             }
             catch (Exception ex)
             {
+                AppLog.Error("MainHostVM", $"Paket-Import fehlgeschlagen für '{archivePath}'.", ex);
                 if (Application.Current?.MainWindow != null)
                     StudioDialogWindow.Show($"Paket-Import fehlgeschlagen:\n{ex.Message}", "Import-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
                 StatusMessage = $"Paket-Import fehlgeschlagen: {ex.Message}";
                 return false;
+            }
+        }
+
+        // K2 + W6: Räumt im Hintergrund veraltete Import-Ordner (> 30 Tage) & alte Logs (> 7 Tage) auf
+        public void StartBackgroundMaintenance()
+        {
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    AppLog.PruneOldLogs(keepDays: 7);
+                    string importedDir = Path.Combine(UserSettingsService.EnsureSavegamesDirectory(), "Imported");
+                    QuizStorageService.CleanupStaleImportedArchives(importedDir, TimeSpan.FromDays(30));
+
+                    string fallbackImported = Path.Combine(UserSettingsService.AppDataDirectory, "Imported");
+                    if (!string.Equals(importedDir, fallbackImported, StringComparison.OrdinalIgnoreCase))
+                    {
+                        QuizStorageService.CleanupStaleImportedArchives(fallbackImported, TimeSpan.FromDays(30));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warn("MainHostVM", "Hintergrund-Wartung fehlgeschlagen.", ex);
+                }
+            });
+        }
+
+        private void ExportDiagnosticBundle()
+        {
+            var dlg = new SaveFileDialog
+            {
+                Title = "Diagnose-Paket (Logs & Systeminfo) exportieren",
+                InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
+                Filter = "Diagnose-Archiv (*.zip)|*.zip",
+                DefaultExt = ".zip",
+                FileName = $"QuizEngine-Diagnose-{DateTime.Now:yyyyMMdd-HHmm}.zip"
+            };
+            if (dlg.ShowDialog() != true) return;
+
+            try
+            {
+                AppLog.ExportDiagnosticBundle(dlg.FileName);
+                StatusMessage = $"🩺 Diagnose-Paket gespeichert: {Path.GetFileName(dlg.FileName)}";
+                if (Application.Current?.MainWindow != null)
+                {
+                    StudioDialogWindow.Show(
+                        $"Das Diagnose-Paket wurde erstellt:\n{dlg.FileName}\n\nEnthalten sind System-Infos, aktuelle Fehlerprotokolle und bereinigte Einstellungen (ohne Quiz-Inhalte oder persönliche Ordnerpfade).",
+                        "🩺 Diagnose-Paket erstellt",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("MainHostVM", "Diagnose-Paket konnte nicht erstellt werden.", ex);
+                if (Application.Current?.MainWindow != null)
+                    StudioDialogWindow.Show($"Diagnose-Paket konnte nicht erstellt werden:\n{ex.Message}", "Export-Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -2761,9 +2932,10 @@ namespace QuizEngine.ViewModels
                     StatusMessage = $"📊 CSV direkt geöffnet: {Path.GetFileName(filePath)}";
                     return true;
                 }
-                catch
+                catch (Exception ex)
                 {
                     _suppressDirtyTracking = false;
+                    AppLog.Warn("MainHostVM", $"CSV-Startdatei '{filePath}' konnte nicht geöffnet werden.", ex);
                     return false;
                 }
             }
@@ -2793,9 +2965,11 @@ namespace QuizEngine.ViewModels
             }
             catch (OperationCanceledException)
             {
+                // App wird beendet
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("MainHostVM", "Hintergrund-Update-Check fehlgeschlagen.", ex);
             }
         }
 
@@ -2885,8 +3059,9 @@ namespace QuizEngine.ViewModels
             {
                 Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("MainHostVM", $"Release-Seite '{url}' konnte nicht im Browser geöffnet werden.", ex);
                 StatusMessage = $"Release-Seite: {url}";
             }
         }
@@ -3322,8 +3497,10 @@ namespace QuizEngine.ViewModels
 
         public void Dispose()
         {
-            try { _lifecycleCts.Cancel(); } catch { }
-            try { _lifecycleCts.Dispose(); } catch { }
+            try { _exportArchiveCts?.Cancel(); } catch { /* shutdown */ }
+            try { _exportArchiveCts?.Dispose(); } catch { /* shutdown */ }
+            try { _lifecycleCts.Cancel(); } catch { /* shutdown */ }
+            try { _lifecycleCts.Dispose(); } catch { /* shutdown */ }
             DetachPackageSubscriptions(_package);
             LiveShow.Dispose();
             _autosaveTimer.Stop();

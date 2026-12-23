@@ -13,6 +13,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
+using QuizEngine.Services;
 using QuizEngine.ViewModels;
 
 namespace QuizEngine.Views
@@ -404,6 +405,7 @@ namespace QuizEngine.Views
                 }
                 catch (Exception ex)
                 {
+                    AppLog.Warn("StreamWindow", $"Frage-Video konnte nicht geladen werden: '{filePath}'.", ex);
                     _boundVm?.ReportQuestionVideoError(ex.Message);
                     StopQuestionVideo();
                 }
@@ -512,6 +514,7 @@ namespace QuizEngine.Views
             _questionVideoTimer.Stop();
             _boundVm?.ReportQuestionVideoPlayingState(false);
             string msg = e.ErrorException?.Message ?? "Codec wird von Windows MediaElement nicht unterstützt (empfohlen: MP4 H.264/AAC).";
+            AppLog.Warn("StreamWindow", $"Frage-Video MediaFailed: {msg}", e.ErrorException);
             _boundVm?.ReportQuestionVideoError(msg);
         }
 
@@ -595,6 +598,7 @@ namespace QuizEngine.Views
                 }
                 catch (Exception ex)
                 {
+                    AppLog.Warn("StreamWindow", $"Auflösungs-Video konnte nicht geladen werden: '{filePath}'.", ex);
                     _boundVm?.ReportRevealVideoError(ex.Message);
                     StopRevealVideo();
                 }
@@ -677,6 +681,7 @@ namespace QuizEngine.Views
             _isRevealVideoPlaying = false;
             _revealVideoTimer.Stop();
             string msg = e.ErrorException?.Message ?? "Codec wird von Windows MediaElement nicht unterstützt (empfohlen: MP4 H.264/AAC).";
+            AppLog.Warn("StreamWindow", $"Auflösungs-Video MediaFailed: {msg}", e.ErrorException);
             _boundVm?.ReportRevealVideoError(msg);
         }
 

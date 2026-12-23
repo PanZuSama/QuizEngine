@@ -8,8 +8,10 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -30,10 +32,13 @@ namespace QuizEngine.Services
         public string ReleaseTitle { get; init; } = string.Empty;
         public string ReleaseNotes { get; init; } = string.Empty;
         public string HtmlUrl { get; init; } = string.Empty;
+        public string? InstallerFileName { get; init; }
         public string? InstallerDownloadUrl { get; init; }
         public long InstallerSizeBytes { get; init; }
+        public string? PortableFileName { get; init; }
         public string? PortableDownloadUrl { get; init; }
         public long PortableSizeBytes { get; init; }
+        public string? ChecksumsDownloadUrl { get; init; }
         public DateTimeOffset? PublishedAt { get; init; }
 
         public bool HasDirectDownload =>
@@ -53,16 +58,33 @@ namespace QuizEngine.Services
         public bool IsInstaller { get; init; }
         public string DownloadedFilePath { get; init; } = string.Empty;
         public string TargetPortableExePath { get; init; } = string.Empty;
+        public string VerifiedSha256 { get; init; } = string.Empty;
         public UpdateReleaseInfo Release { get; init; } = new();
     }
 
-    // Optionaler, niemals erzwingender GitHub-Releases Auto-Updater (App läuft auch ohne Update unverändert weiter)
+    // Optionaler, niemals erzwingender GitHub-Releases Auto-Updater mit strikter SHA-256-Prüfung (App läuft auch ohne Update unverändert weiter)
     public sealed class UpdateService
     {
         public const string GitHubOwner = "PanZuSama";
         public const string GitHubRepo = "QuizEngine";
         public const string LatestReleaseApiUrl = $"https://api.github.com/repos/{GitHubOwner}/{GitHubRepo}/releases/latest";
         public const string ReleasesPageUrl = $"https://github.com/{GitHubOwner}/{GitHubRepo}/releases";
+
+        private static readonly Regex Sha256LineRegex = new(@"^([0-9a-fA-F]{64})\s+\*?(.+)$", RegexOptions.Compiled);
+
+        private readonly HttpMessageHandler? _customHandler;
+
+        // Für Unit-Tests überschreibbar, Produktion prüft standardmäßig >= 5 MB
+        internal long MinimumDownloadBytes { get; set; } = 5_000_000;
+
+        public UpdateService() : this(null)
+        {
+        }
+
+        internal UpdateService(HttpMessageHandler? customHandler)
+        {
+            _customHandler = customHandler;
+        }
 
         public static Version GetCurrentAppVersion()
         {
@@ -129,6 +151,42 @@ namespace QuizEngine.Services
         public static bool IsNewerVersionAvailable(Version current, Version latest)
         {
             return NormalizeVersion(latest) > NormalizeVersion(current);
+        }
+
+        internal static string ComputeFileSha256Hex(string filePath)
+        {
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            byte[] hash = SHA256.HashData(fs);
+            return Convert.ToHexString(hash).ToLowerInvariant();
+        }
+
+        internal static bool TryParseExpectedSha256(string checksumsContent, string expectedFileName, out string expectedHex)
+        {
+            expectedHex = string.Empty;
+            if (string.IsNullOrWhiteSpace(checksumsContent) || string.IsNullOrWhiteSpace(expectedFileName))
+                return false;
+
+            string targetLeaf = Path.GetFileName(expectedFileName.Trim());
+            using var reader = new StringReader(checksumsContent);
+            string? line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                string trimmed = line.Trim().TrimStart('\uFEFF');
+                if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith('#')) continue;
+
+                var match = Sha256LineRegex.Match(trimmed);
+                if (!match.Success) continue;
+
+                string candidateHash = match.Groups[1].Value.ToLowerInvariant();
+                string candidateFile = Path.GetFileName(match.Groups[2].Value.Trim());
+                if (string.Equals(candidateFile, targetLeaf, StringComparison.OrdinalIgnoreCase))
+                {
+                    expectedHex = candidateHash;
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
@@ -211,6 +269,7 @@ namespace QuizEngine.Services
             }
             catch (Exception ex)
             {
+                AppLog.Warn("UpdateService", "Update-Prüfung fehlgeschlagen.", ex);
                 return new UpdateCheckResult
                 {
                     Status = UpdateCheckStatus.Error,
@@ -242,10 +301,13 @@ namespace QuizEngine.Services
                 publishedAt = parsedDate;
             }
 
+            string? installerFileName = null;
             string? installerUrl = null;
             long installerSize = 0;
+            string? portableFileName = null;
             string? portableUrl = null;
             long portableSize = 0;
+            string? checksumsUrl = null;
 
             if (root.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
             {
@@ -256,16 +318,25 @@ namespace QuizEngine.Services
                     long size = asset.TryGetProperty("size", out var aSize) && aSize.TryGetInt64(out long s) ? s : 0;
 
                     if (string.IsNullOrWhiteSpace(assetName) || string.IsNullOrWhiteSpace(dlUrl)) continue;
+
+                    if (assetName.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
+                    {
+                        checksumsUrl = dlUrl;
+                        continue;
+                    }
+
                     if (!assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
 
                     if (assetName.Contains("setup", StringComparison.OrdinalIgnoreCase) ||
                         assetName.Contains("installer", StringComparison.OrdinalIgnoreCase))
                     {
+                        installerFileName = assetName;
                         installerUrl = dlUrl;
                         installerSize = size;
                     }
                     else if (assetName.Contains("quizengine", StringComparison.OrdinalIgnoreCase))
                     {
+                        portableFileName = assetName;
                         portableUrl = dlUrl;
                         portableSize = size;
                     }
@@ -279,10 +350,13 @@ namespace QuizEngine.Services
                 ReleaseTitle = string.IsNullOrWhiteSpace(name) ? $"QuizEngine {tag}" : name,
                 ReleaseNotes = body.Trim(),
                 HtmlUrl = htmlUrl,
+                InstallerFileName = installerFileName,
                 InstallerDownloadUrl = installerUrl,
                 InstallerSizeBytes = installerSize,
+                PortableFileName = portableFileName,
                 PortableDownloadUrl = portableUrl,
                 PortableSizeBytes = portableSize,
+                ChecksumsDownloadUrl = checksumsUrl,
                 PublishedAt = publishedAt
             };
         }
@@ -305,9 +379,19 @@ namespace QuizEngine.Services
                                 (!canSelfReplacePortable && !string.IsNullOrWhiteSpace(release.InstallerDownloadUrl));
 
             string? downloadUrl = useInstaller ? release.InstallerDownloadUrl : release.PortableDownloadUrl;
+            string expectedAssetName = useInstaller
+                ? (release.InstallerFileName ?? "QuizEngine-Setup.exe")
+                : (release.PortableFileName ?? "QuizEngine.exe");
+
             if (string.IsNullOrWhiteSpace(downloadUrl))
             {
                 return (false, null, "In diesem Release wurde keine ausführbare Windows-Datei gefunden.");
+            }
+
+            if (string.IsNullOrWhiteSpace(release.ChecksumsDownloadUrl))
+            {
+                AppLog.Error("UpdateService", $"Release {release.TagName} enthält keine SHA256SUMS.txt – Download aus Sicherheitsgründen blockiert.");
+                return (false, null, "Dieses Release enthält keine SHA256SUMS.txt zur Integritätsprüfung – das Update wurde aus Sicherheitsgründen abgebrochen. Du kannst es bei Bedarf manuell auf GitHub prüfen.");
             }
 
             string updateDir = Path.Combine(Path.GetTempPath(), "QuizEngine-Update");
@@ -321,6 +405,23 @@ namespace QuizEngine.Services
             try
             {
                 using var http = CreateHttpClient(TimeSpan.FromMinutes(10));
+
+                // 1. Zuerst SHA256SUMS.txt laden & erwarteten Hash prüfen, bevor große Dateien heruntergeladen werden
+                using var sumResponse = await http.GetAsync(release.ChecksumsDownloadUrl, ct).ConfigureAwait(false);
+                if (!sumResponse.IsSuccessStatusCode)
+                {
+                    AppLog.Error("UpdateService", $"SHA256SUMS.txt konnte nicht geladen werden (HTTP {(int)sumResponse.StatusCode}).");
+                    return (false, null, $"Die Prüfsummendatei (SHA256SUMS.txt) konnte nicht geladen werden (HTTP {(int)sumResponse.StatusCode}) – Update aus Sicherheitsgründen abgebrochen.");
+                }
+
+                string checksumsText = await sumResponse.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                if (!TryParseExpectedSha256(checksumsText, expectedAssetName, out string expectedSha256))
+                {
+                    AppLog.Error("UpdateService", $"Kein SHA-256-Eintrag für '{expectedAssetName}' in SHA256SUMS.txt gefunden.");
+                    return (false, null, $"In SHA256SUMS.txt fehlt die Prüfsumme für „{expectedAssetName}“ – Update aus Sicherheitsgründen abgebrochen.");
+                }
+
+                // 2. Update-Binary laden
                 using var response = await http.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
@@ -340,16 +441,16 @@ namespace QuizEngine.Services
                         downloaded += read;
                         if (totalBytes > 0)
                         {
-                            progress?.Report(Math.Clamp((double)downloaded / totalBytes, 0.0, 1.0));
+                            progress?.Report(Math.Clamp((double)downloaded / totalBytes, 0.0, 0.98));
                         }
                     }
                 }
 
-                // Sicherheitscheck: gültige Windows-PE-Datei (MZ-Header & > 5 MB)
+                // 3. Basis-Sicherheitscheck: Größe & gültiger Windows-PE-Header (MZ)
                 var fi = new FileInfo(tempPath);
-                if (!fi.Exists || fi.Length < 5_000_000)
+                if (!fi.Exists || fi.Length < MinimumDownloadBytes)
                 {
-                    try { File.Delete(tempPath); } catch { }
+                    TryDeleteSilent(tempPath);
                     return (false, null, "Die heruntergeladene Update-Datei ist unvollständig.");
                 }
 
@@ -359,30 +460,46 @@ namespace QuizEngine.Services
                     if (fs.Read(magic, 0, 2) != 2 || magic[0] != (byte)'M' || magic[1] != (byte)'Z')
                     {
                         fs.Dispose();
-                        try { File.Delete(tempPath); } catch { }
+                        TryDeleteSilent(tempPath);
                         return (false, null, "Die heruntergeladene Datei ist keine gültige Windows-Ausführungsdatei.");
                     }
                 }
 
+                // 4. Kryptografische SHA-256-Verifizierung gegen SHA256SUMS.txt
+                string actualSha256 = ComputeFileSha256Hex(tempPath);
+                bool hashMatches = CryptographicOperations.FixedTimeEquals(
+                    Encoding.ASCII.GetBytes(actualSha256),
+                    Encoding.ASCII.GetBytes(expectedSha256));
+
+                if (!hashMatches)
+                {
+                    TryDeleteSilent(tempPath);
+                    AppLog.Error("UpdateService", $"SHA-256-Abweichung für '{expectedAssetName}'! Erwartet: {expectedSha256}, Erhalten: {actualSha256}");
+                    return (false, null, "Sicherheitswarnung: Die SHA-256-Prüfsumme der heruntergeladenen Update-Datei stimmt NICHT überein! Das Update wurde abgebrochen und die Datei gelöscht.");
+                }
+
                 File.Move(tempPath, targetPath, overwrite: true);
                 progress?.Report(1.0);
+                AppLog.Info("UpdateService", $"Update {release.TagName} ({expectedAssetName}) erfolgreich heruntergeladen & SHA-256 verifiziert ({actualSha256[..12]}…).");
 
                 return (true, new PreparedUpdate
                 {
                     IsInstaller = useInstaller,
                     DownloadedFilePath = targetPath,
                     TargetPortableExePath = currentExe,
+                    VerifiedSha256 = actualSha256,
                     Release = release
                 }, string.Empty);
             }
             catch (OperationCanceledException)
             {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                TryDeleteSilent(tempPath);
                 return (false, null, "Download abgebrochen.");
             }
             catch (Exception ex)
             {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                TryDeleteSilent(tempPath);
+                AppLog.Error("UpdateService", "Fehler beim Herunterladen des Updates.", ex);
                 return (false, null, $"Fehler beim Herunterladen: {ex.Message}");
             }
         }
@@ -431,6 +548,7 @@ namespace QuizEngine.Services
             catch (Exception ex)
             {
                 errorMessage = ex.Message;
+                AppLog.Error("UpdateService", "Update-Start fehlgeschlagen.", ex);
                 return false;
             }
         }
@@ -461,12 +579,19 @@ namespace QuizEngine.Services
             return sb.ToString();
         }
 
-        private static HttpClient CreateHttpClient(TimeSpan timeout)
+        private HttpClient CreateHttpClient(TimeSpan timeout)
         {
-            var http = new HttpClient { Timeout = timeout };
+            var http = _customHandler != null
+                ? new HttpClient(_customHandler, disposeHandler: false) { Timeout = timeout }
+                : new HttpClient { Timeout = timeout };
             http.DefaultRequestHeaders.UserAgent.ParseAdd($"QuizEngine/{FormatVersion(GetCurrentAppVersion())}");
             http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             return http;
+        }
+
+        private static void TryDeleteSilent(string path)
+        {
+            try { if (File.Exists(path)) File.Delete(path); } catch { /* best-effort temp cleanup */ }
         }
     }
 }

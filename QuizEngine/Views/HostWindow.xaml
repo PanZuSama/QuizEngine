@@ -196,6 +196,27 @@
                         </StackPanel>
                     </DockPanel>
                 </Border>
+
+                <!-- Nicht-blockierender Fortschritts-Streifen für asynchronen .qez-Export inkl. Abbruch-Button (K1) -->
+                <Border Margin="0,8,0,0" CornerRadius="11" Padding="13,7" BorderThickness="1.2"
+                        BorderBrush="#38BDF8"
+                        Visibility="{Binding IsExportingArchive, Converter={StaticResource BoolToVis}}">
+                    <Border.Background>
+                        <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
+                            <Binding Path="Design.CardSurfaceHex" />
+                            <Binding Path="Design.CardOpacity" />
+                        </MultiBinding>
+                    </Border.Background>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="✕ Abbrechen" Command="{Binding CancelExportArchiveCommand}"
+                                Style="{StaticResource MiniActionButton}" Padding="10,5" FontSize="11" Margin="12,0,0,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ExportArchiveStatusLabel}" FontSize="12" FontWeight="Bold" Foreground="#7DD3FC" />
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding ExportArchiveProgress, Mode=OneWay}" Height="5" Margin="0,5,0,0"
+                                         Foreground="#38BDF8" Background="#162136" BorderThickness="0" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
             </StackPanel>
 
             <!-- ===== MODULARE 3-EBENEN FOCUS-VIEWS ===== -->
@@ -298,7 +319,7 @@
                             <Button Command="{Binding SaveQuizCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#2A4A73">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Text="Strg+S" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
-                                    <TextBlock Text="💾  Speichern (.qez / .quiz)" FontWeight="Bold" Foreground="#7DD3FC" />
+                                    <TextBlock Text="💾  Schnell speichern (.quiz)" FontWeight="Bold" Foreground="#7DD3FC" />
                                 </DockPanel>
                             </Button>
                             <Button Command="{Binding SaveQuizAsCommand}" Style="{StaticResource DrawerMenuItemButton}">
@@ -318,8 +339,9 @@
                             <Button Command="{Binding RunQuizCheckCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1E513F">
                                 <TextBlock Text="✔  Quiz-Check ausführen (Medien &amp; Lösungen)" FontWeight="Bold" Foreground="#6EE7B7" />
                             </Button>
-                            <Button Command="{Binding ExportZipCommand}" Style="{StaticResource DrawerMenuItemButton}">
-                                <TextBlock Text="📦  Als teilbare Datei speichern (.qez)" FontWeight="SemiBold" />
+                            <Button Command="{Binding ExportZipCommand}" Style="{StaticResource DrawerMenuItemButton}"
+                                    ToolTip="Packt das Quiz samt allen Medien im Hintergrund als einzelne, verschickbare .qez-Datei (ohne Einfrieren)">
+                                <TextBlock Text="📦  Als teilbare Datei exportieren (.qez)" FontWeight="SemiBold" />
                             </Button>
                             <Button Command="{Binding ImportZipCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="📥  Paket importieren (.qez / .zip)" FontWeight="SemiBold" />
@@ -367,6 +389,10 @@
                             <Button Command="{Binding ToggleFileAssociationsCommand}" Style="{StaticResource DrawerMenuItemButton}"
                                     ToolTip="Registriert .quiz und .qez für deinen Benutzer (ohne Admin-Rechte), sodass Doppelklicks direkt in QuizEngine öffnen">
                                 <TextBlock Text="{Binding FileAssociationButtonLabel}" FontWeight="SemiBold" Foreground="#C4B5FD" />
+                            </Button>
+                            <Button Command="{Binding ExportDiagnosticBundleCommand}" Style="{StaticResource DrawerMenuItemButton}"
+                                    ToolTip="Erstellt eine kompakte ZIP-Datei mit Protokollen &amp; Systeminfos (ohne Quiz-Inhalte) für die Fehlersuche">
+                                <TextBlock Text="🩺  Diagnose-Paket exportieren (.zip)" FontWeight="SemiBold" Foreground="#93C5FD" />
                             </Button>
                             <Button Command="{Binding ShowAboutDialogCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <DockPanel>
@@ -619,7 +645,11 @@
 
                                     <TextBlock Text="🔊 Stream-Ausgabe (Show-Audio &amp; SFX):" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />
                                     <ComboBox ItemsSource="{Binding AvailableOutputDevices}" SelectedItem="{Binding SelectedStreamOutputDevice}"
-                                              Padding="8,5" FontSize="11.5" Margin="0,0,0,10" />
+                                              Padding="8,5" FontSize="11.5" Margin="0,0,0,6" />
+                                    <Border Background="#101A2E" BorderBrush="#253A5E" BorderThickness="1" CornerRadius="8" Padding="9,6" Margin="0,0,0,10">
+                                        <TextBlock Text="ℹ Hinweis: Audio-Fragen, Audio-Auflösungen &amp; SFX nutzen das gewählte Ausgabegerät. Video-Ton läuft aktuell über das Windows-Standardgerät."
+                                                   FontSize="10.5" Foreground="#93C5FD" TextWrapping="Wrap" />
+                                    </Border>
 
                                     <StackPanel Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
                                         <TextBlock Text="🎧 Host-Monitor (Vorhören &amp; Trimmer – spoilerfrei!):" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />

@@ -98,6 +98,7 @@ namespace QuizEngine.Services
             }
             catch (Exception ex)
             {
+                AppLog.Warn("FileAssociation", "Registrierung fehlgeschlagen.", ex);
                 errorMessage = ex.Message;
                 return false;
             }
@@ -117,6 +118,7 @@ namespace QuizEngine.Services
             }
             catch (Exception ex)
             {
+                AppLog.Warn("FileAssociation", "Registrierung fehlgeschlagen.", ex);
                 errorMessage = ex.Message;
                 return false;
             }
@@ -146,13 +148,13 @@ namespace QuizEngine.Services
         private static void DeleteSubKeySafe(string subKeyPath)
         {
             try { Registry.CurrentUser.DeleteSubKeyTree(subKeyPath, throwOnMissingSubKey: false); }
-            catch { }
+            catch (Exception ex) { AppLog.Warn("FileAssociation", $"Registry-Key '{subKeyPath}' konnte nicht entfernt werden.", ex); }
         }
 
         private static void NotifyShell()
         {
             try { SHChangeNotify(ShcneAssocChanged, ShcnfIdList, IntPtr.Zero, IntPtr.Zero); }
-            catch { }
+            catch (Exception ex) { AppLog.Warn("FileAssociation", "SHChangeNotify fehlgeschlagen.", ex); }
         }
     }
 }

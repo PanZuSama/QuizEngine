@@ -58,10 +58,11 @@ namespace QuizEngine.Services
                 Directory.CreateDirectory(SavegamesDirectory);
                 return SavegamesDirectory;
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("UserSettings", $"Savegames-Ordner '{SavegamesDirectory}' konnte nicht angelegt werden – nutze AppData-Fallback.", ex);
                 string fallback = Path.Combine(AppDataDirectory, "Savegames");
-                try { Directory.CreateDirectory(fallback); } catch { }
+                try { Directory.CreateDirectory(fallback); } catch (Exception fbEx) { AppLog.Error("UserSettings", "Fallback-Savegames-Ordner fehlgeschlagen.", fbEx); }
                 return fallback;
             }
         }
@@ -74,7 +75,10 @@ namespace QuizEngine.Services
             {
                 if (File.Exists(AutosaveDraftFilePath)) File.Delete(AutosaveDraftFilePath);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLog.Warn("UserSettings", "Autosave-Entwurf konnte nicht gelöscht werden.", ex);
+            }
         }
 
         public static void WriteAllTextAtomic(string targetPath, string content)
@@ -116,8 +120,9 @@ namespace QuizEngine.Services
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("UserSettings", "Einstellungen konnten nicht geladen werden – nutze Standardwerte.", ex);
             }
             return new UserAppSettings();
         }
@@ -129,8 +134,9 @@ namespace QuizEngine.Services
                 string json = JsonSerializer.Serialize(settings, JsonOptions);
                 WriteAllTextAtomic(SettingsFilePath, json);
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("UserSettings", "Einstellungen konnten nicht gespeichert werden.", ex);
             }
         }
 
@@ -148,6 +154,7 @@ namespace QuizEngine.Services
 
         public static void LogException(string context, Exception? ex)
         {
+            AppLog.Error(context, ex?.Message ?? "Unbekannter Fehler", ex);
             try
             {
                 Directory.CreateDirectory(AppDataDirectory);
@@ -156,6 +163,7 @@ namespace QuizEngine.Services
             }
             catch
             {
+                // Best-effort Crash-Log
             }
         }
     }

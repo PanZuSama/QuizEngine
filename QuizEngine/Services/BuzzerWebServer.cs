@@ -13,6 +13,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -57,6 +58,15 @@ namespace QuizEngine.Services
     // Eingebauter leichtgewichtiger HTTP + Server-Sent-Events Buzzer-Server (benötigt KEINE Admin-Rechte!)
     public sealed class BuzzerWebServer : IDisposable
     {
+        public const int MaxPlayerNameLength = 28;
+        private const int MaxClientIdLength = 64;
+
+        private static readonly Regex Hex6Regex = new("^#[0-9A-Fa-f]{6}$", RegexOptions.Compiled);
+        private static readonly Regex Hex8Regex = new("^#[0-9A-Fa-f]{8}$", RegexOptions.Compiled);
+
+        private const string HtmlContentSecurityPolicy =
+            "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
         private static readonly JsonSerializerOptions JsonOpts = new()
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -102,6 +112,50 @@ namespace QuizEngine.Services
             _currentStateJson = JsonSerializer.Serialize(_currentState, JsonOpts);
         }
 
+        // Validiert und normalisiert Farbwerte streng auf #RRGGBB (schützt Browser-Clients vor CSS-/XSS-Injektion aus fremden .qez-Dateien)
+        internal static string SanitizeColorHex(string? hex, string fallback = "#38BDF8")
+        {
+            if (string.IsNullOrWhiteSpace(hex)) return fallback;
+            string trimmed = hex.Trim();
+            if (Hex6Regex.IsMatch(trimmed)) return trimmed;
+            // WPF #AARRGGBB -> CSS-sicheres #RRGGBB konvertieren
+            if (Hex8Regex.IsMatch(trimmed)) return "#" + trimmed[3..];
+            return fallback;
+        }
+
+        // Entfernt Steuerzeichen und begrenzt Spielernamen sauber
+        internal static string SanitizePlayerName(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+            var sb = new StringBuilder(Math.Min(name.Length, MaxPlayerNameLength));
+            foreach (char c in name)
+            {
+                if (c is '\r' or '\n' or '\t')
+                {
+                    if (sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
+                    continue;
+                }
+                if (char.IsControl(c)) continue;
+                sb.Append(c);
+                if (sb.Length >= MaxPlayerNameLength * 2) break;
+            }
+            string cleaned = sb.ToString().Trim();
+            return cleaned.Length > MaxPlayerNameLength ? cleaned[..MaxPlayerNameLength] : cleaned;
+        }
+
+        internal static string SanitizeClientId(string? clientId)
+        {
+            if (string.IsNullOrWhiteSpace(clientId)) return string.Empty;
+            var sb = new StringBuilder(Math.Min(clientId.Length, MaxClientIdLength));
+            foreach (char c in clientId.Trim())
+            {
+                if (char.IsControl(c)) continue;
+                sb.Append(c);
+                if (sb.Length >= MaxClientIdLength) break;
+            }
+            return sb.ToString();
+        }
+
         public bool Start(int preferredPort, out string errorMessage)
         {
             errorMessage = string.Empty;
@@ -128,6 +182,7 @@ namespace QuizEngine.Services
                         }
                         catch (SocketException)
                         {
+                            // Port belegt – nächsten Kandidaten prüfen
                         }
                     }
                 }
@@ -135,6 +190,7 @@ namespace QuizEngine.Services
                 if (bound == null)
                 {
                     errorMessage = $"Kein freier Port ab {preferredPort} gefunden.";
+                    AppLog.Warn("BuzzerWebServer", errorMessage);
                     return false;
                 }
 
@@ -144,11 +200,13 @@ namespace QuizEngine.Services
 
                 _ = Task.Run(() => AcceptLoopAsync(_cts.Token));
                 _ = Task.Run(() => KeepAliveLoopAsync(_cts.Token));
+                AppLog.Info("BuzzerWebServer", $"Gestartet auf Port {Port}.");
                 return true;
             }
             catch (Exception ex)
             {
                 errorMessage = ex.Message;
+                AppLog.Error("BuzzerWebServer", "Start fehlgeschlagen.", ex);
                 Stop();
                 return false;
             }
@@ -158,8 +216,8 @@ namespace QuizEngine.Services
         {
             var cts = _cts;
             _cts = null;
-            try { cts?.Cancel(); } catch { }
-            try { _listener?.Stop(); } catch { }
+            try { cts?.Cancel(); } catch { /* best-effort shutdown */ }
+            try { _listener?.Stop(); } catch { /* best-effort shutdown */ }
             _listener = null;
             Port = 0;
 
@@ -169,11 +227,31 @@ namespace QuizEngine.Services
             }
             _recentClients.Clear();
             NotifyConnectedCountIfChanged();
-            try { cts?.Dispose(); } catch { }
+            try { cts?.Dispose(); } catch { /* best-effort shutdown */ }
         }
 
         public void UpdateState(BuzzerPublicState state)
         {
+            if (state == null) return;
+
+            // Farben & Spielernamen vor Serialisierung streng bereinigen (XSS-/CSS-Schutz)
+            state.WinnerColorHex = SanitizeColorHex(state.WinnerColorHex);
+            state.WinnerPlayerName = SanitizePlayerName(state.WinnerPlayerName);
+            if (state.Teams != null)
+            {
+                foreach (var team in state.Teams)
+                {
+                    team.ColorHex = SanitizeColorHex(team.ColorHex);
+                }
+            }
+            if (state.Queue != null)
+            {
+                foreach (var entry in state.Queue)
+                {
+                    entry.PlayerName = SanitizePlayerName(entry.PlayerName);
+                }
+            }
+
             string json;
             lock (_stateLock)
             {
@@ -204,9 +282,10 @@ namespace QuizEngine.Services
                 {
                     break;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    await Task.Delay(50, ct).ConfigureAwait(false);
+                    AppLog.Warn("BuzzerWebServer", "Fehler beim Annehmen einer Client-Verbindung.", ex);
+                    try { await Task.Delay(50, ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; }
                 }
             }
         }
@@ -225,8 +304,9 @@ namespace QuizEngine.Services
                 {
                     break;
                 }
-                catch
+                catch (Exception ex)
                 {
+                    AppLog.Warn("BuzzerWebServer", "KeepAlive-Durchlauf fehlgeschlagen.", ex);
                 }
             }
         }
@@ -255,7 +335,34 @@ namespace QuizEngine.Services
                 if (method == "GET" && (path == "/" || path == "/index.html"))
                 {
                     byte[] htmlBytes = Encoding.UTF8.GetBytes(BuzzerClientHtml);
-                    await WriteResponseAsync(stream, "200 OK", "text/html; charset=utf-8", htmlBytes, ct).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, "200 OK", "text/html; charset=utf-8", htmlBytes, ct, HtmlContentSecurityPolicy).ConfigureAwait(false);
+                    return;
+                }
+
+                if (method == "GET" && path == "/app.js")
+                {
+                    byte[] jsBytes = Encoding.UTF8.GetBytes(BuzzerClientJs);
+                    await WriteResponseAsync(stream, "200 OK", "application/javascript; charset=utf-8", jsBytes, ct).ConfigureAwait(false);
+                    return;
+                }
+
+                if (method == "GET" && path == "/manifest.json")
+                {
+                    byte[] manifestBytes = Encoding.UTF8.GetBytes(BuzzerManifestJson);
+                    await WriteResponseAsync(stream, "200 OK", "application/manifest+json; charset=utf-8", manifestBytes, ct).ConfigureAwait(false);
+                    return;
+                }
+
+                if (method == "GET" && path == "/icon.svg")
+                {
+                    byte[] iconBytes = Encoding.UTF8.GetBytes(BuzzerIconSvg);
+                    await WriteResponseAsync(stream, "200 OK", "image/svg+xml; charset=utf-8", iconBytes, ct).ConfigureAwait(false);
+                    return;
+                }
+
+                if (method == "GET" && path == "/api/ping")
+                {
+                    await WriteResponseAsync(stream, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"), ct).ConfigureAwait(false);
                     return;
                 }
 
@@ -277,8 +384,9 @@ namespace QuizEngine.Services
                 if (method == "POST" && path == "/api/join")
                 {
                     var payload = TryDeserialize<BuzzPayload>(body);
-                    string clientKey = !string.IsNullOrWhiteSpace(payload?.ClientId)
-                        ? payload!.ClientId!.Trim()
+                    string safeClientId = SanitizeClientId(payload?.ClientId);
+                    string clientKey = !string.IsNullOrWhiteSpace(safeClientId)
+                        ? safeClientId
                         : tcp.Client.RemoteEndPoint?.ToString() ?? Guid.NewGuid().ToString("N");
                     _recentClients[clientKey] = DateTime.UtcNow;
                     NotifyConnectedCountIfChanged();
@@ -299,14 +407,14 @@ namespace QuizEngine.Services
                         return;
                     }
 
-                    if (!string.IsNullOrWhiteSpace(payload.ClientId))
+                    string safeClientId = SanitizeClientId(payload.ClientId);
+                    if (!string.IsNullOrWhiteSpace(safeClientId))
                     {
-                        _recentClients[payload.ClientId.Trim()] = DateTime.UtcNow;
+                        _recentClients[safeClientId] = DateTime.UtcNow;
                         NotifyConnectedCountIfChanged();
                     }
 
-                    string safePlayer = (payload.PlayerName ?? string.Empty).Trim();
-                    if (safePlayer.Length > 28) safePlayer = safePlayer[..28];
+                    string safePlayer = SanitizePlayerName(payload.PlayerName);
 
                     BuzzReceived?.Invoke(payload.TeamId, safePlayer, arrivalTicks);
                     await WriteResponseAsync(stream, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"), ct).ConfigureAwait(false);
@@ -315,14 +423,27 @@ namespace QuizEngine.Services
 
                 await WriteResponseAsync(stream, "404 Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Not found"), ct).ConfigureAwait(false);
             }
-            catch
+            catch (IOException)
             {
+                // Normales Trennen durch Client (Browser-Tab geschlossen / Timeout)
+            }
+            catch (SocketException)
+            {
+                // Normales Netzwerk-Reset durch Client
+            }
+            catch (OperationCanceledException)
+            {
+                // Server wird heruntergefahren
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("BuzzerWebServer", "Unerwarteter Fehler bei Client-Anfrage.", ex);
             }
             finally
             {
                 if (!keepOpenForSse)
                 {
-                    try { tcp.Close(); } catch { }
+                    try { tcp.Close(); } catch { /* best-effort close */ }
                 }
             }
         }
@@ -338,6 +459,7 @@ namespace QuizEngine.Services
                     "Cache-Control: no-cache, no-store\r\n" +
                     "Connection: keep-alive\r\n" +
                     "X-Accel-Buffering: no\r\n" +
+                    "X-Content-Type-Options: nosniff\r\n" +
                     "Access-Control-Allow-Origin: *\r\n\r\n";
 
                 string initialJson;
@@ -359,6 +481,7 @@ namespace QuizEngine.Services
             }
             catch
             {
+                // SSE-Verbindung vom Client beendet
             }
             finally
             {
@@ -406,9 +529,9 @@ namespace QuizEngine.Services
         {
             if (_sseClients.TryRemove(id, out var client))
             {
-                try { client.Stream.Close(); } catch { }
-                try { client.Client.Close(); } catch { }
-                try { client.WriteLock.Dispose(); } catch { }
+                try { client.Stream.Close(); } catch { /* best-effort close */ }
+                try { client.Client.Close(); } catch { /* best-effort close */ }
+                try { client.WriteLock.Dispose(); } catch { /* best-effort dispose */ }
             }
         }
 
@@ -513,19 +636,32 @@ namespace QuizEngine.Services
             return -1;
         }
 
-        private static async Task WriteResponseAsync(NetworkStream stream, string status, string contentType, byte[] body, CancellationToken ct)
+        private static async Task WriteResponseAsync(
+            NetworkStream stream,
+            string status,
+            string contentType,
+            byte[] body,
+            CancellationToken ct,
+            string? cspHeader = null)
         {
-            string headers =
-                $"HTTP/1.1 {status}\r\n" +
-                $"Content-Type: {contentType}\r\n" +
-                $"Content-Length: {body.Length}\r\n" +
-                "Cache-Control: no-store, no-cache\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
-                "Access-Control-Allow-Headers: Content-Type\r\n" +
-                "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
-                "Connection: close\r\n\r\n";
+            var sb = new StringBuilder();
+            sb.Append($"HTTP/1.1 {status}\r\n");
+            sb.Append($"Content-Type: {contentType}\r\n");
+            sb.Append($"Content-Length: {body.Length}\r\n");
+            sb.Append("Cache-Control: no-store, no-cache\r\n");
+            sb.Append("X-Content-Type-Options: nosniff\r\n");
+            sb.Append("X-Frame-Options: DENY\r\n");
+            sb.Append("Referrer-Policy: no-referrer\r\n");
+            if (!string.IsNullOrWhiteSpace(cspHeader))
+            {
+                sb.Append($"Content-Security-Policy: {cspHeader}\r\n");
+            }
+            sb.Append("Access-Control-Allow-Origin: *\r\n");
+            sb.Append("Access-Control-Allow-Headers: Content-Type\r\n");
+            sb.Append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
+            sb.Append("Connection: close\r\n\r\n");
 
-            byte[] headerBytes = Encoding.ASCII.GetBytes(headers);
+            byte[] headerBytes = Encoding.ASCII.GetBytes(sb.ToString());
             await stream.WriteAsync(headerBytes, ct).ConfigureAwait(false);
             if (body.Length > 0)
             {
@@ -566,8 +702,9 @@ namespace QuizEngine.Services
                 }
                 if (!string.IsNullOrEmpty(fallback)) return fallback;
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("BuzzerWebServer", "LAN-IP konnte nicht ermittelt werden.", ex);
             }
             return "127.0.0.1";
         }
@@ -577,13 +714,52 @@ namespace QuizEngine.Services
             Stop();
         }
 
-        // Modernes, blitzschnelles Mobile- & Desktop-Buzzer-UI (100% eigenständig, kein CDN nötig)
+        private const string BuzzerManifestJson = """
+{
+  "name": "QuizEngine Live Buzzer",
+  "short_name": "QuizBuzzer",
+  "description": "Echtzeit-Buzzer für QuizEngine Live-Shows",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080c16",
+  "theme_color": "#080c16",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
+""";
+
+        private const string BuzzerIconSvg = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="g" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </radialGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#080c16"/>
+  <circle cx="64" cy="64" r="46" fill="url(#g)" stroke="#7dd3fc" stroke-width="5"/>
+  <text x="64" y="75" text-anchor="middle" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="34" font-weight="900">QE</text>
+</svg>
+""";
+
+        // Modernes, XSS-sicheres Mobile- & Desktop-Buzzer-UI (100% eigenständig, CSP-gehärtet, PWA-fähig)
         private const string BuzzerClientHtml = """
 <!DOCTYPE html>
 <html lang="de">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#080c16" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
 <title>QuizEngine – Live Buzzer</title>
 <style>
   :root { --bg: #080c16; --card: #101728; --border: #23304d; --text: #f1f5f9; --muted: #8b9bb8; --accent: #38bdf8; }
@@ -596,11 +772,27 @@ namespace QuizEngine.Services
   .wrap { width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 14px; }
   .header {
     background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-    padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
   }
   .title { font-weight: 900; font-size: 16px; letter-spacing: .3px; }
   .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .pill { font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: #14223b; color: #7dd3fc; border: 1px solid #28456e; }
+  .pills { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+  .pill { font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: #14223b; color: #7dd3fc; border: 1px solid #28456e; white-space: nowrap; }
+  .pill.ok { background: #0c2922; color: #6ee7b7; border-color: #166534; }
+  .pill.warn { background: #2e200c; color: #fcd34d; border-color: #92400e; }
+  .pill.err { background: #33111c; color: #fda4af; border-color: #9f1239; }
+  .wake-pill { font-size: 10px; font-weight: 700; color: #94a3b8; display: none; }
+  .wake-pill.active { display: inline-block; color: #fde68a; }
+  .reconnect-banner {
+    display: none; background: #31111d; border: 1px solid #f43f5e; color: #fecdd3;
+    border-radius: 13px; padding: 10px 13px; font-size: 12.5px; font-weight: 700;
+    justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .reconnect-banner.show { display: flex; }
+  .reconnect-btn {
+    background: #be123c; color: #fff; border: 0; border-radius: 8px;
+    padding: 6px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer; flex-shrink: 0;
+  }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
   label { display: block; font-size: 11px; font-weight: 800; color: var(--muted); letter-spacing: .5px; margin-bottom: 6px; text-transform: uppercase; }
   input[type=text] {
@@ -615,6 +807,7 @@ namespace QuizEngine.Services
     display: flex; align-items: center; gap: 9px; transition: transform .08s, border-color .15s;
   }
   .team-btn:active { transform: scale(.97); }
+  .team-score { font-size: 11px; color: #94a3b8; font-weight: 600; }
   .dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
   .buzzer-zone { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 12px 6px; }
   .status-banner {
@@ -646,6 +839,7 @@ namespace QuizEngine.Services
     display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
     border-radius: 10px; background: #0a101d; border: 1px solid #1d2a44; font-size: 13px; font-weight: 700;
   }
+  .q-delta { color: #7dd3fc; }
   .change-btn {
     background: transparent; border: 1px solid #2a3958; color: #94a3b8; border-radius: 10px;
     padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
@@ -660,12 +854,20 @@ namespace QuizEngine.Services
       <div class="title" id="showTitle">QuizEngine</div>
       <div class="sub" id="questionInfo">Verbinde mit Regie…</div>
     </div>
-    <div class="pill" id="connPill">● Online</div>
+    <div class="pills">
+      <div class="pill" id="connPill">● Verbinde…</div>
+      <div class="wake-pill" id="wakePill">☀ Bildschirm wach</div>
+    </div>
+  </div>
+
+  <div class="reconnect-banner" id="reconnectBanner">
+    <span>⚠ Verbindung unterbrochen – versuche erneut…</span>
+    <button class="reconnect-btn" id="reconnectBtn" type="button">Neu verbinden</button>
   </div>
 
   <div class="card" id="setupCard">
     <label for="nameInput">Dein Name (optional)</label>
-    <input id="nameInput" type="text" maxlength="24" placeholder="z. B. Max" />
+    <input id="nameInput" type="text" maxlength="28" placeholder="z. B. Max" />
     <label>Wähle dein Team</label>
     <div class="teams" id="teamList"></div>
   </div>
@@ -676,12 +878,12 @@ namespace QuizEngine.Services
         <span class="dot" id="myDot"></span>
         <span id="myTeamName">Team</span>
       </div>
-      <button class="change-btn" id="changeTeamBtn">Team wechseln</button>
+      <button class="change-btn" id="changeTeamBtn" type="button">Team wechseln</button>
     </div>
 
     <div class="status-banner" id="statusBanner">Warte auf Freigabe…</div>
 
-    <button class="buzz-btn" id="buzzBtn" disabled>
+    <button class="buzz-btn" id="buzzBtn" type="button" aria-label="BUZZER" disabled>
       <span id="buzzLabel">GESPERRT</span>
       <small id="buzzSub">Leertaste oder Tippen</small>
     </button>
@@ -690,205 +892,332 @@ namespace QuizEngine.Services
     <div class="hint">Tipp: Auf dem PC kannst du auch direkt die <b>Leertaste</b> drücken!</div>
   </div>
 </div>
-
-<script>
-const clientId = localStorage.getItem('qz_cid') || (Math.random().toString(36).slice(2) + Date.now().toString(36));
-localStorage.setItem('qz_cid', clientId);
-let selectedTeamId = parseInt(localStorage.getItem('qz_tid') || '0', 10) || 0;
-let playerName = localStorage.getItem('qz_name') || '';
-let state = null;
-let audioCtx = null;
-
-const nameInput = document.getElementById('nameInput');
-nameInput.value = playerName;
-nameInput.addEventListener('input', () => {
-  playerName = nameInput.value.trim();
-  localStorage.setItem('qz_name', playerName);
-});
-
-function playClickTone(freq) {
-  try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    const o = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    g.gain.setValueAtTime(0.18, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
-    o.connect(g); g.connect(audioCtx.destination);
-    o.start(); o.stop(audioCtx.currentTime + 0.16);
-  } catch {}
-}
-
-async function sendJoin() {
-  try {
-    const r = await fetch('/api/join', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clientId, teamId: selectedTeamId, playerName })
-    });
-    if (r.ok) render(await r.json());
-  } catch {}
-}
-
-async function triggerBuzz() {
-  if (!state || !selectedTeamId) return;
-  const me = state.teams.find(t => t.id === selectedTeamId);
-  if (!state.isArmed || !me || me.isLockedOut) return;
-  if (state.queue && state.queue.some(q => q.teamId === selectedTeamId)) return;
-
-  playClickTone(880);
-  if (navigator.vibrate) navigator.vibrate(40);
-  try {
-    await fetch('/api/buzz', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clientId, teamId: selectedTeamId, playerName })
-    });
-  } catch {}
-}
-
-document.getElementById('buzzBtn').addEventListener('pointerdown', e => {
-  e.preventDefault();
-  triggerBuzz();
-});
-document.addEventListener('keydown', e => {
-  if (e.code === 'Space' && document.activeElement !== nameInput && selectedTeamId > 0) {
-    e.preventDefault();
-    triggerBuzz();
-  }
-});
-document.getElementById('changeTeamBtn').addEventListener('click', () => {
-  selectedTeamId = 0;
-  localStorage.removeItem('qz_tid');
-  if (state) render(state);
-});
-
-function render(s) {
-  state = s;
-  document.getElementById('showTitle').textContent = s.showTitle || 'QuizEngine';
-  document.getElementById('questionInfo').textContent =
-    s.phase === 'Question' && s.categoryTitle
-      ? `${s.categoryTitle} · ${s.activePoints} Punkte`
-      : `Phase: ${s.phase} · ${s.connectedPlayers || 1} verbunden`;
-
-  const teamList = document.getElementById('teamList');
-  teamList.innerHTML = '';
-  (s.teams || []).forEach(t => {
-    const b = document.createElement('button');
-    b.className = 'team-btn';
-    b.style.borderColor = t.colorHex;
-    b.innerHTML = `<span class="dot" style="background:${t.colorHex}"></span><div><div>${escapeHtml(t.name)}</div><div style="font-size:11px;color:#94a3b8">${t.score} Pkt</div></div>`;
-    b.onclick = () => {
-      selectedTeamId = t.id;
-      localStorage.setItem('qz_tid', String(t.id));
-      sendJoin();
-      render(state);
-    };
-    teamList.appendChild(b);
-  });
-
-  const me = (s.teams || []).find(t => t.id === selectedTeamId);
-  if (!me) {
-    document.getElementById('setupCard').style.display = 'block';
-    document.getElementById('buzzerCard').style.display = 'none';
-    return;
-  }
-
-  document.getElementById('setupCard').style.display = 'none';
-  document.getElementById('buzzerCard').style.display = 'flex';
-  document.getElementById('myDot').style.background = me.colorHex;
-  document.getElementById('myTeamName').textContent = `${me.name} (${me.score} Pkt)`;
-
-  const banner = document.getElementById('statusBanner');
-  const btn = document.getElementById('buzzBtn');
-  const label = document.getElementById('buzzLabel');
-  const sub = document.getElementById('buzzSub');
-  btn.style.setProperty('--team-color', me.colorHex);
-
-  const alreadyBuzzed = (s.queue || []).some(q => q.teamId === me.id);
-  const canBuzz = s.isArmed && !me.isLockedOut && !alreadyBuzzed;
-
-  banner.className = 'status-banner';
-  btn.classList.toggle('armed', canBuzz);
-  btn.disabled = !canBuzz;
-
-  if (me.isLockedOut) {
-    banner.classList.add('lockedout');
-    banner.textContent = '🚫 Für diese Frage gesperrt (Fehlversuch)';
-    label.textContent = 'GESPERRT';
-    sub.textContent = 'Nächste Frage abwarten';
-  } else if (s.hasWinner && s.winnerTeamId === me.id) {
-    banner.classList.add('winner');
-    banner.style.borderColor = me.colorHex;
-    banner.textContent = '🔔 IHR HABT GEBUZZERT (#1)!';
-    label.textContent = 'GEBUZZERT!';
-    sub.textContent = 'Jetzt antworten!';
-  } else if (s.hasWinner) {
-    banner.classList.add('winner');
-    banner.style.borderColor = s.winnerColorHex || '#38bdf8';
-    const who = s.winnerPlayerName ? `${s.winnerTeamName} (${s.winnerPlayerName})` : s.winnerTeamName;
-    banner.textContent = `🔔 ${who} war zuerst!`;
-    label.textContent = alreadyBuzzed ? 'IN WARTELISTE' : (canBuzz ? 'BUZZER!' : 'GESPERRT');
-    sub.textContent = alreadyBuzzed ? 'Zeit gemessen' : (canBuzz ? 'Noch schnell einreihen' : 'Warte auf Host');
-  } else if (s.isArmed && s.isStealRound) {
-    banner.classList.add('steal');
-    banner.textContent = '⚡ ABSTAUBER-RUNDE OFFEN – JETZT KLAUEN!';
-    label.textContent = 'KLAUEN!';
-    sub.textContent = 'Leertaste oder Tippen';
-  } else if (s.isArmed) {
-    banner.classList.add('armed');
-    banner.textContent = '⚡ BUZZER FREI – SCHNELL DRÜCKEN!';
-    label.textContent = 'BUZZER!';
-    sub.textContent = 'Leertaste oder Tippen';
-  } else {
-    banner.textContent = s.phase === 'Question' ? '🔒 Buzzer aktuell gesperrt' : '⏳ Warte auf nächste Buzzer-Runde…';
-    label.textContent = 'BEREIT';
-    sub.textContent = 'Wird automatisch freigegeben';
-  }
-
-  const qBox = document.getElementById('queueBox');
-  qBox.innerHTML = '';
-  (s.queue || []).forEach(q => {
-    const row = document.createElement('div');
-    row.className = 'q-item';
-    const delta = q.order === 1 ? '⚡ #1' : `+${q.deltaSeconds.toFixed(2)}s`;
-    const who = q.playerName ? `${q.teamName} (${q.playerName})` : q.teamName;
-    row.innerHTML = `<span>#${q.order} ${escapeHtml(who)}</span><span style="color:#7dd3fc">${delta}</span>`;
-    qBox.appendChild(row);
-  });
-}
-
-function escapeHtml(s) {
-  return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-}
-
-function connectSse() {
-  try {
-    const es = new EventSource('/events');
-    es.onopen = () => {
-      document.getElementById('connPill').textContent = '● Live';
-      sendJoin();
-    };
-    es.onmessage = ev => {
-      try { render(JSON.parse(ev.data)); } catch {}
-    };
-    es.onerror = () => {
-      document.getElementById('connPill').textContent = '● Reconnect…';
-    };
-  } catch {}
-}
-
-setInterval(async () => {
-  try {
-    const r = await fetch('/api/state', { cache: 'no-store' });
-    if (r.ok) render(await r.json());
-  } catch {}
-}, 4000);
-
-connectSse();
-sendJoin();
-</script>
+<script src="/app.js" defer></script>
 </body>
 </html>
+""";
+
+        // Ausgelagertes Client-Script (erlaubt striktes CSP "script-src 'self'", keinerlei innerHTML-Aufrufe)
+        private const string BuzzerClientJs = """
+(() => {
+  'use strict';
+
+  const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+  function safeColor(hex) {
+    return typeof hex === 'string' && HEX_COLOR_RE.test(hex.trim()) ? hex.trim() : '#38bdf8';
+  }
+
+  const clientId = localStorage.getItem('qz_cid') || (Math.random().toString(36).slice(2) + Date.now().toString(36));
+  localStorage.setItem('qz_cid', clientId);
+
+  let selectedTeamId = parseInt(localStorage.getItem('qz_tid') || '0', 10) || 0;
+  const queryName = new URLSearchParams(window.location.search).get('name');
+  let playerName = (queryName && queryName.trim()) ? queryName.trim().slice(0, 28) : (localStorage.getItem('qz_name') || '').slice(0, 28);
+  if (playerName) localStorage.setItem('qz_name', playerName);
+
+  let state = null;
+  let audioCtx = null;
+  let eventSource = null;
+  let wakeLock = null;
+  let lastLatencyMs = null;
+  let isConnected = false;
+
+  const nameInput = document.getElementById('nameInput');
+  const connPill = document.getElementById('connPill');
+  const wakePill = document.getElementById('wakePill');
+  const reconnectBanner = document.getElementById('reconnectBanner');
+
+  nameInput.value = playerName;
+  nameInput.addEventListener('input', () => {
+    playerName = nameInput.value.trim().slice(0, 28);
+    localStorage.setItem('qz_name', playerName);
+  });
+
+  function updateConnectionUi(online) {
+    isConnected = online;
+    connPill.classList.remove('ok', 'warn', 'err');
+    if (!online) {
+      connPill.classList.add('err');
+      connPill.textContent = '● Offline';
+      reconnectBanner.classList.add('show');
+      return;
+    }
+
+    reconnectBanner.classList.remove('show');
+    if (typeof lastLatencyMs === 'number') {
+      connPill.classList.add(lastLatencyMs < 150 ? 'ok' : 'warn');
+      connPill.textContent = `● Live · ${lastLatencyMs} ms`;
+    } else {
+      connPill.classList.add('ok');
+      connPill.textContent = '● Live';
+    }
+  }
+
+  async function requestWakeLock() {
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    try {
+      if (wakeLock && !wakeLock.released) return;
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakePill.classList.add('active');
+      wakeLock.addEventListener('release', () => {
+        wakePill.classList.remove('active');
+      });
+    } catch {
+      wakePill.classList.remove('active');
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      requestWakeLock();
+      measureLatencyAndSync();
+    }
+  });
+
+  function playClickTone(freq) {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      g.gain.setValueAtTime(0.18, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
+      o.connect(g);
+      g.connect(audioCtx.destination);
+      o.start();
+      o.stop(audioCtx.currentTime + 0.16);
+    } catch {}
+  }
+
+  async function sendJoin() {
+    try {
+      const r = await fetch('/api/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId, teamId: selectedTeamId, playerName })
+      });
+      if (r.ok) {
+        updateConnectionUi(true);
+        render(await r.json());
+      }
+    } catch {
+      updateConnectionUi(false);
+    }
+  }
+
+  async function triggerBuzz() {
+    requestWakeLock();
+    if (!state || !selectedTeamId) return;
+    const me = (state.teams || []).find(t => t.id === selectedTeamId);
+    if (!state.isArmed || !me || me.isLockedOut) return;
+    if (state.queue && state.queue.some(q => q.teamId === selectedTeamId)) return;
+
+    playClickTone(880);
+    if (navigator.vibrate) navigator.vibrate(40);
+    try {
+      await fetch('/api/buzz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId, teamId: selectedTeamId, playerName })
+      });
+    } catch {
+      updateConnectionUi(false);
+    }
+  }
+
+  document.getElementById('buzzBtn').addEventListener('pointerdown', e => {
+    e.preventDefault();
+    triggerBuzz();
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && document.activeElement !== nameInput && selectedTeamId > 0) {
+      e.preventDefault();
+      triggerBuzz();
+    }
+  });
+
+  document.getElementById('changeTeamBtn').addEventListener('click', () => {
+    selectedTeamId = 0;
+    localStorage.removeItem('qz_tid');
+    if (state) render(state);
+  });
+
+  document.getElementById('reconnectBtn').addEventListener('click', () => {
+    connectSse();
+    measureLatencyAndSync();
+  });
+
+  function render(s) {
+    state = s;
+    document.getElementById('showTitle').textContent = s.showTitle || 'QuizEngine';
+    document.getElementById('questionInfo').textContent =
+      s.phase === 'Question' && s.categoryTitle
+        ? `${s.categoryTitle} · ${s.activePoints} Punkte`
+        : `Phase: ${s.phase} · ${s.connectedPlayers || 1} verbunden`;
+
+    const teamList = document.getElementById('teamList');
+    teamList.replaceChildren();
+    (s.teams || []).forEach(t => {
+      const color = safeColor(t.colorHex);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'team-btn';
+      btn.style.borderColor = color;
+
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.style.background = color;
+
+      const textWrap = document.createElement('div');
+      const nameEl = document.createElement('div');
+      nameEl.textContent = t.name || 'Team';
+      const scoreEl = document.createElement('div');
+      scoreEl.className = 'team-score';
+      scoreEl.textContent = `${t.score} Pkt`;
+
+      textWrap.appendChild(nameEl);
+      textWrap.appendChild(scoreEl);
+      btn.appendChild(dot);
+      btn.appendChild(textWrap);
+
+      btn.addEventListener('click', () => {
+        selectedTeamId = t.id;
+        localStorage.setItem('qz_tid', String(t.id));
+        requestWakeLock();
+        sendJoin();
+        render(state);
+      });
+      teamList.appendChild(btn);
+    });
+
+    const me = (s.teams || []).find(t => t.id === selectedTeamId);
+    if (!me) {
+      document.getElementById('setupCard').style.display = 'block';
+      document.getElementById('buzzerCard').style.display = 'none';
+      return;
+    }
+
+    const myColor = safeColor(me.colorHex);
+    document.getElementById('setupCard').style.display = 'none';
+    document.getElementById('buzzerCard').style.display = 'flex';
+    document.getElementById('myDot').style.background = myColor;
+    document.getElementById('myTeamName').textContent = `${me.name} (${me.score} Pkt)`;
+    requestWakeLock();
+
+    const banner = document.getElementById('statusBanner');
+    const btn = document.getElementById('buzzBtn');
+    const label = document.getElementById('buzzLabel');
+    const sub = document.getElementById('buzzSub');
+    btn.style.setProperty('--team-color', myColor);
+
+    const alreadyBuzzed = (s.queue || []).some(q => q.teamId === me.id);
+    const canBuzz = s.isArmed && !me.isLockedOut && !alreadyBuzzed;
+
+    banner.className = 'status-banner';
+    banner.style.borderColor = '';
+    btn.classList.toggle('armed', canBuzz);
+    btn.disabled = !canBuzz;
+
+    if (me.isLockedOut) {
+      banner.classList.add('lockedout');
+      banner.textContent = '🚫 Für diese Frage gesperrt (Fehlversuch)';
+      label.textContent = 'GESPERRT';
+      sub.textContent = 'Nächste Frage abwarten';
+    } else if (s.hasWinner && s.winnerTeamId === me.id) {
+      banner.classList.add('winner');
+      banner.style.borderColor = myColor;
+      banner.textContent = '🔔 IHR HABT GEBUZZERT (#1)!';
+      label.textContent = 'GEBUZZERT!';
+      sub.textContent = 'Jetzt antworten!';
+    } else if (s.hasWinner) {
+      banner.classList.add('winner');
+      banner.style.borderColor = safeColor(s.winnerColorHex);
+      const who = s.winnerPlayerName ? `${s.winnerTeamName} (${s.winnerPlayerName})` : s.winnerTeamName;
+      banner.textContent = `🔔 ${who} war zuerst!`;
+      label.textContent = alreadyBuzzed ? 'IN WARTELISTE' : (canBuzz ? 'BUZZER!' : 'GESPERRT');
+      sub.textContent = alreadyBuzzed ? 'Zeit gemessen' : (canBuzz ? 'Noch schnell einreihen' : 'Warte auf Host');
+    } else if (s.isArmed && s.isStealRound) {
+      banner.classList.add('steal');
+      banner.textContent = '⚡ ABSTAUBER-RUNDE OFFEN – JETZT KLAUEN!';
+      label.textContent = 'KLAUEN!';
+      sub.textContent = 'Leertaste oder Tippen';
+    } else if (s.isArmed) {
+      banner.classList.add('armed');
+      banner.textContent = '⚡ BUZZER FREI – SCHNELL DRÜCKEN!';
+      label.textContent = 'BUZZER!';
+      sub.textContent = 'Leertaste oder Tippen';
+    } else {
+      banner.textContent = s.phase === 'Question' ? '🔒 Buzzer aktuell gesperrt' : '⏳ Warte auf nächste Buzzer-Runde…';
+      label.textContent = 'BEREIT';
+      sub.textContent = 'Wird automatisch freigegeben';
+    }
+
+    const qBox = document.getElementById('queueBox');
+    qBox.replaceChildren();
+    (s.queue || []).forEach(q => {
+      const row = document.createElement('div');
+      row.className = 'q-item';
+      const delta = q.order === 1 ? '⚡ #1' : `+${Number(q.deltaSeconds || 0).toFixed(2)}s`;
+      const who = q.playerName ? `${q.teamName} (${q.playerName})` : q.teamName;
+
+      const left = document.createElement('span');
+      left.textContent = `#${q.order} ${who}`;
+      const right = document.createElement('span');
+      right.className = 'q-delta';
+      right.textContent = delta;
+
+      row.appendChild(left);
+      row.appendChild(right);
+      qBox.appendChild(row);
+    });
+  }
+
+  function connectSse() {
+    try {
+      if (eventSource) {
+        try { eventSource.close(); } catch {}
+      }
+      eventSource = new EventSource('/events');
+      eventSource.onopen = () => {
+        updateConnectionUi(true);
+        sendJoin();
+      };
+      eventSource.onmessage = ev => {
+        try {
+          updateConnectionUi(true);
+          render(JSON.parse(ev.data));
+        } catch {}
+      };
+      eventSource.onerror = () => {
+        updateConnectionUi(false);
+      };
+    } catch {
+      updateConnectionUi(false);
+    }
+  }
+
+  async function measureLatencyAndSync() {
+    const start = performance.now();
+    try {
+      const r = await fetch('/api/state', { cache: 'no-store' });
+      if (r.ok) {
+        lastLatencyMs = Math.max(1, Math.round(performance.now() - start));
+        updateConnectionUi(true);
+        render(await r.json());
+      } else {
+        updateConnectionUi(false);
+      }
+    } catch {
+      updateConnectionUi(false);
+    }
+  }
+
+  setInterval(measureLatencyAndSync, 5000);
+  connectSse();
+  measureLatencyAndSync();
+})();
 """;
     }
 }

@@ -7,8 +7,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using QuizEngine.Models;
 
 namespace QuizEngine.Services
@@ -95,8 +98,31 @@ namespace QuizEngine.Services
             return package;
         }
 
-        // Exportiert Quiz + alle referenzierten Medien als portables .zip-Paket (ohne Original-Paket zu verändern)
+        private const string ImportCompleteMarkerFile = ".qe_import_ok";
+
+        // Exportiert Quiz + alle referenzierten Medien als portables .qez/.zip-Paket (synchron für bestehende Aufrufer & Tests)
         public int ExportPackageAsZip(QuizPackage package, IEnumerable<Team> teams, string zipFilePath)
+        {
+            var (exportJson, mediaMap) = PrepareZipExportSnapshot(package, teams);
+            return WriteZipArchiveCore(exportJson, mediaMap, zipFilePath, progress: null, CancellationToken.None);
+        }
+
+        // Asynchroner, UI-freier Export inkl. Byte-genauem Fortschritt & Abbruch-Unterstützung (K1 / L1)
+        public Task<int> ExportPackageAsZipAsync(
+            QuizPackage package,
+            IEnumerable<Team> teams,
+            string zipFilePath,
+            IProgress<double>? progress = null,
+            CancellationToken ct = default)
+        {
+            // Snapshot synchron auf dem Aufrufer-Thread erstellen, damit spätere UI-Änderungen keine Race Conditions auslösen
+            var (exportJson, mediaMap) = PrepareZipExportSnapshot(package, teams);
+            return Task.Run(() => WriteZipArchiveCore(exportJson, mediaMap, zipFilePath, progress, ct), ct);
+        }
+
+        private static (string ExportJson, Dictionary<string, string> MediaMap) PrepareZipExportSnapshot(
+            QuizPackage package,
+            IEnumerable<Team> teams)
         {
             string rawJson = JsonSerializer.Serialize(package, JsonOptions);
             var exportPkg = JsonSerializer.Deserialize<QuizPackage>(rawJson, JsonOptions) ?? new QuizPackage();
@@ -108,7 +134,6 @@ namespace QuizEngine.Services
 
             var mediaMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var usedZipNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            int mediaCount = 0;
 
             string MapMedia(string path)
             {
@@ -125,7 +150,6 @@ namespace QuizEngine.Services
                 }
 
                 mediaMap[path] = candidate;
-                mediaCount++;
                 return candidate;
             }
 
@@ -144,33 +168,199 @@ namespace QuizEngine.Services
                     tile.RevealImagePath = MapMedia(tile.RevealImagePath);
             }
 
+            return (JsonSerializer.Serialize(exportPkg, JsonOptions), mediaMap);
+        }
+
+        private static int WriteZipArchiveCore(
+            string exportJson,
+            Dictionary<string, string> mediaMap,
+            string zipFilePath,
+            IProgress<double>? progress,
+            CancellationToken ct)
+        {
+            string? dir = Path.GetDirectoryName(zipFilePath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
             string tempZip = zipFilePath + ".tmp";
             if (File.Exists(tempZip)) File.Delete(tempZip);
 
+            long totalBytes = Encoding.UTF8.GetByteCount(exportJson);
+            foreach (string srcPath in mediaMap.Keys)
+            {
+                try { totalBytes += new FileInfo(srcPath).Length; } catch { /* ignore stat race */ }
+            }
+            if (totalBytes <= 0) totalBytes = 1;
+
+            long writtenBytes = 0;
+            byte[] buffer = new byte[81920];
+
             try
             {
+                ct.ThrowIfCancellationRequested();
+                progress?.Report(0.0);
+
                 using (var archive = ZipFile.Open(tempZip, ZipArchiveMode.Create))
                 {
                     var jsonEntry = archive.CreateEntry("quiz.json", CompressionLevel.Optimal);
                     using (var writer = new StreamWriter(jsonEntry.Open(), Encoding.UTF8))
                     {
-                        writer.Write(JsonSerializer.Serialize(exportPkg, JsonOptions));
+                        writer.Write(exportJson);
                     }
+                    writtenBytes += Encoding.UTF8.GetByteCount(exportJson);
+                    progress?.Report(Math.Clamp((double)writtenBytes / totalBytes, 0.0, 0.99));
 
                     foreach (var kv in mediaMap)
                     {
-                        archive.CreateEntryFromFile(kv.Key, kv.Value, CompressionLevel.NoCompression);
+                        ct.ThrowIfCancellationRequested();
+                        var mediaEntry = archive.CreateEntry(kv.Value, CompressionLevel.NoCompression);
+                        using var src = new FileStream(kv.Key, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        using var dst = mediaEntry.Open();
+                        int read;
+                        while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            dst.Write(buffer, 0, read);
+                            writtenBytes += read;
+                            progress?.Report(Math.Clamp((double)writtenBytes / totalBytes, 0.0, 0.99));
+                        }
                     }
                 }
 
+                ct.ThrowIfCancellationRequested();
                 File.Move(tempZip, zipFilePath, overwrite: true);
-                return mediaCount;
+                progress?.Report(1.0);
+                return mediaMap.Count;
             }
             catch
             {
-                try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
+                try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { /* best-effort temp cleanup */ }
                 throw;
             }
+        }
+
+        public static string ComputeFileShortSha256(string filePath, int hexLength = 12)
+        {
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            byte[] hash = SHA256.HashData(fs);
+            string fullHex = Convert.ToHexString(hash).ToLowerInvariant();
+            int len = Math.Clamp(hexLength, 6, fullHex.Length);
+            return fullHex[..len];
+        }
+
+        // K2: Deterministischer Import-Ordner pro Paket-Hash (keine Duplikate bei wiederholtem Öffnen)
+        public (QuizPackage Package, string ExtractedJsonPath, bool ReusedExisting) ImportPackageFromZipCached(
+            string zipFilePath,
+            string importedRootDirectory)
+        {
+            Directory.CreateDirectory(importedRootDirectory);
+            string shortHash = ComputeFileShortSha256(zipFilePath, 12);
+            string safeBaseName = SanitizeFolderSegment(Path.GetFileNameWithoutExtension(zipFilePath));
+            string targetDirectory = Path.Combine(importedRootDirectory, $"{safeBaseName}_{shortHash}");
+            string markerPath = Path.Combine(targetDirectory, ImportCompleteMarkerFile);
+
+            if (Directory.Exists(targetDirectory) && File.Exists(markerPath))
+            {
+                string? existingJson = FindQuizJsonInDirectory(targetDirectory);
+                if (!string.IsNullOrEmpty(existingJson))
+                {
+                    try
+                    {
+                        var cachedPackage = LoadPackage(existingJson);
+                        try { File.SetLastWriteTimeUtc(markerPath, DateTime.UtcNow); } catch { /* best-effort LRU touch */ }
+                        AppLog.Info("QuizStorage", $"Paket aus Import-Cache wiederverwendet: {Path.GetFileName(targetDirectory)}");
+                        return (cachedPackage, existingJson, true);
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLog.Warn("QuizStorage", $"Gecachter Import '{Path.GetFileName(targetDirectory)}' war beschädigt – entpacke neu.", ex);
+                    }
+                }
+            }
+
+            var (pkg, jsonPath) = ImportPackageFromZip(zipFilePath, targetDirectory);
+            try { File.WriteAllText(markerPath, DateTime.UtcNow.ToString("O")); } catch { /* best-effort marker */ }
+            AppLog.Info("QuizStorage", $"Paket neu entpackt nach: {Path.GetFileName(targetDirectory)}");
+            return (pkg, jsonPath, false);
+        }
+
+        // K2: Räumt ungenutzte entpackte Import-Ordner nach maxAge (Standard: 30 Tage) automatisch auf
+        public static int CleanupStaleImportedArchives(
+            string importedRootDirectory,
+            TimeSpan maxAge,
+            string? activeDirectoryToKeep = null)
+        {
+            if (string.IsNullOrWhiteSpace(importedRootDirectory) || !Directory.Exists(importedRootDirectory))
+                return 0;
+
+            string? normalizedKeep = string.IsNullOrWhiteSpace(activeDirectoryToKeep)
+                ? null
+                : Path.GetFullPath(activeDirectoryToKeep).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            DateTime cutoffUtc = DateTime.UtcNow - maxAge;
+            int removed = 0;
+
+            try
+            {
+                foreach (string dir in Directory.GetDirectories(importedRootDirectory))
+                {
+                    string fullDir = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    if (normalizedKeep != null && string.Equals(fullDir, normalizedKeep, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    DateTime lastUsedUtc = GetImportFolderLastUsedUtc(dir);
+                    if (lastUsedUtc >= cutoffUtc) continue;
+
+                    try
+                    {
+                        Directory.Delete(dir, recursive: true);
+                        removed++;
+                        AppLog.Info("QuizStorage", $"Veralteten Import-Ordner aufgeräumt (> {(int)maxAge.TotalDays} Tage): {Path.GetFileName(dir)}");
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLog.Warn("QuizStorage", $"Alter Import-Ordner '{Path.GetFileName(dir)}' konnte nicht gelöscht werden.", ex);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("QuizStorage", "Aufräumen alter Import-Ordner fehlgeschlagen.", ex);
+            }
+
+            return removed;
+        }
+
+        private static DateTime GetImportFolderLastUsedUtc(string directory)
+        {
+            string marker = Path.Combine(directory, ImportCompleteMarkerFile);
+            if (File.Exists(marker)) return File.GetLastWriteTimeUtc(marker);
+
+            string? json = FindQuizJsonInDirectory(directory);
+            if (!string.IsNullOrEmpty(json)) return File.GetLastWriteTimeUtc(json);
+
+            return Directory.GetLastWriteTimeUtc(directory);
+        }
+
+        private static string? FindQuizJsonInDirectory(string directory)
+        {
+            string exact = Path.Combine(directory, "quiz.json");
+            if (File.Exists(exact)) return exact;
+            return Directory.GetFiles(directory, "*.quiz", SearchOption.TopDirectoryOnly).FirstOrDefault()
+                   ?? Directory.GetFiles(directory, "*.json", SearchOption.TopDirectoryOnly).FirstOrDefault();
+        }
+
+        private static string SanitizeFolderSegment(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "Quiz";
+            var invalid = Path.GetInvalidFileNameChars();
+            var sb = new StringBuilder(name.Length);
+            foreach (char c in name.Trim())
+            {
+                sb.Append(invalid.Contains(c) || char.IsControl(c) ? '_' : c);
+            }
+            string cleaned = sb.ToString().Trim('_', ' ', '.');
+            if (string.IsNullOrWhiteSpace(cleaned)) cleaned = "Quiz";
+            return cleaned.Length > 40 ? cleaned[..40] : cleaned;
         }
 
         // Entpackt ein portables .zip-Paket sicher (mit Zip-Slip-Schutz & Aufräumen bei Fehler)
@@ -468,8 +658,9 @@ namespace QuizEngine.Services
                     UserSettingsService.LiveSessionFilePath,
                     JsonSerializer.Serialize(snapshot, JsonOptions));
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("QuizStorage", "Live-Session-Snapshot konnte nicht gespeichert werden.", ex);
             }
         }
 
@@ -492,8 +683,9 @@ namespace QuizEngine.Services
                 }
                 return snap;
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("QuizStorage", "Live-Session-Snapshot konnte nicht geladen werden.", ex);
                 return null;
             }
         }
@@ -505,8 +697,9 @@ namespace QuizEngine.Services
                 if (File.Exists(UserSettingsService.LiveSessionFilePath))
                     File.Delete(UserSettingsService.LiveSessionFilePath);
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("QuizStorage", "Live-Session-Datei konnte nicht gelöscht werden.", ex);
             }
         }
 
@@ -657,11 +850,12 @@ namespace QuizEngine.Services
                     .ToList();
                 foreach (var old in oldBackups)
                 {
-                    try { File.Delete(old); } catch { }
+                    try { File.Delete(old); } catch { /* best-effort backup prune */ }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("QuizStorage", "Rotierendes Backup konnte nicht geschrieben werden.", ex);
             }
         }
     }
