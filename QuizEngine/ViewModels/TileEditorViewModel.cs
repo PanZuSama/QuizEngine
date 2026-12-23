@@ -30,6 +30,7 @@ namespace QuizEngine.ViewModels
         private readonly Action _markDirty;
         private readonly Action _syncEditorUi;
         private readonly Action<string, ToastKind, string?, Action?>? _showToast;
+        private readonly Action<string>? _recordUndo;
         private QuestionTile? _clipboardSnapshot;
 
         public bool HasCopiedTile => _clipboardSnapshot != null;
@@ -45,7 +46,8 @@ namespace QuizEngine.ViewModels
             Action<string> setStatus,
             Action markDirty,
             Action syncEditorUi,
-            Action<string, ToastKind, string?, Action?>? showToast = null)
+            Action<string, ToastKind, string?, Action?>? showToast = null,
+            Action<string>? recordUndo = null)
         {
             _getSelectedTile = getSelectedTile;
             _setSelectedTile = setSelectedTile;
@@ -58,6 +60,7 @@ namespace QuizEngine.ViewModels
             _markDirty = markDirty;
             _syncEditorUi = syncEditorUi;
             _showToast = showToast;
+            _recordUndo = recordUndo;
         }
 
         private void NotifyToast(string message, ToastKind kind, string? actionLabel = null, Action? action = null)
@@ -68,6 +71,7 @@ namespace QuizEngine.ViewModels
 
         public void AssignDroppedFile(QuestionTile tile, string filePath)
         {
+            _recordUndo?.Invoke("Datei zuweisen");
             MediaIndex.MarkKnownExists(filePath);
             if (QuestionTile.IsImageExtension(filePath))
             {
@@ -135,6 +139,7 @@ namespace QuizEngine.ViewModels
         {
             if (source == null || target == null || ReferenceEquals(source, target)) return;
 
+            _recordUndo?.Invoke("Kacheln tauschen");
             QuestionTile.SwapContent(source, target);
             _getPackage().ApplyRightmostBonusRule(forceUpdateRightmost: false);
             _setSelectedTile(target);
@@ -166,6 +171,7 @@ namespace QuizEngine.ViewModels
             QuestionTile? backup = null;
             if (hasData)
             {
+                _recordUndo?.Invoke("Kachel leeren");
                 backup = new QuestionTile();
                 backup.CopyContentFrom(tile);
             }
@@ -210,6 +216,7 @@ namespace QuizEngine.ViewModels
         public void PasteTileContent(QuestionTile? target)
         {
             if (target == null || _clipboardSnapshot == null) return;
+            _recordUndo?.Invoke("Kachel einfügen");
             var previous = new QuestionTile();
             previous.CopyContentFrom(target);
 
@@ -233,9 +240,55 @@ namespace QuizEngine.ViewModels
                 });
         }
 
+        // U4: Kachel in die nächste freie Kachel derselben Kategorie (oder des Boards) duplizieren
+        public bool DuplicateTile(QuestionTile? source)
+        {
+            if (source == null) return false;
+            var pkg = _getPackage();
+
+            static bool IsEmpty(QuestionTile t) =>
+                !t.HasAnyQuestionContent && !t.HasAnyRevealMedia && string.IsNullOrWhiteSpace(t.AnswerTitle);
+
+            QuestionTile? target = null;
+            var ownerCat = System.Linq.Enumerable.FirstOrDefault(pkg.Categories, c => c.Questions.Contains(source));
+            if (ownerCat != null)
+            {
+                target = System.Linq.Enumerable.FirstOrDefault(ownerCat.Questions, t => !ReferenceEquals(t, source) && IsEmpty(t));
+            }
+            target ??= System.Linq.Enumerable.FirstOrDefault(pkg.AllTiles, t => !ReferenceEquals(t, source) && IsEmpty(t));
+
+            if (target == null)
+            {
+                NotifyToast("Alle Kacheln sind bereits belegt – nutze Kopieren & Einfügen (Strg+C / Strg+V).", ToastKind.Warning);
+                return false;
+            }
+
+            _recordUndo?.Invoke("Kachel duplizieren");
+            target.CopyContentFrom(source);
+            pkg.ApplyRightmostBonusRule(forceUpdateRightmost: false);
+            _setSelectedTile(target);
+            _markDirty();
+            _syncEditorUi();
+            NotifyToast(
+                $"📄 Kachel dupliziert → {target.Points} Pkt.",
+                ToastKind.Success,
+                "↩ Rückgängig",
+                () =>
+                {
+                    target.ClearContent();
+                    pkg.ApplyRightmostBonusRule(forceUpdateRightmost: false);
+                    _setSelectedTile(source);
+                    _markDirty();
+                    _syncEditorUi();
+                    _setStatus("Duplizieren rückgängig gemacht.");
+                });
+            return true;
+        }
+
         public void ToggleSpecialQuestion(QuestionTile? tile)
         {
             if (tile == null) return;
+            _recordUndo?.Invoke("Sonderfrage umschalten");
             tile.IsSpecialQuestion = !tile.IsSpecialQuestion;
             _getPackage().ApplyRightmostBonusRule(forceUpdateRightmost: false);
             _setSelectedTile(tile);

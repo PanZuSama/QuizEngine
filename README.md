@@ -14,13 +14,18 @@ Ein Fenster dient als aufgeräumte, dunkle **Host-Regie** (inkl. spoilerfreier L
   - **Klassisches Fragen- & Multiple-Choice-Quiz:** Textfragen, A/B/C/D-Optionen mit **TV-Show-Einloggen (1. Klick = Gold-Highlight)**, **Steal-Ausgrauen** bei Fehlversuchen, Antwort-Timer und Excel/CSV-Import.
   - **Show-Mix (Mix-Up / Hybrid):** **Alle Funktionen gleichzeitig** – Audio, sichtbares/stummes Video, Blur-Bild, Fragetext, A/B/C/D und Video-/Audio-/Bild-Auflösung pro Kachel beliebig kombinierbar.
 - **Dynamisches Design-Studio (Ebene 2):**
-  - 7 vorgefertigte Themes + volle Kontrolle über Hintergründe (Einfarbig, Linear-/Radial-Verlauf, eigenes Bild), RGB-/Hex-Farbregler, Kachel-/Header-/Scoreboard-Stile, Schriftarten und Live-3-Tab-Vorschau – sowohl das **Host-/Editor-Fenster** als auch das **Stream-Fenster** übernehmen das Design in Echtzeit.
+  - 7 vorgefertigte Themes + volle Kontrolle über Hintergründe (Einfarbig, Linear-/Radial-Verlauf, eigenes Bild), RGB-/Hex-Farbregler inkl. **WCAG-Kontrastprüfung**, Kachel-/Header-/Scoreboard-Stile, Schriftarten, **portable `.qetheme`-Pakete** und Live-3-Tab-Vorschau – sowohl das **Host-/Editor-Fenster** als auch das **Stream-Fenster** übernehmen das Design in Echtzeit.
+- **Broadcast Stream-Extras & Plattform-Integrationen (v3.0):**
+  - **Stream-Extras:** 1-Klick **Show-Pause / Intermission-Screen**, Logo-/Sponsor-Einblendung, **OBS Chroma-Key-Hintergrund (`#00B140`)** und **90%/80% Broadcast Safe-Area-Guides**.
+  - **OBS Studio WebSocket v5:** Eingebauter Client mit SHA-256-Authentifizierung für automatische Szenenwechsel je Spielphase (`Board`, `Frage`, `Auflösung`, `Pause`).
+  - **Stream Deck / Companion Remote-API:** Token-geschützter lokaler HTTP-Endpunkt (`127.0.0.1:5843`) zur Fernsteuerung aller Show-Aktionen.
+  - **Erweiterbare Fragetyp-Plugins:** Standard, Multiple Choice, **Schätzfrage**, **Sortierfrage** (automatisch gemischt im Stream) & **Hot-Seat**.
 - **Echter Echtzeit-Buzzer & spoilerfreies Antwort-Klauen (Steal):**
-  - **Eingebauter Web-Buzzer-Server** (ohne Admin-Rechte) für Handy & Browser inkl. QR-Code im Stream, Millisekunden-Warteschlange und optionalem **1-Klick Discord-Internet-Link** (Cloudflare Tunnel / Windows OpenSSH).
-  - **Lokale Tastatur-Buzzer** pro Team (`Q`, `P`, `C`, `M`, `U`, `B` – frei anpassbar).
+  - **Eingebauter Web-Buzzer-Server** (ohne Admin-Rechte) für Handy & Browser inkl. QR-Code im Stream, Millisekunden-Warteschlange, WakeLock, Live-Latenz, PWA-Support und optionalem **1-Klick Discord-Internet-Link** (Cloudflare Tunnel / Windows OpenSSH).
+  - **Lokale Tastatur-Buzzer** pro Team (`Q`, `P`, `C`, `M`, `U`, `B` – frei anpassbar) sowie **Windows XInput Gamepad-Buzzer** (Controller 1–4).
   - Buzzer- & Steal-Steuerung nur sichtbar, wenn sie für die Show oder eine Sonderfrage aktiviert wurde.
-- **Flexible Spielregeln & Show-Sicherheit:**
-  - Dynamisches Spielfeld (1–10 Kategorien × 1–10 Fragen), Drag-&-Drop-Kategorien/Kacheln, optionale Bonus-/Minuskategorie als Fixpunkt, Sonderfragen (`×2`, Risiko, Buzzer, Nur 1× Hören), ausgelostes Start-Team, 100-Schritt-Undo, Autosave & Live-Crash-Recovery.
+- **Flexible Spielregeln, Komfort & Show-Sicherheit:**
+  - Dynamisches Spielfeld (1–10 Kategorien × 1–10 Fragen), Drag-&-Drop-Kategorien/Kacheln, **Kachel duplizieren**, **Editor-Undo/Redo (`Strg+Z` / `Strg+Y`)**, **Befehlspalette (`Strg+K`)**, **Demo-Quizze**, klickbarer **Quiz-Check**, **Live-Sprachwechsel (DE/EN)**, ausgelostes Start-Team, Autosave & Live-Crash-Recovery.
 - **Teilbares Dateiformat, Savegames-Ordner & Doppelklick-Öffnen:**
   - **`.qez` (Standard beim Speichern)** – Eine einzige, direkt teilbare Quiz-Datei inkl. aller eingebetteten Audio-, Video- und Bilddateien (kompatibel mit `.zip`).
   - **`.quiz`** – Leichtgewichtige Quiz-Projektdateien (kompatibel mit `.json`).
@@ -52,8 +57,9 @@ Ein Fenster dient als aufgeräumte, dunkle **Host-Regie** (inkl. spoilerfreier L
 | `H` / `Z` | Bilder-Quiz Live-Tipp: Schärfer (`H`) / Rauszoomen (`Z`) |
 | `Esc` | Drawer schließen / Aktive Frage abbrechen |
 | `Alt + ← / →` | Vorherige / nächste Kachel im Editor-Inspector |
-| `Strg + S` / `Strg + ⇧ + S` | Speichern / Speichern unter |
-| `Strg + Z` | Letzte Live-Aktion rückgängig machen |
+| `Strg + K` | **Befehlspalette & Kachel-Schnellsuche** öffnen |
+| `Strg + S` / `Strg + ⇧ + S` | Speichern (`.quiz`) / Speichern unter |
+| `Strg + Z` / `Strg + Y` | Rückgängig / Wiederholen (Editor & Live-Show) |
 | `F11` (im Stream-Fenster) | Randloses 16:9-Vollbild umschalten |
 
 ---

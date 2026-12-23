@@ -115,6 +115,29 @@ namespace QuizEngine.Helpers
             return color;
         }
 
+        // U9: WCAG 2.1 relative Luminanz & Kontrastverhältnis (1:1 bis 21:1)
+        public static double ComputeRelativeLuminance(Color c)
+        {
+            static double Linearize(byte channel)
+            {
+                double s = channel / 255.0;
+                return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+            }
+            return 0.2126 * Linearize(c.R) + 0.7152 * Linearize(c.G) + 0.0722 * Linearize(c.B);
+        }
+
+        public static double ComputeContrastRatio(Color c1, Color c2)
+        {
+            double l1 = ComputeRelativeLuminance(c1);
+            double l2 = ComputeRelativeLuminance(c2);
+            double lighter = Math.Max(l1, l2);
+            double darker = Math.Min(l1, l2);
+            return (lighter + 0.05) / (darker + 0.05);
+        }
+
+        public static bool IsWcagAaReadable(Color foreground, Color background) =>
+            ComputeContrastRatio(foreground, background) >= 4.5;
+
         public static SolidColorBrush FreezeBrush(Color c)
         {
             uint key = PackArgb(c);

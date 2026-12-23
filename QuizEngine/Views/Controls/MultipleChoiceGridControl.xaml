@@ -1,0 +1,98 @@
+<UserControl x:Class="QuizEngine.Views.Controls.MultipleChoiceGridControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- W4: Wiederverwendbares 2×2 Multiple-Choice-Kartenraster (Highlight, Steal-Eliminierung, Reveal-Smaragd) -->
+    <UniformGrid Columns="2" x:Name="OptionsGrid">
+        <Border Margin="0,0,8,8" CornerRadius="11" BorderThickness="1.6" Padding="14,10">
+            <Border.Background>
+                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="0:bg">
+                    <Binding Path="CorrectIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsReveal" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="SelectedIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsOptionAEliminated" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                </MultiBinding>
+            </Border.Background>
+            <Border.BorderBrush>
+                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="0:border">
+                    <Binding Path="CorrectIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsReveal" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="SelectedIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsOptionAEliminated" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                </MultiBinding>
+            </Border.BorderBrush>
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="A" FontWeight="Black" FontSize="18" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="#38BDF8" />
+                <TextBlock Text="{Binding OptionA, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#F8FAFC" />
+            </DockPanel>
+        </Border>
+
+        <Border Margin="8,0,0,8" CornerRadius="11" BorderThickness="1.6" Padding="14,10">
+            <Border.Background>
+                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="1:bg">
+                    <Binding Path="CorrectIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsReveal" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="SelectedIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsOptionBEliminated" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                </MultiBinding>
+            </Border.Background>
+            <Border.BorderBrush>
+                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="1:border">
+                    <Binding Path="CorrectIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsReveal" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="SelectedIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsOptionBEliminated" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                </MultiBinding>
+            </Border.BorderBrush>
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="B" FontWeight="Black" FontSize="18" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="#A855F7" />
+                <TextBlock Text="{Binding OptionB, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#F8FAFC" />
+            </DockPanel>
+        </Border>
+
+        <Border Margin="0,8,8,0" CornerRadius="11" BorderThickness="1.6" Padding="14,10">
+            <Border.Background>
+                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="2:bg">
+                    <Binding Path="CorrectIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsReveal" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="SelectedIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsOptionCEliminated" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                </MultiBinding>
+            </Border.Background>
+            <Border.BorderBrush>
+                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="2:border">
+                    <Binding Path="CorrectIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsReveal" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="SelectedIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsOptionCEliminated" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                </MultiBinding>
+            </Border.BorderBrush>
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="C" FontWeight="Black" FontSize="18" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="#EC4899" />
+                <TextBlock Text="{Binding OptionC, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#F8FAFC" />
+            </DockPanel>
+        </Border>
+
+        <Border Margin="8,8,0,0" CornerRadius="11" BorderThickness="1.6" Padding="14,10">
+            <Border.Background>
+                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="3:bg">
+                    <Binding Path="CorrectIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsReveal" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="SelectedIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsOptionDEliminated" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                </MultiBinding>
+            </Border.Background>
+            <Border.BorderBrush>
+                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="3:border">
+                    <Binding Path="CorrectIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsReveal" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="SelectedIndex" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                    <Binding Path="IsOptionDEliminated" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                </MultiBinding>
+            </Border.BorderBrush>
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="D" FontWeight="Black" FontSize="18" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="#10B981" />
+                <TextBlock Text="{Binding OptionD, RelativeSource={RelativeSource AncestorType=UserControl}}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#F8FAFC" />
+            </DockPanel>
+        </Border>
+    </UniformGrid>
+</UserControl>

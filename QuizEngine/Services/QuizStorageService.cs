@@ -749,8 +749,16 @@ namespace QuizEngine.Services
 
         public List<QuizCheckIssue> RunStructuredQuizCheck(QuizPackage package)
         {
-            // Expliziter Check liest garantiert frischen Dateisystem-Zustand
-            MediaIndex.InvalidateAll();
+            // Expliziter Check invalidiert gezielt alle Medienpfade dieses Pakets für frischen Dateisystem-Zustand
+            MediaIndex.Invalidate(package.Design.BgImagePath);
+            MediaIndex.Invalidate(package.Design.StreamLogoPath);
+            foreach (var tile in package.AllTiles)
+            {
+                MediaIndex.Invalidate(tile.AudioFilePath);
+                MediaIndex.Invalidate(tile.RevealVideoFilePath);
+                MediaIndex.Invalidate(tile.QuestionImagePath);
+                MediaIndex.Invalidate(tile.RevealImagePath);
+            }
 
             var issues = new List<QuizCheckIssue>();
             if (!string.IsNullOrWhiteSpace(package.Design.BgImagePath) && !File.Exists(package.Design.BgImagePath))
@@ -853,6 +861,7 @@ namespace QuizEngine.Services
             }
 
             package.Design.BgImagePath = ToRel(package.Design.BgImagePath, baseDir);
+            package.Design.StreamLogoPath = ToRel(package.Design.StreamLogoPath, baseDir);
             foreach (var tile in package.AllTiles)
             {
                 tile.AudioFilePath = ToRel(tile.AudioFilePath, baseDir);
@@ -872,6 +881,7 @@ namespace QuizEngine.Services
             }
 
             package.Design.BgImagePath = ToAbs(package.Design.BgImagePath, baseDir);
+            package.Design.StreamLogoPath = ToAbs(package.Design.StreamLogoPath, baseDir);
             foreach (var tile in package.AllTiles)
             {
                 tile.AudioFilePath = ToAbs(tile.AudioFilePath, baseDir);

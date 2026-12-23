@@ -112,24 +112,36 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <!-- Rechts: Fokussierte Kern-Aktionen (Stream, Undo, Hilfe, Datei-Menü-Drawer) -->
+                        <!-- Rechts: Fokussierte Kern-Aktionen (Befehlspalette, Stream, Undo/Redo, Hilfe, Datei-Menü-Drawer) -->
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="⌘ Strg+K" Command="{Binding OpenCommandPaletteCommand}"
+                                    Style="{StaticResource DrawerTriggerPill}" Padding="10,7" FontSize="11.5" Margin="0,0,7,0"
+                                    AutomationProperties.Name="Befehlspalette öffnen"
+                                    ToolTip="Schnellsuche &amp; Befehlspalette für Aktionen und Kacheln öffnen (Strg+K)" />
                             <Button Content="{Binding StreamButtonLabel}" Command="{Binding OpenStreamWindowCommand}"
                                     Style="{StaticResource StreamLaunchButton}" Padding="13,7" FontSize="12.5" Margin="0,0,8,0"
+                                    AutomationProperties.Name="Stream-Fenster öffnen"
                                     ToolTip="16:9 Broadcast Stream-Fenster öffnen / fokussieren" />
                             <Button Content="↩" Command="{Binding UndoCommand}"
+                                    Style="{StaticResource DrawerTriggerPill}" Padding="10,7" Margin="0,0,4,0"
+                                    AutomationProperties.Name="Rückgängig"
+                                    ToolTip="{Binding UndoTooltip}" />
+                            <Button Content="↪" Command="{Binding RedoCommand}"
                                     Style="{StaticResource DrawerTriggerPill}" Padding="10,7" Margin="0,0,6,0"
-                                    ToolTip="Letzten Schritt rückgängig machen (Strg+Z)" />
+                                    AutomationProperties.Name="Wiederholen"
+                                    ToolTip="{Binding RedoTooltip}" />
                             <Button Content="?" Command="{Binding OpenDrawerCommand}" CommandParameter="ShortcutsHelp"
                                     Background="{Binding ActiveOverlayDrawer, Converter={StaticResource SelBg}, ConverterParameter=ShortcutsHelp}"
                                     BorderBrush="{Binding ActiveOverlayDrawer, Converter={StaticResource SelBorder}, ConverterParameter=ShortcutsHelp}"
                                     Style="{StaticResource DrawerTriggerPill}" Padding="10,7" FontWeight="ExtraBold" Margin="0,0,6,0"
+                                    AutomationProperties.Name="Tastenkürzel anzeigen"
                                     ToolTip="Tastenkürzel &amp; Regie-Spickzettel anzeigen (F1)" />
-                            <Button Content="☰ Datei &amp; Tools" Command="{Binding OpenDrawerCommand}" CommandParameter="FileMenu"
+                            <Button Content="{Binding L10n[Header.FileTools]}" Command="{Binding OpenDrawerCommand}" CommandParameter="FileMenu"
                                     Background="{Binding ActiveOverlayDrawer, Converter={StaticResource SelBg}, ConverterParameter=FileMenu}"
                                     BorderBrush="{Binding ActiveOverlayDrawer, Converter={StaticResource SelBorder}, ConverterParameter=FileMenu}"
                                     Style="{StaticResource DrawerTriggerPill}" Padding="12,7"
-                                    ToolTip="Speichern, Laden, ZIP, CSV, Quiz-Check &amp; zuletzt geöffnete Quizze" />
+                                    AutomationProperties.Name="Datei und Tools öffnen"
+                                    ToolTip="Speichern, Laden, ZIP, CSV, Quiz-Check, Demo-Quizze &amp; Themes" />
                         </StackPanel>
 
                         <!-- Mitte: Moderner 3-Ebenen Pill-Umschalter -->
@@ -140,19 +152,19 @@
                                         Background="{Binding ActiveStage, Converter={StaticResource SelBg}, ConverterParameter=0}"
                                         BorderBrush="{Binding ActiveStage, Converter={StaticResource SelBorder}, ConverterParameter=0}"
                                         Style="{StaticResource SegmentTabButton}" Margin="0,0,3,0">
-                                    <TextBlock Text="① Format" FontWeight="Bold" FontSize="12" Foreground="#F1F5F9" />
+                                    <TextBlock Text="{Binding L10n[Stage.Format]}" FontWeight="Bold" FontSize="12" Foreground="#F1F5F9" />
                                 </Button>
                                 <Button Command="{Binding SelectStageCommand}" CommandParameter="1"
                                         Background="{Binding ActiveStage, Converter={StaticResource SelBg}, ConverterParameter=1}"
                                         BorderBrush="{Binding ActiveStage, Converter={StaticResource SelBorder}, ConverterParameter=1}"
                                         Style="{StaticResource SegmentTabButton}" Margin="0,0,3,0">
-                                    <TextBlock Text="② Design-Studio" FontWeight="Bold" FontSize="12" Foreground="#F1F5F9" />
+                                    <TextBlock Text="{Binding L10n[Stage.Design]}" FontWeight="Bold" FontSize="12" Foreground="#F1F5F9" />
                                 </Button>
                                 <Button Command="{Binding SelectStageCommand}" CommandParameter="2"
                                         Background="{Binding ActiveStage, Converter={StaticResource SelBg}, ConverterParameter=2}"
                                         BorderBrush="{Binding ActiveStage, Converter={StaticResource SelBorder}, ConverterParameter=2}"
                                         Style="{StaticResource SegmentTabButton}">
-                                    <TextBlock Text="③ Board &amp; Regie" FontWeight="Bold" FontSize="12" Foreground="#F1F5F9" />
+                                    <TextBlock Text="{Binding L10n[Stage.Board]}" FontWeight="Bold" FontSize="12" Foreground="#F1F5F9" />
                                 </Button>
                             </StackPanel>
                         </Border>
@@ -355,6 +367,20 @@
                                 <TextBlock Text="📤  Aktuelles Quiz als CSV exportieren" FontWeight="SemiBold" />
                             </Button>
 
+                            <TextBlock Text="DEMO-QUIZZE &amp; DESIGN-THEMES" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,14,0,7" />
+                            <Button Command="{Binding LoadDemoQuizCommand}" CommandParameter="ClassicTriviaShow" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1D4ED8">
+                                <TextBlock Text="{Binding L10n[Menu.DemoClassic]}" FontWeight="SemiBold" Foreground="#93C5FD" />
+                            </Button>
+                            <Button Command="{Binding LoadDemoQuizCommand}" CommandParameter="MixedStudioShow" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#6D28D9">
+                                <TextBlock Text="{Binding L10n[Menu.DemoMixed]}" FontWeight="SemiBold" Foreground="#DDD6FE" />
+                            </Button>
+                            <Button Command="{Binding ExportThemePackageCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                                <TextBlock Text="{Binding L10n[Menu.ExportTheme]}" FontWeight="SemiBold" />
+                            </Button>
+                            <Button Command="{Binding ImportThemePackageCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                                <TextBlock Text="{Binding L10n[Menu.ImportTheme]}" FontWeight="SemiBold" />
+                            </Button>
+
                             <!-- Zuletzt geöffnete Quizze -->
                             <StackPanel Margin="0,14,0,0" Visibility="{Binding HasRecentQuizzes, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="ZULETZT GEÖFFNET" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,7" />
@@ -393,6 +419,9 @@
                             <Button Command="{Binding ExportDiagnosticBundleCommand}" Style="{StaticResource DrawerMenuItemButton}"
                                     ToolTip="Erstellt eine kompakte ZIP-Datei mit Protokollen &amp; Systeminfos (ohne Quiz-Inhalte) für die Fehlersuche">
                                 <TextBlock Text="🩺  Diagnose-Paket exportieren (.zip)" FontWeight="SemiBold" Foreground="#93C5FD" />
+                            </Button>
+                            <Button Command="{Binding ToggleLanguageCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                                <TextBlock Text="{Binding L10n[Menu.LanguageToggle]}" FontWeight="SemiBold" Foreground="#A5F3FC" />
                             </Button>
                             <Button Command="{Binding ShowAboutDialogCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <DockPanel>
@@ -634,7 +663,35 @@
                                         <Button Content="🖥 Randlos (F11)" Command="{Binding ToggleStreamBorderlessCommand}"
                                                 Style="{StaticResource CleanButton}" Padding="10,8" Margin="4,0,0,0" />
                                     </UniformGrid>
-                                    <CheckBox Content="Immer im Vordergrund (Always on Top)" IsChecked="{Binding StreamWindowTopmost}" FontSize="12" />
+                                    <CheckBox Content="Immer im Vordergrund (Always on Top)" IsChecked="{Binding StreamWindowTopmost}" FontSize="12" Margin="0,0,0,10" />
+
+                                    <!-- U7: Stream-Extras (Pause/Intermission, Chroma-Key, Safe-Area, Logo & Sponsor) -->
+                                    <Border Background="#0E1526" BorderBrush="#24375C" BorderThickness="1" CornerRadius="10" Padding="10,9">
+                                        <StackPanel>
+                                            <TextBlock Text="🎬 BROADCAST STREAM-EXTRAS" FontSize="10" FontWeight="ExtraBold" Foreground="#A5F3FC" Margin="0,0,0,8" />
+                                            <Button Content="{Binding IntermissionButtonLabel}" Command="{Binding ToggleIntermissionCommand}"
+                                                    Style="{StaticResource AmberButton}" Padding="10,7" FontSize="11.5" FontWeight="Bold" Margin="0,0,0,8"
+                                                    ToolTip="Blendet einen schicken Pause-Screen (Intermission) auf dem Stream-Fenster ein" />
+                                            <UniformGrid Columns="2" Margin="0,0,0,8">
+                                                <CheckBox Content="🟩 Chroma-Key" IsChecked="{Binding Design.UseChromaKeyBackground}" FontSize="11.5" Foreground="#86EFAC"
+                                                          ToolTip="Ersetzt den Hintergrund im Stream durch OBS-Greenscreen (#00B140)" />
+                                                <CheckBox Content="📐 Safe-Area" IsChecked="{Binding Design.ShowSafeAreaGuides}" FontSize="11.5" Foreground="#FDE68A"
+                                                          ToolTip="Blendet 90% / 80% Broadcast-Hilfslinien ein" />
+                                            </UniformGrid>
+                                            <TextBlock Text="Pause-Überschrift:" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3" />
+                                            <TextBox Text="{Binding Design.IntermissionHeadline, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="11.5" Margin="0,0,0,7" />
+                                            <TextBlock Text="Sponsor- / Kanal-Text (unten links im Stream):" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3" />
+                                            <TextBox Text="{Binding Design.StreamSponsorText, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="11.5" Margin="0,0,0,7" />
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ClearStreamLogoCommand}"
+                                                        Style="{StaticResource MiniActionButton}" Padding="8,4" Margin="4,0,0,0" ToolTip="Stream-Logo entfernen" />
+                                                <Button DockPanel.Dock="Right" Content="🖼️ Logo…" Command="{Binding BrowseStreamLogoCommand}"
+                                                        Style="{StaticResource MiniActionButton}" Padding="8,4" Margin="6,0,0,0" />
+                                                <TextBlock Text="{Binding Design.StreamLogoFileName}" FontSize="11" Foreground="#CBD5E1"
+                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
 
@@ -722,7 +779,10 @@
                                     <CheckBox Content="⏸ Frage-Audio automatisch pausieren bei Buzzer"
                                               IsChecked="{Binding PauseAudioOnBuzz}" FontSize="11.5" Margin="0,0,0,6" />
                                     <CheckBox Content="⌨ Lokale Tastatur-Buzzer aktiv (Team-Tasten im Board-Setup)"
-                                              IsChecked="{Binding EnableKeyboardBuzzer}" FontSize="11.5" Margin="0,0,0,12" />
+                                              IsChecked="{Binding EnableKeyboardBuzzer}" FontSize="11.5" Margin="0,0,0,6" />
+                                    <CheckBox Content="🎮 Gamepad-Buzzer (XInput Controller 1–4 → Team 1–4)"
+                                              IsChecked="{Binding Platform.EnableGamepadBuzzer}" FontSize="11.5" Foreground="#A5F3FC" Margin="0,0,0,2" />
+                                    <TextBlock Text="{Binding Platform.GamepadStatusLabel}" FontSize="10" Foreground="#7E90B0" Margin="20,0,0,12" />
 
                                     <!-- Web-Buzzer Studio Server + QR + Discord-Link -->
                                     <Border Background="#0E1629" BorderBrush="#26395E" BorderThickness="1" CornerRadius="10" Padding="11,10">
@@ -764,6 +824,63 @@
                                             </StackPanel>
                                         </StackPanel>
                                     </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- E4 / E5 / E8: STREAM DECK REMOTE-API, OBS STUDIO WEBSOCKET & VIDEO-BACKEND -->
+                            <Border Background="#0B101B" BorderBrush="#1F3B5C" BorderThickness="1.2" CornerRadius="12" Padding="14" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="🎛 STREAM DECK API &amp; OBS STUDIO (v3.0)" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" Margin="0,0,0,10" />
+
+                                    <!-- E4: Remote Control HTTP API -->
+                                    <UniformGrid Columns="2" Margin="0,0,0,6">
+                                        <Button Content="{Binding Platform.RemoteApiButtonLabel}" Command="{Binding Platform.ToggleRemoteApiCommand}"
+                                                Style="{StaticResource CleanButton}" Padding="8,7" FontSize="11" Margin="0,0,4,0" />
+                                        <Button Content="📋 URL &amp; Token" Command="{Binding Platform.CopyRemoteApiInfoCommand}"
+                                                Style="{StaticResource MiniActionButton}" Padding="8,7" FontSize="11" Margin="4,0,0,0"
+                                                ToolTip="Kopiert lokale API-URL &amp; Auth-Token für Stream Deck / Bitfocus Companion" />
+                                    </UniformGrid>
+                                    <TextBlock Text="{Binding Platform.RemoteApiStatusLabel}" FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                                    <!-- E5: OBS WebSocket v5 -->
+                                    <TextBlock Text="🎥 OBS Studio WebSocket v5 (Auto-Szenenwechsel)" FontSize="11" FontWeight="Bold" Foreground="#C4B5FD" Margin="0,0,0,6" />
+                                    <UniformGrid Columns="2" Margin="0,0,0,6">
+                                        <StackPanel Margin="0,0,4,0">
+                                            <TextBlock Text="WebSocket-URL:" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                            <TextBox Text="{Binding Platform.ObsWebSocketUrl, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11" />
+                                        </StackPanel>
+                                        <StackPanel Margin="4,0,0,0">
+                                            <TextBlock Text="Passwort (optional):" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                            <TextBox Text="{Binding Platform.ObsPassword, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11" />
+                                        </StackPanel>
+                                    </UniformGrid>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Left" Content="{Binding Platform.ObsConnectButtonLabel}" Command="{Binding Platform.ToggleObsConnectionCommand}"
+                                                Style="{StaticResource PrimaryButton}" Padding="10,6" FontSize="11" Margin="0,0,8,0" />
+                                        <TextBlock Text="{Binding Platform.ObsStatusText}" FontSize="10.5" Foreground="#CBD5E1"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <UniformGrid Columns="2" Margin="0,0,0,8">
+                                        <StackPanel Margin="0,0,4,5">
+                                            <TextBlock Text="Szene Board:" FontSize="9.5" Foreground="#7E90B0" />
+                                            <TextBox Text="{Binding Platform.ObsBoardScene, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="11" />
+                                        </StackPanel>
+                                        <StackPanel Margin="4,0,0,5">
+                                            <TextBlock Text="Szene Frage:" FontSize="9.5" Foreground="#7E90B0" />
+                                            <TextBox Text="{Binding Platform.ObsQuestionScene, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="11" />
+                                        </StackPanel>
+                                        <StackPanel Margin="0,0,4,0">
+                                            <TextBlock Text="Szene Auflösung:" FontSize="9.5" Foreground="#7E90B0" />
+                                            <TextBox Text="{Binding Platform.ObsRevealScene, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="11" />
+                                        </StackPanel>
+                                        <StackPanel Margin="4,0,0,0">
+                                            <TextBlock Text="Szene Pause:" FontSize="9.5" Foreground="#7E90B0" />
+                                            <TextBox Text="{Binding Platform.ObsIntermissionScene, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="11" />
+                                        </StackPanel>
+                                    </UniformGrid>
+
+                                    <TextBlock Text="{Binding Platform.ActiveVideoBackendLabel, StringFormat=🎬 Video-Backend: {0}}"
+                                               FontSize="10" Foreground="#64748B" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -843,8 +960,9 @@
                                 <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,12">
                                     <StackPanel>
                                         <TextBlock Text="✎ EDITOR &amp; PROJEKT" FontSize="10.5" FontWeight="ExtraBold" Foreground="#C4B5FD" Margin="0,0,0,10" />
+                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="Strg + K" FontSize="11" FontWeight="Bold" Foreground="#7DD3FC" HorizontalAlignment="Center" /></Border><TextBlock Text="Befehlspalette &amp; Kachel-Schnellsuche" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
                                         <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="Strg + S" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="Speichern (mit ⇧: Speichern unter)" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="Strg + Z" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="Letzte Live-Aktion rückgängig machen" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="Strg + Z / Y" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="Rückgängig / Wiederholen (Editor &amp; Live)" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
                                         <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="Alt + ← / →" FontSize="11" FontWeight="Bold" Foreground="#7DD3FC" HorizontalAlignment="Center" /></Border><TextBlock Text="Vorherige / nächste Kachel im Inspector" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
                                         <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="Rechtsklick" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="Kachel kopieren, einfügen, schneiden, öffnen" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
                                         <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="F1" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="Diese Hilfe ein- / ausblenden" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
@@ -985,6 +1103,119 @@
                             </ItemsControl>
                         </StackPanel>
                     </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- ===== DRAWER F (ZENTRIERT): BEFEHLSPALETTE & KACHEL-SUCHE (STRG+K · U5) ===== -->
+            <Border x:Name="CommandPalettePanel" Width="600" MaxHeight="490"
+                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,86,0,0"
+                    BorderThickness="1.5" CornerRadius="16" ClipToBounds="True"
+                    Visibility="{Binding IsCommandPaletteOpen, Converter={StaticResource BoolToVis}}">
+                <Border.Background>
+                    <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="drawer">
+                        <Binding Path="Design.CardSurfaceHex" />
+                        <Binding Path="Design.CardOpacity" />
+                    </MultiBinding>
+                </Border.Background>
+                <Border.BorderBrush>
+                    <MultiBinding Converter="{StaticResource DesignPanelBorder}" ConverterParameter="bright">
+                        <Binding Path="Design.PrimaryAccentHex" />
+                        <Binding Path="Design.CardSurfaceHex" />
+                    </MultiBinding>
+                </Border.BorderBrush>
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="32" ShadowDepth="8" Opacity="0.65" Color="#000000" />
+                </Border.Effect>
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="CommandPaletteTransform" Y="0" />
+                </Border.RenderTransform>
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" Padding="14,12">
+                        <Border.Background>
+                            <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="subtle">
+                                <Binding Path="Design.CardSurfaceHex" />
+                                <Binding Path="Design.CardOpacity" />
+                            </MultiBinding>
+                        </Border.Background>
+                        <Border.BorderBrush>
+                            <MultiBinding Converter="{StaticResource DesignPanelBorder}">
+                                <Binding Path="Design.PrimaryAccentHex" />
+                                <Binding Path="Design.CardSurfaceHex" />
+                            </MultiBinding>
+                        </Border.BorderBrush>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="⌘" FontSize="17" FontWeight="Black" Foreground="#38BDF8"
+                                       VerticalAlignment="Center" Margin="2,0,10,0" />
+                            <Button DockPanel.Dock="Right" Content="Esc" Command="{Binding CloseDrawersCommand}"
+                                    Style="{StaticResource MiniActionButton}" Padding="8,4" Margin="8,0,0,0" FontSize="10.5" />
+                            <TextBox x:Name="CommandPaletteSearchBox"
+                                     Text="{Binding CommandPalette.SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                     FontSize="14" FontWeight="SemiBold" Padding="10,7"
+                                     AutomationProperties.Name="Befehlspalette Suche" />
+                        </DockPanel>
+                    </Border>
+
+                    <Border DockPanel.Dock="Bottom" Background="#0A0F1B" BorderBrush="#1B2740" BorderThickness="0,1,0,0" Padding="14,7">
+                        <TextBlock Text="↑ / ↓ auswählen  ·  Enter ausführen  ·  Esc schließen  ·  Sucht Aktionen &amp; alle Kacheln"
+                                   FontSize="10.5" Foreground="#64748B" />
+                    </Border>
+
+                    <ListBox x:Name="CommandPaletteList"
+                             ItemsSource="{Binding CommandPalette.FilteredItems}"
+                             SelectedIndex="{Binding CommandPalette.SelectedIndex, Mode=TwoWay}"
+                             Background="Transparent" BorderThickness="0" Padding="8,6"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             MouseLeftButtonUp="CommandPaletteList_MouseLeftButtonUp">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Padding" Value="10,8" />
+                                <Setter Property="Margin" Value="0,1.5" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="Foreground" Value="#F1F5F9" />
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                                    BorderBrush="Transparent" BorderThickness="1"
+                                                    CornerRadius="9" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#17243D" />
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#1B3054" />
+                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#38BDF8" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right" Background="#0F172A" BorderBrush="#26395E" BorderThickness="1"
+                                            CornerRadius="5" Padding="7,2" VerticalAlignment="Center" Margin="8,0,0,0"
+                                            Visibility="{Binding Shortcut, Converter={StaticResource StringNotEmptyToVis}}">
+                                        <TextBlock Text="{Binding Shortcut}" FontSize="10.5" FontWeight="Bold" Foreground="#7DD3FC" />
+                                    </Border>
+                                    <Border DockPanel.Dock="Right" Background="#121C30" CornerRadius="5" Padding="7,2" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <TextBlock Text="{Binding Category}" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" />
+                                    </Border>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Icon}" FontSize="14" Width="24" TextAlignment="Center" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </DockPanel>
             </Border>
         </Grid>

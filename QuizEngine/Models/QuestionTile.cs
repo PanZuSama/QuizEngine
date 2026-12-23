@@ -9,6 +9,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using QuizEngine.Models.Formats;
+using QuizEngine.Models.QuestionKinds;
 
 namespace QuizEngine.Models
 {
@@ -55,13 +56,18 @@ namespace QuizEngine.Models
         private double _imageOffsetX;
         private double _imageOffsetY;
 
-        // 4. Multiple-Choice & Antwort-Timer (Klassisches Quiz / Show-Mix)
+        // 4. Multiple-Choice, Fragetyp-Plugins (E2) & Antwort-Timer
+        private QuestionKind _kind = QuestionKind.Standard;
         private bool _isMultipleChoice;
         private string _optionA = string.Empty;
         private string _optionB = string.Empty;
         private string _optionC = string.Empty;
         private string _optionD = string.Empty;
         private int _correctOptionIndex;
+        private double _estimationTargetValue;
+        private string _estimationUnit = string.Empty;
+        private string _orderingItemsRaw = string.Empty;
+        private string _hotSeatNotes = string.Empty;
         private int _answerTimerSeconds;
         private bool _hasCustomPoints;
 
@@ -375,11 +381,101 @@ namespace QuizEngine.Models
             ImageOffsetY = 0;
         }
 
-        // ===== MULTIPLE CHOICE & TIMER =====
+        // ===== FRAGETYP-PLUGIN (E2), MULTIPLE CHOICE & TIMER =====
+        public QuestionKind Kind
+        {
+            get => _kind;
+            set
+            {
+                if (_kind == value) return;
+                _kind = value;
+                bool shouldBeMc = value == QuestionKind.MultipleChoice;
+                if (_isMultipleChoice != shouldBeMc)
+                {
+                    _isMultipleChoice = shouldBeMc;
+                    OnPropertyChanged(nameof(IsMultipleChoice));
+                    OnPropertyChanged(nameof(HasMultipleChoiceOptions));
+                }
+                OnPropertyChanged();
+                NotifyQuestionKindChanged();
+            }
+        }
+
+        public double EstimationTargetValue
+        {
+            get => _estimationTargetValue;
+            set
+            {
+                if (Math.Abs(_estimationTargetValue - value) < 0.00001) return;
+                _estimationTargetValue = value;
+                OnPropertyChanged();
+                NotifyQuestionKindChanged();
+            }
+        }
+
+        public string EstimationUnit
+        {
+            get => _estimationUnit;
+            set
+            {
+                _estimationUnit = value ?? string.Empty;
+                OnPropertyChanged();
+                NotifyQuestionKindChanged();
+            }
+        }
+
+        public string OrderingItemsRaw
+        {
+            get => _orderingItemsRaw;
+            set
+            {
+                _orderingItemsRaw = value ?? string.Empty;
+                OnPropertyChanged();
+                NotifyQuestionKindChanged();
+            }
+        }
+
+        public string HotSeatNotes
+        {
+            get => _hotSeatNotes;
+            set
+            {
+                _hotSeatNotes = value ?? string.Empty;
+                OnPropertyChanged();
+                NotifyQuestionKindChanged();
+            }
+        }
+
+        [JsonIgnore] public bool IsEstimationQuestion => Kind == QuestionKind.Estimation;
+        [JsonIgnore] public bool IsOrderingQuestion => Kind == QuestionKind.Ordering;
+        [JsonIgnore] public bool IsHotSeatQuestion => Kind == QuestionKind.HotSeat;
+        [JsonIgnore] public string QuestionKindBadge => QuestionKindRegistry.Get(Kind).BadgeText;
+        [JsonIgnore] public bool HasQuestionKindBadge => !string.IsNullOrWhiteSpace(QuestionKindBadge);
+        [JsonIgnore] public string QuestionKindStreamInstruction => QuestionKindRegistry.Get(Kind).BuildStreamInstruction(this);
+        [JsonIgnore] public string QuestionKindSolutionSummary => QuestionKindRegistry.Get(Kind).FormatSolutionSummary(this);
+
         public bool IsMultipleChoice
         {
             get => _isMultipleChoice;
-            set { _isMultipleChoice = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasMultipleChoiceOptions)); }
+            set
+            {
+                if (_isMultipleChoice == value) return;
+                _isMultipleChoice = value;
+                if (value && _kind != QuestionKind.MultipleChoice)
+                {
+                    _kind = QuestionKind.MultipleChoice;
+                    OnPropertyChanged(nameof(Kind));
+                    NotifyQuestionKindChanged();
+                }
+                else if (!value && _kind == QuestionKind.MultipleChoice)
+                {
+                    _kind = QuestionKind.Standard;
+                    OnPropertyChanged(nameof(Kind));
+                    NotifyQuestionKindChanged();
+                }
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasMultipleChoiceOptions));
+            }
         }
 
         public string OptionA { get => _optionA; set { _optionA = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(HasMultipleChoiceOptions)); } }
@@ -468,6 +564,11 @@ namespace QuizEngine.Models
             RevealImagePath = string.Empty;
             ResetImageAdjustments();
             IsMultipleChoice = false;
+            Kind = QuestionKind.Standard;
+            EstimationTargetValue = 0;
+            EstimationUnit = string.Empty;
+            OrderingItemsRaw = string.Empty;
+            HotSeatNotes = string.Empty;
             OptionA = string.Empty;
             OptionB = string.Empty;
             OptionC = string.Empty;
@@ -510,7 +611,14 @@ namespace QuizEngine.Models
             (a.ImageOffsetX, b.ImageOffsetX) = (b.ImageOffsetX, a.ImageOffsetX);
             (a.ImageOffsetY, b.ImageOffsetY) = (b.ImageOffsetY, a.ImageOffsetY);
 
-            (a.IsMultipleChoice, b.IsMultipleChoice) = (b.IsMultipleChoice, a.IsMultipleChoice);
+            var aKind = a.Kind;
+            var bKind = b.Kind;
+            a.Kind = bKind;
+            b.Kind = aKind;
+            (a.EstimationTargetValue, b.EstimationTargetValue) = (b.EstimationTargetValue, a.EstimationTargetValue);
+            (a.EstimationUnit, b.EstimationUnit) = (b.EstimationUnit, a.EstimationUnit);
+            (a.OrderingItemsRaw, b.OrderingItemsRaw) = (b.OrderingItemsRaw, a.OrderingItemsRaw);
+            (a.HotSeatNotes, b.HotSeatNotes) = (b.HotSeatNotes, a.HotSeatNotes);
             (a.OptionA, b.OptionA) = (b.OptionA, a.OptionA);
             (a.OptionB, b.OptionB) = (b.OptionB, a.OptionB);
             (a.OptionC, b.OptionC) = (b.OptionC, a.OptionC);
@@ -558,7 +666,11 @@ namespace QuizEngine.Models
             ImageOffsetX = source.ImageOffsetX;
             ImageOffsetY = source.ImageOffsetY;
 
-            IsMultipleChoice = source.IsMultipleChoice;
+            Kind = source.Kind;
+            EstimationTargetValue = source.EstimationTargetValue;
+            EstimationUnit = source.EstimationUnit;
+            OrderingItemsRaw = source.OrderingItemsRaw;
+            HotSeatNotes = source.HotSeatNotes;
             OptionA = source.OptionA;
             OptionB = source.OptionB;
             OptionC = source.OptionC;
@@ -798,6 +910,17 @@ namespace QuizEngine.Models
         {
             var ts = TimeSpan.FromSeconds(Math.Max(0, seconds));
             return $"{(int)ts.TotalMinutes:00}:{ts.Seconds:00}.{ts.Milliseconds / 100}";
+        }
+
+        private void NotifyQuestionKindChanged()
+        {
+            OnPropertyChanged(nameof(IsEstimationQuestion));
+            OnPropertyChanged(nameof(IsOrderingQuestion));
+            OnPropertyChanged(nameof(IsHotSeatQuestion));
+            OnPropertyChanged(nameof(QuestionKindBadge));
+            OnPropertyChanged(nameof(HasQuestionKindBadge));
+            OnPropertyChanged(nameof(QuestionKindStreamInstruction));
+            OnPropertyChanged(nameof(QuestionKindSolutionSummary));
         }
 
         private void NotifySpecialSummaryChanged()

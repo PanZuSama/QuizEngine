@@ -387,6 +387,10 @@
                                                                       Command="{Binding PlacementTarget.Tag.PasteTileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                       Visibility="{Binding PlacementTarget.Tag.IsEditorMode, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}" />
+                                                            <MenuItem Header="📄  Kachel duplizieren (in nächste freie)"
+                                                                      Command="{Binding PlacementTarget.Tag.DuplicateTileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                      Visibility="{Binding PlacementTarget.Tag.IsEditorMode, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolToVis}}" />
                                                             <MenuItem Header="🗑  Kachel-Inhalt leeren"
                                                                       Command="{Binding PlacementTarget.Tag.ClearSpecificTileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
@@ -566,6 +570,9 @@
                                     <Button Content="▶" Command="{Binding SelectNextTileCommand}"
                                             Style="{StaticResource GhostIconButton}" Padding="6,4" Margin="0,0,3,0"
                                             ToolTip="Nächste Kachel (Alt+→)" />
+                                    <Button Content="📄" Command="{Binding DuplicateTileCommand}"
+                                            Style="{StaticResource GhostIconButton}" Padding="6,4" Margin="0,0,2,0"
+                                            ToolTip="Kachel in nächste freie Kachel duplizieren" />
                                     <Button Content="🗑" Command="{Binding ClearSelectedTileCommand}"
                                             Style="{StaticResource GhostIconButton}" Padding="6,4" Margin="0,0,2,0"
                                             ToolTip="Kachel-Inhalte leeren (Punktwert bleibt erhalten)" />
@@ -921,6 +928,47 @@
                                             <Button Content="🖼️ Bild wählen..." Command="{Binding BrowseRevealImageCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="0,0,4,0" />
                                             <Button Content="✕ Entfernen" Command="{Binding ClearRevealImageCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="4,0,0,0" />
                                         </UniformGrid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- E2: FRAGETYP-PLUGIN (Standard, MC, Schätzfrage, Sortieren, Hot-Seat) -->
+                                <Border Background="#0B101B" BorderBrush="#263F66" BorderThickness="1" CornerRadius="11" Padding="12,10" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="🧩 FRAGETYP-MODUS (PLUGIN)" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding AvailableQuestionKinds}"
+                                                  DisplayMemberPath="DisplayName"
+                                                  SelectedValuePath="Kind"
+                                                  SelectedValue="{Binding SelectedTile.Kind, Mode=TwoWay}"
+                                                  Padding="8,5" FontSize="12" FontWeight="SemiBold" />
+
+                                        <!-- Schätzfrage-Felder -->
+                                        <UniformGrid Columns="2" Margin="0,8,0,0"
+                                                     Visibility="{Binding SelectedTile.IsEstimationQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                            <StackPanel Margin="0,0,4,0">
+                                                <TextBlock Text="Exakter Zielwert:" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                                <TextBox Text="{Binding SelectedTile.EstimationTargetValue, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" FontWeight="Bold" />
+                                            </StackPanel>
+                                            <StackPanel Margin="4,0,0,0">
+                                                <TextBlock Text="Einheit (z. B. km, €):" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                                <TextBox Text="{Binding SelectedTile.EstimationUnit, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
+                                            </StackPanel>
+                                        </UniformGrid>
+
+                                        <!-- Sortierfrage-Felder -->
+                                        <StackPanel Margin="0,8,0,0"
+                                                    Visibility="{Binding SelectedTile.IsOrderingQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                            <TextBlock Text="Begriffe in richtiger Reihenfolge (1 pro Zeile – im Stream automatisch gemischt):"
+                                                       FontSize="10.5" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,0,0,3" />
+                                            <TextBox Text="{Binding SelectedTile.OrderingItemsRaw, UpdateSourceTrigger=PropertyChanged}"
+                                                     AcceptsReturn="True" TextWrapping="Wrap" Height="74" VerticalContentAlignment="Top" Padding="7,5" FontSize="11.5" />
+                                        </StackPanel>
+
+                                        <!-- Hot-Seat-Felder -->
+                                        <StackPanel Margin="0,8,0,0"
+                                                    Visibility="{Binding SelectedTile.IsHotSeatQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                            <TextBlock Text="Hot-Seat Regie-Hinweis (optional):" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                            <TextBox Text="{Binding SelectedTile.HotSeatNotes, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="11.5" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
 

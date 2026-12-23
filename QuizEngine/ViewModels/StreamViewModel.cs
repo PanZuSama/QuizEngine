@@ -160,6 +160,16 @@ namespace QuizEngine.ViewModels
         private BitmapImage? _buzzerQrBitmap;
         private int _connectedBuzzerPlayersCount;
 
+        // U7: Stream-Extras (Pause/Intermission, Logo, Sponsor, Chroma-Key, Safe-Area)
+        private bool _isIntermissionActive;
+        private string _streamLogoPath = string.Empty;
+        private string _streamSponsorText = string.Empty;
+
+        // E2: Fragetyp-Plugin-Anzeige im Stream
+        private string _activeQuestionKindBadge = string.Empty;
+        private string _activeQuestionKindInstruction = string.Empty;
+        private string _revealQuestionKindSummary = string.Empty;
+
         public event Action<string, double, double, double, bool>? QuestionVideoLoadPausedRequested;
         public event Action? QuestionVideoPlayRequested;
         public event Action? QuestionVideoPauseRequested;
@@ -387,9 +397,104 @@ namespace QuizEngine.ViewModels
         }
 
         public bool ShowQuestionImageView => HasActiveQuestionImage && !HasActiveQuestionVideo;
-        public bool ShowLargeAudioVisualizer => !HasActiveQuestionVideo && !HasActiveQuestionImage && !HasActiveQuestionPrompt && !ActiveHasMultipleChoice;
-        public bool ShowCompactAudioVisualizer => !HasActiveQuestionVideo && (HasActiveQuestionImage || HasActiveQuestionPrompt || ActiveHasMultipleChoice) && ActiveHasAudio;
+        public bool ShowLargeAudioVisualizer => !HasActiveQuestionVideo && !HasActiveQuestionImage && !HasActiveQuestionPrompt && !ActiveHasMultipleChoice && !HasActiveQuestionKindInstruction;
+        public bool ShowCompactAudioVisualizer => !HasActiveQuestionVideo && (HasActiveQuestionImage || HasActiveQuestionPrompt || ActiveHasMultipleChoice || HasActiveQuestionKindInstruction) && ActiveHasAudio;
         public bool ShowTextOrMcOnlyView => !HasActiveQuestionVideo && !HasActiveQuestionImage && !ShowLargeAudioVisualizer;
+
+        // E2: Fragetyp-Plugin Eigenschaften
+        public string ActiveQuestionKindBadge
+        {
+            get => _activeQuestionKindBadge;
+            private set
+            {
+                if (_activeQuestionKindBadge == value) return;
+                _activeQuestionKindBadge = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasActiveQuestionKindBadge));
+            }
+        }
+        public bool HasActiveQuestionKindBadge => !string.IsNullOrWhiteSpace(ActiveQuestionKindBadge);
+
+        public string ActiveQuestionKindInstruction
+        {
+            get => _activeQuestionKindInstruction;
+            private set
+            {
+                if (_activeQuestionKindInstruction == value) return;
+                _activeQuestionKindInstruction = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasActiveQuestionKindInstruction));
+                NotifyQuestionViewLayoutChanged();
+            }
+        }
+        public bool HasActiveQuestionKindInstruction => !string.IsNullOrWhiteSpace(ActiveQuestionKindInstruction);
+
+        public string RevealQuestionKindSummary
+        {
+            get => _revealQuestionKindSummary;
+            private set
+            {
+                if (_revealQuestionKindSummary == value) return;
+                _revealQuestionKindSummary = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasRevealQuestionKindSummary));
+            }
+        }
+        public bool HasRevealQuestionKindSummary => !string.IsNullOrWhiteSpace(RevealQuestionKindSummary);
+
+        // U7: Stream-Extras (Pause/Intermission, Logo/Sponsor-Overlay, OBS Chroma-Key, Safe-Area)
+        public bool IsIntermissionActive
+        {
+            get => _isIntermissionActive;
+            set { if (_isIntermissionActive != value) { _isIntermissionActive = value; OnPropertyChanged(); } }
+        }
+
+        public string IntermissionHeadline => Design.IntermissionHeadline;
+        public string IntermissionSubtitle => Design.IntermissionSubtitle;
+        public bool UseChromaKeyBackground => Design.UseChromaKeyBackground;
+        public bool ShowSafeAreaGuides => Design.ShowSafeAreaGuides;
+
+        public string StreamLogoPath
+        {
+            get => _streamLogoPath;
+            private set
+            {
+                if (_streamLogoPath == value) return;
+                _streamLogoPath = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasStreamLogo));
+                OnPropertyChanged(nameof(HasStreamBrandOverlay));
+            }
+        }
+        public bool HasStreamLogo => !string.IsNullOrWhiteSpace(StreamLogoPath);
+
+        public string StreamSponsorText
+        {
+            get => _streamSponsorText;
+            private set
+            {
+                if (_streamSponsorText == value) return;
+                _streamSponsorText = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasStreamSponsor));
+                OnPropertyChanged(nameof(HasStreamBrandOverlay));
+            }
+        }
+        public bool HasStreamSponsor => !string.IsNullOrWhiteSpace(StreamSponsorText);
+        public bool HasStreamBrandOverlay => HasStreamLogo || HasStreamSponsor;
+
+        public void RefreshStreamExtras()
+        {
+            StreamLogoPath = (Design.HasStreamLogo && MediaIndex.Exists(Design.StreamLogoPath))
+                ? Design.StreamLogoPath
+                : string.Empty;
+            StreamSponsorText = Design.StreamSponsorText.Trim();
+            OnPropertyChanged(nameof(UseChromaKeyBackground));
+            OnPropertyChanged(nameof(ShowSafeAreaGuides));
+            OnPropertyChanged(nameof(IntermissionHeadline));
+            OnPropertyChanged(nameof(IntermissionSubtitle));
+            OnPropertyChanged(nameof(HasStreamBrandOverlay));
+        }
 
         private void NotifyQuestionViewLayoutChanged()
         {
@@ -885,6 +990,7 @@ namespace QuizEngine.ViewModels
             QuizTitle = engine.Package.Title?.Trim() ?? string.Empty;
             Format = engine.Package.Format;
             Design = engine.Package.Design;
+            RefreshStreamExtras();
 
             if (!Categories.SequenceEqual(engine.Package.Categories))
             {
@@ -922,6 +1028,11 @@ namespace QuizEngine.ViewModels
                 ActiveIsOneShotAudio = q.IsSpecialQuestion && q.IsOneShotAudio;
                 ActiveSpecialNote = q.IsSpecialQuestion ? q.SpecialQuestionNote.Trim() : string.Empty;
                 ActiveQuestionPrompt = q.QuestionPromptText.Trim();
+                bool isSpecialKind = q.Kind is Models.QuestionKinds.QuestionKind.Estimation
+                    or Models.QuestionKinds.QuestionKind.Ordering
+                    or Models.QuestionKinds.QuestionKind.HotSeat;
+                ActiveQuestionKindBadge = isSpecialKind ? q.QuestionKindBadge : string.Empty;
+                ActiveQuestionKindInstruction = isSpecialKind ? q.QuestionKindStreamInstruction : string.Empty;
                 ActiveHasMultipleChoice = q.HasMultipleChoiceOptions;
                 ActiveOptionA = q.OptionA;
                 ActiveOptionB = q.OptionB;
@@ -964,6 +1075,7 @@ namespace QuizEngine.ViewModels
                 {
                     RevealAnswerTitle = string.IsNullOrWhiteSpace(q.AnswerTitle) ? "Auflösung" : q.AnswerTitle;
                     RevealAnswerSubtitle = q.AnswerSubtitle;
+                    RevealQuestionKindSummary = isSpecialKind ? q.QuestionKindSolutionSummary : string.Empty;
 
                     if (q.HasRevealVideo && MediaIndex.Exists(q.RevealVideoFilePath))
                     {
@@ -1019,6 +1131,7 @@ namespace QuizEngine.ViewModels
                 {
                     RevealAnswerTitle = string.Empty;
                     RevealAnswerSubtitle = string.Empty;
+                    RevealQuestionKindSummary = string.Empty;
                     RevealImagePath = string.Empty;
                     ClearRevealVideo();
                 }
@@ -1032,6 +1145,9 @@ namespace QuizEngine.ViewModels
                 ActiveIsOneShotAudio = false;
                 ActiveSpecialNote = string.Empty;
                 ActiveQuestionPrompt = string.Empty;
+                ActiveQuestionKindBadge = string.Empty;
+                ActiveQuestionKindInstruction = string.Empty;
+                RevealQuestionKindSummary = string.Empty;
                 ActiveQuestionImagePath = string.Empty;
                 ActiveImageBlurRadius = 0;
                 ActiveImageZoom = 1.0;

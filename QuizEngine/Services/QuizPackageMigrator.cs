@@ -99,6 +99,21 @@ namespace QuizEngine.Services
                 steps.Add($"v1→v2 (Legacy-Video-Kacheln: {migratedVideoTiles}, Buzzer-Tasten: {assignedBuzzerKeys})");
             }
 
+            // Migration v2 -> v3: Fragetyp-Plugin-Synchronisierung (MC-Kacheln auf QuestionKind.MultipleChoice)
+            if (normalizedSource < 3)
+            {
+                int migratedMcKinds = 0;
+                foreach (var tile in package.AllTiles)
+                {
+                    if (tile.Kind == Models.QuestionKinds.QuestionKind.Standard && tile.HasMultipleChoiceOptions)
+                    {
+                        tile.Kind = Models.QuestionKinds.QuestionKind.MultipleChoice;
+                        migratedMcKinds++;
+                    }
+                }
+                steps.Add($"v2→v3 (MC-Fragetyp synchronisiert: {migratedMcKinds})");
+            }
+
             package.SchemaVersion = CurrentSchemaVersion;
             package.EnsureCategoryColors();
             package.ApplyRightmostBonusRule(forceUpdateRightmost: true);

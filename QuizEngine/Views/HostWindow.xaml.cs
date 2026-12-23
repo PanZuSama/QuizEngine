@@ -74,8 +74,21 @@ namespace QuizEngine.Views
                     case StudioOverlayDrawer.QuizCheck:
                         QuizCheckDrawerTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(430, 0, dur) { EasingFunction = ease });
                         break;
+                    case StudioOverlayDrawer.CommandPalette:
+                        CommandPaletteTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-18, 0, dur) { EasingFunction = ease });
+                        CommandPaletteSearchBox.Focus();
+                        CommandPaletteSearchBox.SelectAll();
+                        break;
                 }
             });
+        }
+
+        private void CommandPaletteList_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (DataContext is MainHostViewModel vm && CommandPaletteList.SelectedItem is CommandPaletteItem item)
+            {
+                vm.CommandPalette.ExecuteItem(item);
+            }
         }
 
         private void DrawerBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -107,6 +120,44 @@ namespace QuizEngine.Views
             bool isCtrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
             bool isShift = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
             bool isAlt = (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt;
+
+            // Strg+K öffnet/schließt jederzeit die Befehlspalette (auch aus TextBoxen heraus!)
+            if (isCtrl && e.Key == Key.K)
+            {
+                if (vm.IsCommandPaletteOpen) vm.CloseDrawersCommand.Execute(null);
+                else vm.OpenCommandPaletteCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            // Tastatur-Navigation innerhalb der offenen Befehlspalette
+            if (vm.IsCommandPaletteOpen)
+            {
+                if (e.Key == Key.Down)
+                {
+                    vm.CommandPalette.MoveSelection(+1);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.Up)
+                {
+                    vm.CommandPalette.MoveSelection(-1);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.Enter)
+                {
+                    vm.CommandPalette.ExecuteSelected();
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.Escape)
+                {
+                    vm.CloseDrawersCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+                }
+            }
 
             // F1 öffnet/schließt jederzeit den Shortcut-Spickzettel
             if (e.Key == Key.F1)
@@ -170,7 +221,24 @@ namespace QuizEngine.Views
 
             if (isCtrl && e.Key == Key.Z)
             {
-                if (vm.UndoCommand.CanExecute(null)) vm.UndoCommand.Execute(null);
+                if (isShift)
+                {
+                    if (vm.RedoCommand.CanExecute(null)) vm.RedoCommand.Execute(null);
+                }
+                else
+                {
+                    if (vm.UndoCommand.CanExecute(null)) vm.UndoCommand.Execute(null);
+                }
+                e.Handled = true;
+            }
+            else if (isCtrl && e.Key == Key.Y)
+            {
+                if (vm.RedoCommand.CanExecute(null)) vm.RedoCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (isCtrl && e.Key == Key.O)
+            {
+                if (vm.LoadQuizCommand.CanExecute(null)) vm.LoadQuizCommand.Execute(null);
                 e.Handled = true;
             }
             else if (e.Key == Key.Space && vm.ShowLiveMediaPlayer)

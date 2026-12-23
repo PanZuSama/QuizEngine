@@ -44,6 +44,10 @@
                          Fill="{Binding Design.SecondaryAccentHex, Converter={StaticResource DesignAmbientGlow}, ConverterParameter=22}" />
             </Grid>
 
+            <!-- U7: OBS CHROMA-KEY HINTERGRUND (#00B140 GREENSCREEN) -->
+            <Border IsHitTestVisible="False" Background="#00B140"
+                    Visibility="{Binding UseChromaKeyBackground, Converter={StaticResource BoolToVis}}" />
+
             <!-- ===== HAUPTINHALT ===== -->
             <Grid Margin="30,24">
                 <Grid.RowDefinitions>
@@ -610,6 +614,10 @@
                                         Visibility="{Binding ActiveIsSpecialQuestion, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="★ SONDERFRAGE" FontSize="14.5" FontWeight="ExtraBold" Foreground="#FDE047" />
                                 </Border>
+                                <Border Background="#112840" BorderBrush="#38BDF8" BorderThickness="1.4" CornerRadius="20" Padding="15,6" Margin="5,3"
+                                        Visibility="{Binding HasActiveQuestionKindBadge, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{Binding ActiveQuestionKindBadge}" FontSize="14.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                                </Border>
                                 <Border Background="#241C47" BorderBrush="#8B5CF6" BorderThickness="1.2" CornerRadius="20" Padding="15,6" Margin="5,3"
                                         Visibility="{Binding ActiveIsDoublePoints, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="✦ ×2 DOPPELTE PUNKTE" FontSize="14.5" FontWeight="ExtraBold" Foreground="#DDD6FE" />
@@ -1086,6 +1094,14 @@
                                     <TextBlock Text="{Binding ActiveQuestionPrompt}" FontSize="38" FontWeight="Bold"
                                                Foreground="{Binding Design.TextPrimaryHex, Converter={StaticResource HexToBrush}}"
                                                TextAlignment="Center" TextWrapping="Wrap" LineHeight="52" />
+                                </Border>
+
+                                <!-- E2: Fragetyp-Anweisung (z. B. gemischte Sortierbegriffe, Schätz-Einheit oder Hot-Seat) -->
+                                <Border Background="#0E1D33" CornerRadius="16" BorderBrush="#38BDF8" BorderThickness="1.5"
+                                        Padding="28,14" Margin="0,16,0,0" HorizontalAlignment="Center"
+                                        Visibility="{Binding HasActiveQuestionKindInstruction, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{Binding ActiveQuestionKindInstruction}" FontSize="24" FontWeight="Bold"
+                                               Foreground="#BAE6FD" TextAlignment="Center" TextWrapping="Wrap" />
                                 </Border>
 
                                 <!-- 2x2 Multiple-Choice Karten (A / B / C / D – inkl. TV-Gold Highlight & Steal-Ausgrauen) -->
@@ -1617,6 +1633,14 @@
                                        Foreground="#CBD5E1" TextAlignment="Center" TextWrapping="Wrap"
                                        Visibility="{Binding RevealAnswerSubtitle, Converter={StaticResource StringNotEmptyToVis}}" />
 
+                            <!-- E2: Fragetyp-Lösungszusammenfassung (z. B. exakter Schätzwert oder richtige Sortierreihenfolge) -->
+                            <Border Background="#0F2922" BorderBrush="#10B981" BorderThickness="1.5" CornerRadius="14"
+                                    Padding="24,11" Margin="0,16,0,0" HorizontalAlignment="Center"
+                                    Visibility="{Binding HasRevealQuestionKindSummary, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding RevealQuestionKindSummary}" FontSize="22" FontWeight="ExtraBold"
+                                           Foreground="#86EFAC" TextAlignment="Center" TextWrapping="Wrap" />
+                            </Border>
+
                             <!-- Großer Live-28-Band-FFT-Visualizer bei Audio-Auflösung (z. B. längerer Song-Refrain + Lösungstext!) -->
                             <Border Background="#070B14" CornerRadius="18" Padding="34,16" Height="168" Margin="0,22,0,0"
                                     BorderBrush="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToBrush}}" BorderThickness="1.5"
@@ -1875,6 +1899,69 @@
                             </ItemsControl>
                         </StackPanel>
                     </Grid>
+                </Border>
+            </Grid>
+
+            <!-- U7: LOGO / SPONSOR CORNER-BADGE (UNTEN LINKS IM STREAM) -->
+            <Border Panel.ZIndex="85" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="34,0,0,28"
+                    Background="#CC09101E" BorderBrush="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToBrush}}"
+                    BorderThickness="1.2" CornerRadius="14" Padding="14,8" IsHitTestVisible="False"
+                    Visibility="{Binding HasStreamBrandOverlay, Converter={StaticResource BoolToVis}}">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="{Binding StreamLogoPath, Converter={StaticResource PathToImage}, ConverterParameter=200}"
+                           MaxHeight="44" MaxWidth="140" Stretch="Uniform" Margin="0,0,10,0"
+                           Visibility="{Binding HasStreamLogo, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="{Binding StreamSponsorText}" FontSize="17" FontWeight="ExtraBold"
+                               Foreground="{Binding Design.TextPrimaryHex, Converter={StaticResource HexToBrush}}"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding HasStreamSponsor, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Border>
+
+            <!-- U7: FULLSCREEN PAUSE / INTERMISSION OVERLAY -->
+            <Border Panel.ZIndex="95" Visibility="{Binding IsIntermissionActive, Converter={StaticResource BoolToVis}}">
+                <Border.Background>
+                    <MultiBinding Converter="{StaticResource DesignBgBrush}">
+                        <Binding Path="Design.BackgroundMode" />
+                        <Binding Path="Design.BgColor1Hex" />
+                        <Binding Path="Design.BgColor2Hex" />
+                        <Binding Path="Design.BgGradientAngle" />
+                        <Binding Path="Design.BgImagePath" />
+                    </MultiBinding>
+                </Border.Background>
+                <Grid>
+                    <Border Background="#CC060912" />
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="1120">
+                        <Border Background="#1B2542" BorderBrush="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToBrush}}"
+                                BorderThickness="1.5" CornerRadius="22" Padding="24,8" HorizontalAlignment="Center" Margin="0,0,0,22">
+                            <TextBlock Text="⏸  SHOW-PAUSE  ·  INTERMISSION" FontSize="16" FontWeight="ExtraBold" Foreground="#FDE68A" />
+                        </Border>
+                        <TextBlock Text="{Binding IntermissionHeadline}" FontSize="68" FontWeight="Black"
+                                   TextAlignment="Center" TextWrapping="Wrap">
+                            <TextBlock.Foreground>
+                                <MultiBinding Converter="{StaticResource DesignAccentGrad}">
+                                    <Binding Path="Design.PrimaryAccentHex" />
+                                    <Binding Path="Design.SecondaryAccentHex" />
+                                </MultiBinding>
+                            </TextBlock.Foreground>
+                        </TextBlock>
+                        <TextBlock Text="{Binding IntermissionSubtitle}" FontSize="26" FontWeight="SemiBold"
+                                   Foreground="#CBD5E1" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16,0,0"
+                                   Visibility="{Binding IntermissionSubtitle, Converter={StaticResource StringNotEmptyToVis}}" />
+                        <TextBlock Text="{Binding QuizTitle}" FontSize="20" FontWeight="Bold" Foreground="#64748B"
+                                   HorizontalAlignment="Center" Margin="0,28,0,0"
+                                   Visibility="{Binding QuizTitle, Converter={StaticResource StringNotEmptyToVis}}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- U7: BROADCAST SAFE-AREA GUIDES (90% ACTION SAFE / 80% TITLE SAFE) -->
+            <Grid Panel.ZIndex="99" IsHitTestVisible="False"
+                  Visibility="{Binding ShowSafeAreaGuides, Converter={StaticResource BoolToVis}}">
+                <Border Margin="80,45" BorderBrush="#8838BDF8" BorderThickness="1.5" />
+                <Border Margin="160,90" BorderBrush="#88FACC15" BorderThickness="1.5">
+                    <TextBlock Text="SAFE AREA 90% / 80%" FontSize="11" FontWeight="Bold" Foreground="#CCFACC15"
+                               HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,10,0" />
                 </Border>
             </Grid>
 

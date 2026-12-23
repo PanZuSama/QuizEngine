@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -182,6 +183,38 @@ namespace QuizEngine.ViewModels
             set { if (_isToolDrawerOpen != value) { _isToolDrawerOpen = value; OnPropertyChanged(); } }
         }
 
+        // U9: WCAG 2.1 Kontrast-Feedback (Textfarbe gegen Kartenfläche)
+        public double TextContrastRatio
+        {
+            get
+            {
+                var fg = ColorPaletteHelper.ParseHex(Design.TextPrimaryHex, Colors.White);
+                var bg = ColorPaletteHelper.ParseHex(Design.CardSurfaceHex, ColorPaletteHelper.StudioDarkBase);
+                return ColorPaletteHelper.ComputeContrastRatio(fg, bg);
+            }
+        }
+
+        public bool HasLowTextContrastWarning => TextContrastRatio < 4.5;
+
+        public string TextContrastRatioLabel
+        {
+            get
+            {
+                double ratio = TextContrastRatio;
+                string ratioStr = ratio.ToString("0.0", CultureInfo.CurrentCulture);
+                if (ratio >= 7.0) return $"✔ Kontrast {ratioStr}:1 (WCAG AAA)";
+                if (ratio >= 4.5) return $"✔ Kontrast {ratioStr}:1 (WCAG AA)";
+                return $"⚠ Niedriger Kontrast {ratioStr}:1 (< 4,5:1)";
+            }
+        }
+
+        public void NotifyContrastChanged()
+        {
+            OnPropertyChanged(nameof(TextContrastRatio));
+            OnPropertyChanged(nameof(HasLowTextContrastWarning));
+            OnPropertyChanged(nameof(TextContrastRatioLabel));
+        }
+
         public ICommand SetPreviewTabCommand { get; }
         public ICommand SelectToolSectionCommand { get; }
         public ICommand ToggleToolDrawerCommand { get; }
@@ -233,6 +266,7 @@ namespace QuizEngine.ViewModels
                 {
                     preset.Apply(Design);
                     LoadSlidersFromActiveColorSlot();
+                    NotifyContrastChanged();
                     _onStatus($"Design-Vorlage „{preset.Name}“ angewendet.");
                     _onDesignModified();
                 }
@@ -248,6 +282,7 @@ namespace QuizEngine.ViewModels
                     Design.BgGradientAngle = gp.Angle;
                     Design.PresetName = $"Verlauf: {gp.Name}";
                     LoadSlidersFromActiveColorSlot();
+                    NotifyContrastChanged();
                     _onStatus($"Farbverlauf „{gp.Name}“ übernommen.");
                     _onDesignModified();
                 }
@@ -329,6 +364,7 @@ namespace QuizEngine.ViewModels
         {
             OnPropertyChanged(nameof(Design));
             LoadSlidersFromActiveColorSlot();
+            NotifyContrastChanged();
         }
 
         public void LoadSlidersFromActiveColorSlot()
@@ -372,6 +408,7 @@ namespace QuizEngine.ViewModels
                 case ColorSlot.Text: Design.TextPrimaryHex = hex; break;
             }
             Design.PresetName = "Benutzerdefiniert";
+            NotifyContrastChanged();
             _onDesignModified();
         }
 
@@ -420,6 +457,7 @@ namespace QuizEngine.ViewModels
             Design.BgImagePath = string.Empty;
             DesignPresets[0].Apply(Design);
             LoadSlidersFromActiveColorSlot();
+            NotifyContrastChanged();
             _onStatus("Standard-Design „Midnight Studio“ wiederhergestellt.");
             _onDesignModified();
             CommandManager.InvalidateRequerySuggested();

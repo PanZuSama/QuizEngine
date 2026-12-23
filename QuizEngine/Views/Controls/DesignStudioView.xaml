@@ -137,6 +137,15 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+
+                        <!-- E6: Theme-Pakete (.qetheme) teilen & importieren -->
+                        <TextBlock Text="COMMUNITY-THEMES (.QETHEME)" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,10,0,6" />
+                        <UniformGrid Columns="2">
+                            <Button Content="📤 Exportieren" Command="{Binding ExportThemePackageCommand}"
+                                    Style="{StaticResource MiniActionButton}" Padding="8,7" FontSize="11" Margin="0,0,4,0" />
+                            <Button Content="📥 Importieren" Command="{Binding ImportThemePackageCommand}"
+                                    Style="{StaticResource MiniActionButton}" Padding="8,7" FontSize="11" Margin="4,0,0,0" />
+                        </UniformGrid>
                     </StackPanel>
 
                     <!-- SEKTION 1: HINTERGRUND & VERLÄUFE -->
@@ -320,6 +329,23 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+
+                                <!-- U9: WCAG 2.1 Kontrast-Prüfung (Text gegen Kartenfläche) -->
+                                <Border CornerRadius="8" Padding="9,6" Margin="0,12,0,0" BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="#0D2620" />
+                                            <Setter Property="BorderBrush" Value="#10B981" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DesignStudio.HasLowTextContrastWarning}" Value="True">
+                                                    <Setter Property="Background" Value="#2D161E" />
+                                                    <Setter Property="BorderBrush" Value="#F43F5E" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding DesignStudio.TextContrastRatioLabel}" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" />
+                                </Border>
                             </StackPanel>
                         </Border>
                     </StackPanel>

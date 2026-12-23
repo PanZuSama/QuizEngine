@@ -107,6 +107,14 @@ namespace QuizEngine.Models
         private double _tileFontSize = 32.0;
         private bool _useCategoryColors = true;
 
+        // U7: Stream-Extras (Logo/Sponsor-Einblendung, OBS Chroma-Key, Safe-Area, Pause/Intermission)
+        private string _streamLogoPath = string.Empty;
+        private string _streamSponsorText = string.Empty;
+        private bool _useChromaKeyBackground;
+        private bool _showSafeAreaGuides;
+        private string _intermissionHeadline = "GLEICH GEHT'S WEITER";
+        private string _intermissionSubtitle = "Kurze Show-Pause – schnappt euch ein Getränk!";
+
         public string PresetName
         {
             get => _presetName;
@@ -272,6 +280,58 @@ namespace QuizEngine.Models
             set { _useCategoryColors = value; OnPropertyChanged(); }
         }
 
+        public string StreamLogoPath
+        {
+            get => _streamLogoPath;
+            set
+            {
+                _streamLogoPath = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasStreamLogo));
+                OnPropertyChanged(nameof(StreamLogoFileName));
+            }
+        }
+
+        [JsonIgnore] public bool HasStreamLogo => !string.IsNullOrWhiteSpace(StreamLogoPath);
+        [JsonIgnore] public string StreamLogoFileName => HasStreamLogo ? System.IO.Path.GetFileName(StreamLogoPath) : "Kein Logo gewählt";
+
+        public string StreamSponsorText
+        {
+            get => _streamSponsorText;
+            set
+            {
+                _streamSponsorText = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasStreamSponsor));
+            }
+        }
+
+        [JsonIgnore] public bool HasStreamSponsor => !string.IsNullOrWhiteSpace(StreamSponsorText);
+
+        public bool UseChromaKeyBackground
+        {
+            get => _useChromaKeyBackground;
+            set { if (_useChromaKeyBackground != value) { _useChromaKeyBackground = value; OnPropertyChanged(); } }
+        }
+
+        public bool ShowSafeAreaGuides
+        {
+            get => _showSafeAreaGuides;
+            set { if (_showSafeAreaGuides != value) { _showSafeAreaGuides = value; OnPropertyChanged(); } }
+        }
+
+        public string IntermissionHeadline
+        {
+            get => _intermissionHeadline;
+            set { _intermissionHeadline = string.IsNullOrWhiteSpace(value) ? "GLEICH GEHT'S WEITER" : value; OnPropertyChanged(); }
+        }
+
+        public string IntermissionSubtitle
+        {
+            get => _intermissionSubtitle;
+            set { _intermissionSubtitle = value ?? string.Empty; OnPropertyChanged(); }
+        }
+
         public void CopyFrom(QuizDesignSettings other)
         {
             PresetName = other.PresetName;
@@ -295,6 +355,12 @@ namespace QuizEngine.Models
             TileCornerRadius = other.TileCornerRadius;
             TileFontSize = other.TileFontSize;
             UseCategoryColors = other.UseCategoryColors;
+            StreamLogoPath = other.StreamLogoPath;
+            StreamSponsorText = other.StreamSponsorText;
+            UseChromaKeyBackground = other.UseChromaKeyBackground;
+            ShowSafeAreaGuides = other.ShowSafeAreaGuides;
+            IntermissionHeadline = other.IntermissionHeadline;
+            IntermissionSubtitle = other.IntermissionSubtitle;
         }
 
         public static List<DesignPresetInfo> GetBuiltInPresets() => new()

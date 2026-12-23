@@ -1206,7 +1206,7 @@ namespace QuizEngine.Tests
                 storage.ExportPackageAsZip(pkg, CreateFourTeams(), qezPath);
 
                 using var vm = new MainHostViewModel();
-                Assert.StartsWith("v2.", vm.AppVersionText);
+                Assert.Equal(UpdateService.FormatVersion(UpdateService.GetCurrentAppVersion()), vm.AppVersionText);
 
                 // 1. Direkter Doppelklick auf .quiz
                 Assert.True(vm.OpenFileFromCommandLine(quizPath));

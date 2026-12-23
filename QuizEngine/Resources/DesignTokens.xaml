@@ -1,0 +1,29 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- W5: Zentrale Design-Tokens für einheitliche Farben & Kontraste -->
+    <Color x:Key="Color.StudioBg">#090C14</Color>
+    <Color x:Key="Color.Surface">#11192C</Color>
+    <Color x:Key="Color.SurfaceDeep">#0B101B</Color>
+    <Color x:Key="Color.Border">#1F2C45</Color>
+    <Color x:Key="Color.Accent">#38BDF8</Color>
+    <Color x:Key="Color.AccentSecondary">#A855F7</Color>
+    <Color x:Key="Color.Success">#22C55E</Color>
+    <Color x:Key="Color.Warning">#F59E0B</Color>
+    <Color x:Key="Color.Danger">#F43F5E</Color>
+    <Color x:Key="Color.TextPrimary">#F8FAFC</Color>
+    <Color x:Key="Color.TextSecondary">#CBD5E1</Color>
+    <Color x:Key="Color.TextMuted">#7E90B0</Color>
+
+    <SolidColorBrush x:Key="Brush.StudioBg" Color="{StaticResource Color.StudioBg}" />
+    <SolidColorBrush x:Key="Brush.Surface" Color="{StaticResource Color.Surface}" />
+    <SolidColorBrush x:Key="Brush.SurfaceDeep" Color="{StaticResource Color.SurfaceDeep}" />
+    <SolidColorBrush x:Key="Brush.Border" Color="{StaticResource Color.Border}" />
+    <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}" />
+    <SolidColorBrush x:Key="Brush.AccentSecondary" Color="{StaticResource Color.AccentSecondary}" />
+    <SolidColorBrush x:Key="Brush.Success" Color="{StaticResource Color.Success}" />
+    <SolidColorBrush x:Key="Brush.Warning" Color="{StaticResource Color.Warning}" />
+    <SolidColorBrush x:Key="Brush.Danger" Color="{StaticResource Color.Danger}" />
+    <SolidColorBrush x:Key="Brush.TextPrimary" Color="{StaticResource Color.TextPrimary}" />
+    <SolidColorBrush x:Key="Brush.TextSecondary" Color="{StaticResource Color.TextSecondary}" />
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="{StaticResource Color.TextMuted}" />
+</ResourceDictionary>

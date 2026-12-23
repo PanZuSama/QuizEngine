@@ -236,6 +236,34 @@
                 </Grid>
             </Border>
 
+            <!-- U6: SOFORT SPIELBARE DEMO-QUIZZE (1-KLICK EINSTIEG) -->
+            <Border CornerRadius="13" BorderThickness="1" Padding="16,11" Margin="0,12,0,0">
+                <Border.Background>
+                    <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
+                        <Binding Path="Design.CardSurfaceHex" />
+                        <Binding Path="Design.CardOpacity" />
+                    </MultiBinding>
+                </Border.Background>
+                <Border.BorderBrush>
+                    <MultiBinding Converter="{StaticResource DesignPanelBorder}">
+                        <Binding Path="Design.PrimaryAccentHex" />
+                        <Binding Path="Design.CardSurfaceHex" />
+                    </MultiBinding>
+                </Border.BorderBrush>
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="🎯 SOFORT LOSLEGEN:" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC"
+                               VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <WrapPanel VerticalAlignment="Center">
+                        <Button Content="🎯 Demo: Klassisch &amp; MC" Command="{Binding LoadDemoQuizCommand}" CommandParameter="ClassicTriviaShow"
+                                Style="{StaticResource DrawerTriggerPill}" Padding="11,5" FontSize="11.5" Margin="0,0,7,0" />
+                        <Button Content="✨ Demo: Show-Mix (Buzzer)" Command="{Binding LoadDemoQuizCommand}" CommandParameter="MixedStudioShow"
+                                Style="{StaticResource DrawerTriggerPill}" Padding="11,5" FontSize="11.5" Margin="0,0,7,0" />
+                        <Button Content="🎬 Vorlage: Audio &amp; Video" Command="{Binding LoadDemoQuizCommand}" CommandParameter="AudioVideoStarterTemplate"
+                                Style="{StaticResource DrawerTriggerPill}" Padding="11,5" FontSize="11.5" />
+                    </WrapPanel>
+                </DockPanel>
+            </Border>
+
             <!-- ZULETZT GEÖFFNETE QUIZZE -->
             <Border CornerRadius="13" BorderThickness="1"
                     Padding="16,12" Margin="0,12,0,0"

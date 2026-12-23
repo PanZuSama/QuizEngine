@@ -20,6 +20,7 @@ using System.Windows.Threading;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
 using QuizEngine.Models.Formats;
+using QuizEngine.Models.QuestionKinds;
 using QuizEngine.Services;
 using QuizEngine.Services.Abstractions;
 using QuizEngine.Views;
@@ -34,7 +35,8 @@ namespace QuizEngine.ViewModels
         BoardSetup,
         AudioShow,
         ShortcutsHelp,
-        QuizCheck
+        QuizCheck,
+        CommandPalette
     }
 
     public class MainHostViewModel : ObservableObject, IDisposable
@@ -84,6 +86,11 @@ namespace QuizEngine.ViewModels
         public UpdateViewModel Updater { get; }
         public BuzzerHubViewModel BuzzerHub { get; }
         public ToastManager Toasts { get; }
+        public EditorHistoryService EditorHistory { get; } = new();
+        public CommandPaletteViewModel CommandPalette { get; }
+        public PlatformIntegrationsViewModel Platform { get; }
+        public LocalizationService L10n => LocalizationService.Instance;
+        public IReadOnlyList<IQuestionKindPlugin> AvailableQuestionKinds { get; } = QuestionKindRegistry.All;
 
         public ObservableCollection<Team> Teams { get; } = new();
         public ObservableCollection<AudioOutputDeviceInfo> AvailableOutputDevices { get; } = new();
@@ -226,6 +233,7 @@ namespace QuizEngine.ViewModels
                 OnPropertyChanged(nameof(IsAudioShowDrawerOpen));
                 OnPropertyChanged(nameof(IsShortcutsDrawerOpen));
                 OnPropertyChanged(nameof(IsQuizCheckDrawerOpen));
+                OnPropertyChanged(nameof(IsCommandPaletteOpen));
                 OverlayDrawerChanged?.Invoke(_activeOverlayDrawer);
             }
         }
@@ -236,6 +244,26 @@ namespace QuizEngine.ViewModels
         public bool IsAudioShowDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.AudioShow;
         public bool IsShortcutsDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.ShortcutsHelp;
         public bool IsQuizCheckDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.QuizCheck;
+        public bool IsCommandPaletteOpen => ActiveOverlayDrawer == StudioOverlayDrawer.CommandPalette;
+
+        // ===== U7: STREAM-PAUSE / INTERMISSION =====
+        public bool IsIntermissionActive
+        {
+            get => StreamVM.IsIntermissionActive;
+            set
+            {
+                if (StreamVM.IsIntermissionActive == value) return;
+                StreamVM.IsIntermissionActive = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IntermissionButtonLabel));
+                Platform.NotifyShowStateForObs(Phase, value);
+                StatusMessage = value
+                    ? "⏸ Show-Pause (Intermission) auf dem Stream-Fenster aktiv."
+                    : "▶ Show-Pause beendet – Live-Ansicht wieder sichtbar.";
+            }
+        }
+
+        public string IntermissionButtonLabel => IsIntermissionActive ? "▶ Pause beenden" : "⏸ Show-Pause";
 
         // ===== U1 (K6): NICHT-BLOCKIERENDE TOASTS / SNACKBARS (delegiert an ToastManager) =====
         public ToastNotification? ActiveToast => Toasts.ActiveToast;
@@ -494,6 +522,11 @@ namespace QuizEngine.ViewModels
                 or nameof(QuestionTile.IsOneShotAudio)
                 or nameof(QuestionTile.SpecialQuestionNote)
                 or nameof(QuestionTile.IsMultipleChoice)
+                or nameof(QuestionTile.Kind)
+                or nameof(QuestionTile.EstimationTargetValue)
+                or nameof(QuestionTile.EstimationUnit)
+                or nameof(QuestionTile.OrderingItemsRaw)
+                or nameof(QuestionTile.HotSeatNotes)
                 or nameof(QuestionTile.OptionA)
                 or nameof(QuestionTile.OptionB)
                 or nameof(QuestionTile.OptionC)
@@ -534,6 +567,7 @@ namespace QuizEngine.ViewModels
                 OnPropertyChanged(nameof(ShowDockedTileInspector));
                 OnPropertyChanged(nameof(IsLiveActionDockVisible));
                 OnPropertyChanged(nameof(PreviewAudioButtonLabel));
+                NotifyUndoRedoStateChanged();
             }
         }
 
@@ -564,7 +598,10 @@ namespace QuizEngine.ViewModels
             set
             {
                 if (!IsSetupPhase && !IsEditorMode) return;
-                Package.ResizeBoard(value, QuestionsPerCategory);
+                int clamped = Math.Clamp(value, 1, 10);
+                if (Package.Categories.Count == clamped) return;
+                RecordEditorUndo($"Kategorien → {clamped}");
+                Package.ResizeBoard(clamped, QuestionsPerCategory);
                 if (SelectedTile == null || !Package.AllTiles.Contains(SelectedTile))
                     SelectedTile = Package.AllTiles.FirstOrDefault();
                 MarkDirty();
@@ -584,7 +621,10 @@ namespace QuizEngine.ViewModels
             get => Package.Categories.FirstOrDefault()?.Questions.Count ?? 5;
             set
             {
-                Package.ResizeBoard(CategoryCount, value);
+                int clamped = Math.Clamp(value, 1, 10);
+                if (QuestionsPerCategory == clamped) return;
+                RecordEditorUndo($"Fragen/Kategorie → {clamped}");
+                Package.ResizeBoard(CategoryCount, clamped);
                 if (SelectedTile == null || !Package.AllTiles.Contains(SelectedTile))
                     SelectedTile = Package.AllTiles.FirstOrDefault();
                 MarkDirty();
@@ -604,6 +644,7 @@ namespace QuizEngine.ViewModels
                 int clamped = Math.Max(10, value);
                 if (Package.PointStep == clamped) return;
 
+                RecordEditorUndo($"Punktestaffel +{clamped}");
                 bool hadCustom = Package.HasAnyCustomPointTiles();
                 Package.PointStep = clamped;
                 Package.RecalculatePointsAndPenalties(overwriteCustomPoints: false);
@@ -621,6 +662,7 @@ namespace QuizEngine.ViewModels
                         "Alle überschreiben",
                         () =>
                         {
+                            RecordEditorUndo("Alle Kachelpunkte zurücksetzen");
                             Package.RecalculatePointsAndPenalties(overwriteCustomPoints: true);
                             MarkDirty();
                             SyncEditorAndMediaUi();
@@ -640,6 +682,7 @@ namespace QuizEngine.ViewModels
             set
             {
                 if (Package.HasBonusCategory == value) return;
+                RecordEditorUndo(value ? "Bonus-Kategorie aktivieren" : "Bonus-Kategorie deaktivieren");
                 Package.HasBonusCategory = value;
                 Package.ApplyRightmostBonusRule(forceUpdateRightmost: true);
                 MarkDirty();
@@ -658,7 +701,10 @@ namespace QuizEngine.ViewModels
             get => Package.MinusValue;
             set
             {
-                Package.MinusValue = value;
+                int clamped = Math.Max(0, value);
+                if (Package.MinusValue == clamped) return;
+                RecordEditorUndo($"Minus-Wert → {clamped}");
+                Package.MinusValue = clamped;
                 Package.ApplyRightmostBonusRule(forceUpdateRightmost: true);
                 MarkDirty();
                 OnPropertyChanged();
@@ -829,7 +875,14 @@ namespace QuizEngine.ViewModels
                 : null;
 
         public QuestionTile? ActiveQuestion => _engine.ActiveQuestion;
-        public bool CanUndo => _engine.CanUndo;
+        public bool CanUndo => IsEditorMode ? EditorHistory.CanUndo : _engine.CanUndo;
+        public bool CanRedo => IsEditorMode && EditorHistory.CanRedo;
+        public string UndoTooltip => IsEditorMode
+            ? (EditorHistory.CanUndo ? $"Rückgängig: {EditorHistory.NextUndoLabel} (Strg+Z)" : "Keine Editor-Aktion zum Rückgängigmachen (Strg+Z)")
+            : "Letzte Live-Aktion rückgängig (Strg+Z)";
+        public string RedoTooltip => CanRedo
+            ? $"Wiederholen: {EditorHistory.NextRedoLabel} (Strg+Y)"
+            : "Keine Aktion zum Wiederholen (Strg+Y)";
         public bool IsAudioPlaying => (IsQuestionPhase && StreamVM.HasActiveQuestionVideo)
             ? StreamVM.IsQuestionVideoPlaying
             : _audio.IsPlaying;
@@ -993,6 +1046,17 @@ namespace QuizEngine.ViewModels
         public ICommand SkipAvailableUpdateCommand { get; }
         public ICommand OpenReleasesPageCommand { get; }
         public ICommand DownloadCloudflaredCommand { get; }
+        public ICommand OpenCommandPaletteCommand { get; }
+        public ICommand ExecuteCommandPaletteItemCommand { get; }
+        public ICommand RedoCommand { get; }
+        public ICommand DuplicateTileCommand { get; }
+        public ICommand LoadDemoQuizCommand { get; }
+        public ICommand ExportThemePackageCommand { get; }
+        public ICommand ImportThemePackageCommand { get; }
+        public ICommand ToggleIntermissionCommand { get; }
+        public ICommand BrowseStreamLogoCommand { get; }
+        public ICommand ClearStreamLogoCommand { get; }
+        public ICommand ToggleLanguageCommand { get; }
 
         public MainHostViewModel() : this(null, null, null, null)
         {
@@ -1006,6 +1070,7 @@ namespace QuizEngine.ViewModels
         {
             _dialogService = dialogService ?? new WpfDialogService();
             _userSettings = _settingsService.Load();
+            LocalizationService.Instance.SetLanguageCode(_userSettings.UiLanguage);
             _useAudioCountdown = _userSettings.UseAudioCountdown;
             _defaultQuestionTimerSeconds = _userSettings.DefaultQuestionTimerSeconds;
             _sfx.IsEnabled = _userSettings.EnableSoundEffects;
@@ -1143,7 +1208,29 @@ namespace QuizEngine.ViewModels
                 msg => StatusMessage = msg,
                 MarkDirty,
                 SyncEditorAndMediaUi,
-                (msg, kind, actionLabel, action) => ShowToast(msg, kind, actionLabel, action));
+                (msg, kind, actionLabel, action) => ShowToast(msg, kind, actionLabel, action),
+                RecordEditorUndo);
+
+            CommandPalette = new CommandPaletteViewModel(
+                BuildCommandPaletteItems,
+                () =>
+                {
+                    if (ActiveOverlayDrawer == StudioOverlayDrawer.CommandPalette)
+                        ActiveOverlayDrawer = StudioOverlayDrawer.None;
+                });
+
+            Platform = new PlatformIntegrationsViewModel(
+                _settingsService,
+                _userSettings,
+                idx => (idx >= 0 && idx < Teams.Count) ? Teams[idx].Id : null,
+                (teamId, label, srcName, ticks) => LiveShow.TryRegisterBuzz(teamId, label, srcName, ticks),
+                BuildRemoteApiStatusSnapshot,
+                HandleRemoteApiAction,
+                msg => StatusMessage = msg,
+                (msg, kind) => ShowToast(msg, kind),
+                DispatchToUi);
+
+            StreamVM.PhaseChanged += phase => Platform.NotifyShowStateForObs(phase, IsIntermissionActive);
 
             Teams.CollectionChanged += OnTeamsCollectionChanged;
 
@@ -1399,6 +1486,24 @@ namespace QuizEngine.ViewModels
             SkipAvailableUpdateCommand = new RelayCommand(_ => Updater.SkipAvailableUpdate());
             OpenReleasesPageCommand = new RelayCommand(_ => Updater.OpenReleasesPage());
             DownloadCloudflaredCommand = new RelayCommand(_ => _ = BuzzerHub.DownloadCloudflaredAsync(), _ => !IsDownloadingCloudflared && ShowCloudflaredInstallHint);
+            OpenCommandPaletteCommand = new RelayCommand(_ => OpenCommandPalette());
+            ExecuteCommandPaletteItemCommand = new RelayCommand(p => CommandPalette.ExecuteItem(p as CommandPaletteItem));
+            RedoCommand = new RelayCommand(_ => EditorRedo(), _ => CanRedo);
+            DuplicateTileCommand = new RelayCommand(p => TileEditor.DuplicateTile(p as QuestionTile ?? SelectedTile), p => IsEditorMode && (p as QuestionTile ?? SelectedTile) != null);
+            LoadDemoQuizCommand = new RelayCommand(p =>
+            {
+                ActiveOverlayDrawer = StudioOverlayDrawer.None;
+                if (p != null && Enum.TryParse<DemoQuizPreset>(p.ToString(), true, out var preset))
+                    LoadDemoQuiz(preset);
+                else
+                    LoadDemoQuiz(DemoQuizPreset.ClassicTriviaShow);
+            });
+            ExportThemePackageCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ExportThemePackage(); });
+            ImportThemePackageCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ImportThemePackage(); });
+            ToggleIntermissionCommand = new RelayCommand(_ => IsIntermissionActive = !IsIntermissionActive);
+            BrowseStreamLogoCommand = new RelayCommand(_ => BrowseStreamLogo());
+            ClearStreamLogoCommand = new RelayCommand(_ => ClearStreamLogo(), _ => Design.HasStreamLogo);
+            ToggleLanguageCommand = new RelayCommand(_ => ToggleLanguage());
 
             SyncAll();
             DesignStudio.RefreshFromPackage();
@@ -1441,6 +1546,15 @@ namespace QuizEngine.ViewModels
         private void OnDesignPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             MarkDirty();
+            if (e.PropertyName is nameof(QuizDesignSettings.StreamLogoPath)
+                or nameof(QuizDesignSettings.StreamSponsorText)
+                or nameof(QuizDesignSettings.UseChromaKeyBackground)
+                or nameof(QuizDesignSettings.ShowSafeAreaGuides)
+                or nameof(QuizDesignSettings.IntermissionHeadline)
+                or nameof(QuizDesignSettings.IntermissionSubtitle))
+            {
+                StreamVM.RefreshStreamExtras();
+            }
             if (!_suppressDirtyTracking &&
                 e.PropertyName is not nameof(QuizDesignSettings.PresetName) &&
                 e.PropertyName is nameof(QuizDesignSettings.BgGradientAngle)
@@ -2294,6 +2408,12 @@ namespace QuizEngine.ViewModels
 
         private void Undo()
         {
+            if (IsEditorMode)
+            {
+                EditorUndo();
+                return;
+            }
+
             LiveShow.CancelAudioCountdown();
             LiveShow.StopAnswerTimer();
             LiveShow.ResetQuestionTransientState();
@@ -2308,6 +2428,57 @@ namespace QuizEngine.ViewModels
 
             StatusMessage = "Letzter Schritt rückgängig gemacht.";
             PersistLiveSessionIfPlaying();
+        }
+
+        // ===== U3: EDITOR UNDO / REDO =====
+        public void RecordEditorUndo(string actionLabel)
+        {
+            if (_suppressDirtyTracking || !IsEditorMode) return;
+            EditorHistory.RecordSnapshot(actionLabel, Package, SelectedTile?.Id);
+            NotifyUndoRedoStateChanged();
+        }
+
+        public bool EditorUndo()
+        {
+            if (!IsEditorMode || !EditorHistory.CanUndo) return false;
+            var res = EditorHistory.Undo(Package, SelectedTile?.Id);
+            if (res == null) return false;
+            ApplyEditorHistoryRestore(res.Value.Package, res.Value.SelectedTileId, $"↩ Rückgängig: {res.Value.Label}");
+            return true;
+        }
+
+        public bool EditorRedo()
+        {
+            if (!IsEditorMode || !EditorHistory.CanRedo) return false;
+            var res = EditorHistory.Redo(Package, SelectedTile?.Id);
+            if (res == null) return false;
+            ApplyEditorHistoryRestore(res.Value.Package, res.Value.SelectedTileId, $"↪ Wiederholt: {res.Value.Label}");
+            return true;
+        }
+
+        private void ApplyEditorHistoryRestore(QuizPackage restored, string? selectedTileId, string toastText)
+        {
+            _suppressDirtyTracking = true;
+            Package = restored;
+            SelectedTile = (!string.IsNullOrEmpty(selectedTileId)
+                ? Package.AllTiles.FirstOrDefault(t => string.Equals(t.Id, selectedTileId, StringComparison.Ordinal))
+                : null) ?? Package.AllTiles.FirstOrDefault();
+            _engine.InitializePreview(Package, Teams.ToList());
+            _suppressDirtyTracking = false;
+            MarkDirty();
+            NotifyPackageMetadataChanged();
+            NotifyUndoRedoStateChanged();
+            SyncAll();
+            ShowToast(toastText, ToastKind.Info);
+        }
+
+        private void NotifyUndoRedoStateChanged()
+        {
+            OnPropertyChanged(nameof(CanUndo));
+            OnPropertyChanged(nameof(CanRedo));
+            OnPropertyChanged(nameof(UndoTooltip));
+            OnPropertyChanged(nameof(RedoTooltip));
+            CommandManager.InvalidateRequerySuggested();
         }
 
         private void ActivateTeam(Team? team)
@@ -2358,6 +2529,9 @@ namespace QuizEngine.ViewModels
         {
             if (!CanMoveCategories) return;
             int oldIndex = Package.Categories.IndexOf(category);
+            if (oldIndex < 0 || oldIndex == targetIndex || targetIndex < 0 || targetIndex >= Package.Categories.Count) return;
+
+            RecordEditorUndo($"Kategorie „{category.Title}“ verschieben");
             if (!Package.MoveCategory(oldIndex, targetIndex)) return;
 
             MarkDirty();
@@ -2564,6 +2738,7 @@ namespace QuizEngine.ViewModels
                 var loaded = _storage.LoadPackage(filePath);
 
                 _suppressDirtyTracking = true;
+                EditorHistory.Clear();
                 Package = loaded;
                 _currentQuizFilePath = markAsDraft ? null : filePath;
 
@@ -2977,6 +3152,7 @@ namespace QuizEngine.ViewModels
                 var imported = _storage.ImportPackageFromCsv(dlg.FileName, Design);
 
                 _suppressDirtyTracking = true;
+                EditorHistory.Clear();
                 Package = imported;
                 _currentQuizFilePath = null;
                 SelectedTile = Package.AllTiles.FirstOrDefault();
@@ -3015,6 +3191,7 @@ namespace QuizEngine.ViewModels
             keepDesign.CopyFrom(Design);
 
             _suppressDirtyTracking = true;
+            EditorHistory.Clear();
             Package = _storage.CreateDefaultPackage(5, 5);
             Package.Format = keepFormat;
             Package.Design.CopyFrom(keepDesign);
@@ -3221,6 +3398,287 @@ namespace QuizEngine.ViewModels
             }
         }
 
+        // ===== U5: BEFEHLSPALETTE (STRG+K), U6: DEMO-QUIZZE, U7: STREAM-EXTRAS, E6: THEMES, E4: REMOTE-API, U11: SPRACHE =====
+        public void OpenCommandPalette()
+        {
+            CommandPalette.RefreshAndReset();
+            ActiveOverlayDrawer = StudioOverlayDrawer.CommandPalette;
+        }
+
+        private List<CommandPaletteItem> BuildCommandPaletteItems()
+        {
+            var items = new List<CommandPaletteItem>
+            {
+                new() { Icon = "💾", Title = "Schnell speichern (.quiz)", Category = "Datei", Shortcut = "Strg+S", Keywords = "save speichern quiz", Execute = () => SaveQuiz(false) },
+                new() { Icon = "📦", Title = "Teilbares Paket exportieren (.qez)", Category = "Datei", Keywords = "export zip qez teilen", CanExecute = () => !IsExportingArchive, Execute = () => _ = ExportQuizZipAsync() },
+                new() { Icon = "📂", Title = "Quiz öffnen (.qez / .quiz)", Category = "Datei", Shortcut = "Strg+O", Keywords = "load open laden", Execute = LoadQuiz },
+                new() { Icon = "✔", Title = "Quiz-Check ausführen", Category = "Prüfung", Keywords = "check validation medien", Execute = () => RunQuizCheck(false) },
+                new() { Icon = "📺", Title = "Stream-Fenster öffnen / fokussieren", Category = "Show", Keywords = "stream discord obs fenster", Execute = OpenStreamWindow },
+                new() { Icon = "▶", Title = "Live-Show starten", Category = "Show", Keywords = "start play los", Execute = () => StartGame(false) },
+                new() { Icon = "⏸", Title = IsIntermissionActive ? "Show-Pause beenden" : "Show-Pause (Intermission) einblenden", Category = "Stream-Extras", Keywords = "pause break intermission", Execute = () => IsIntermissionActive = !IsIntermissionActive },
+                new() { Icon = "🟩", Title = Design.UseChromaKeyBackground ? "OBS Chroma-Key ausschalten" : "OBS Chroma-Key (Greenscreen) einschalten", Category = "Stream-Extras", Keywords = "chroma green obs key", Execute = () => Design.UseChromaKeyBackground = !Design.UseChromaKeyBackground },
+                new() { Icon = "📐", Title = Design.ShowSafeAreaGuides ? "Broadcast Safe-Area ausblenden" : "Broadcast Safe-Area einblenden", Category = "Stream-Extras", Keywords = "safe area guide", Execute = () => Design.ShowSafeAreaGuides = !Design.ShowSafeAreaGuides },
+                new() { Icon = "🔊", Title = AudioTestButtonLabel, Category = "Audio", Keywords = "audio test sound", CanExecute = () => !IsQuestionPhase && !IsRevealPhase, Execute = ToggleAudioTest },
+                new() { Icon = "📡", Title = BuzzerServerButtonLabel, Category = "Buzzer", Keywords = "web buzzer server qr", Execute = () => BuzzerHub.ToggleServer() },
+                new() { Icon = "🎛", Title = Platform.RemoteApiButtonLabel, Category = "Plattform", Keywords = "stream deck companion remote api", Execute = () => Platform.ToggleRemoteApi() },
+                new() { Icon = "🎯", Title = "Demo-Quiz laden: Klassisch & Multiple Choice", Category = "Demo", Keywords = "demo beispiel vorlage", Execute = () => LoadDemoQuiz(DemoQuizPreset.ClassicTriviaShow) },
+                new() { Icon = "✨", Title = "Demo-Quiz laden: Studio Show-Mix", Category = "Demo", Keywords = "demo mix buzzer", Execute = () => LoadDemoQuiz(DemoQuizPreset.MixedStudioShow) },
+                new() { Icon = "🎨", Title = "Design als Theme exportieren (.qetheme)", Category = "Design", Keywords = "theme export design", Execute = ExportThemePackage },
+                new() { Icon = "🖌", Title = "Design-Theme importieren (.qetheme)", Category = "Design", Keywords = "theme import design", Execute = ImportThemePackage },
+                new() { Icon = "📄", Title = "Ausgewählte Kachel duplizieren", Category = "Editor", Keywords = "duplicate copy kachel", CanExecute = () => IsEditorMode && SelectedTile != null, Execute = () => TileEditor.DuplicateTile(SelectedTile) },
+                new() { Icon = "↩", Title = "Rückgängig", Category = "Verlauf", Shortcut = "Strg+Z", CanExecute = () => CanUndo, Execute = Undo },
+                new() { Icon = "↪", Title = "Wiederholen", Category = "Verlauf", Shortcut = "Strg+Y", CanExecute = () => CanRedo, Execute = () => EditorRedo() },
+                new() { Icon = "🌍", Title = L10n["Menu.LanguageToggle"], Category = "Sprache", Keywords = "language deutsch english sprache", Execute = ToggleLanguage },
+                new() { Icon = "①", Title = "Zu Ebene 1: Quiz-Format wechseln", Category = "Navigation", Keywords = "format ebene stage", Execute = () => ActiveStage = 0 },
+                new() { Icon = "②", Title = "Zu Ebene 2: Design-Studio wechseln", Category = "Navigation", Keywords = "design studio farben", Execute = () => ActiveStage = 1 },
+                new() { Icon = "③", Title = "Zu Ebene 3: Board & Regie wechseln", Category = "Navigation", Keywords = "board regie editor", Execute = () => ActiveStage = 2 },
+                new() { Icon = "⚙", Title = "Drawer: Board, Kategorien & Teams", Category = "Drawer", Keywords = "setup teams kategorien", Execute = () => ActiveOverlayDrawer = StudioOverlayDrawer.BoardSetup },
+                new() { Icon = "🎛", Title = "Drawer: Audio, Buzzer, Stream-Extras & OBS", Category = "Drawer", Keywords = "audio buzzer obs streamdeck", Execute = () => ActiveOverlayDrawer = StudioOverlayDrawer.AudioShow }
+            };
+
+            // Kacheln direkt durchsuchbar & anspringbar machen!
+            foreach (var cat in Package.Categories)
+            {
+                foreach (var tile in cat.Questions)
+                {
+                    string summary = !string.IsNullOrWhiteSpace(tile.AnswerTitle)
+                        ? tile.AnswerTitle.Trim()
+                        : (!string.IsNullOrWhiteSpace(tile.QuestionPromptText)
+                            ? tile.QuestionPromptText.Trim()
+                            : (tile.HasAudio ? tile.AudioFileName : "Leere Kachel"));
+                    if (summary.Length > 46) summary = summary[..45] + "…";
+
+                    var capturedTile = tile;
+                    items.Add(new CommandPaletteItem
+                    {
+                        Icon = tile.IsSpecialQuestion ? "★" : "🧩",
+                        Title = $"{cat.Title} · {tile.Points} Pkt — {summary}",
+                        Category = "Kachel",
+                        Keywords = $"{cat.Title} {tile.Points} {tile.AnswerTitle} {tile.QuestionPromptText} {tile.AudioFileName}",
+                        Execute = () =>
+                        {
+                            ActiveStage = 2;
+                            SelectedTile = capturedTile;
+                            if (IsEditorMode) IsTileInspectorOpen = true;
+                            StatusMessage = $"🎯 Zur Kachel gesprungen: {cat.Title} · {capturedTile.Points} Pkt";
+                        }
+                    });
+                }
+            }
+
+            return items;
+        }
+
+        public bool LoadDemoQuiz(DemoQuizPreset preset)
+        {
+            if (Application.Current?.MainWindow != null && !ConfirmCanDiscardChanges()) return false;
+
+            LiveShow.CancelAudioCountdown();
+            LiveShow.StopAnswerTimer();
+            LiveShow.ResetQuestionTransientState();
+            LiveShow.ResetStartingTeamRoll();
+            _audio.Stop();
+            _storage.ClearLiveSession();
+            UserSettingsService.ClearAutosaveDraft();
+
+            var (demoPkg, demoTeams) = DemoQuizFactory.CreateDemo(preset);
+
+            _suppressDirtyTracking = true;
+            EditorHistory.Clear();
+            Package = demoPkg;
+            _currentQuizFilePath = null;
+            Teams.Clear();
+            foreach (var t in demoTeams) Teams.Add(t);
+            SelectedTile = Package.AllTiles.FirstOrDefault();
+            _engine.InitializePreview(Package, Teams.ToList());
+            IsEditorMode = true;
+            ActiveStage = 2;
+            _suppressDirtyTracking = false;
+
+            IsDirty = false;
+            NotifyPackageMetadataChanged();
+            NotifyUndoRedoStateChanged();
+            SyncAll();
+            ShowToast($"🎯 Demo geladen: „{Package.Title}“ – sofort spielbereit!", ToastKind.Success);
+            return true;
+        }
+
+        private void ExportThemePackage()
+        {
+            var dlg = new SaveFileDialog
+            {
+                Title = "Aktuelles Design als portables Theme exportieren (.qetheme)",
+                InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
+                Filter = "QuizEngine Theme (*.qetheme)|*.qetheme",
+                DefaultExt = ThemePackageService.ThemeExtension,
+                FileName = $"{SanitizeFileName(Design.PresetName)}{ThemePackageService.ThemeExtension}"
+            };
+            if (dlg.ShowDialog() != true) return;
+
+            try
+            {
+                ThemePackageService.ExportTheme(Design, dlg.FileName, Design.PresetName);
+                ShowToast($"🎨 Theme exportiert: {Path.GetFileName(dlg.FileName)}", ToastKind.Success);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("MainHostVM", "Theme-Export fehlgeschlagen.", ex);
+                ShowToast($"Theme-Export fehlgeschlagen: {ex.Message}", ToastKind.Error);
+            }
+        }
+
+        private void ImportThemePackage()
+        {
+            var dlg = new OpenFileDialog
+            {
+                Title = "Design-Theme importieren (.qetheme)",
+                InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
+                Filter = "QuizEngine Theme (*.qetheme)|*.qetheme|Alle Dateien (*.*)|*.*"
+            };
+            if (dlg.ShowDialog() != true) return;
+
+            try
+            {
+                var theme = ThemePackageService.ImportTheme(dlg.FileName);
+                RecordEditorUndo($"Theme „{theme.Name}“ importieren");
+                Package.Design.CopyFrom(theme.Design);
+                Package.Design.PresetName = theme.Name;
+                DesignStudio.RefreshFromPackage();
+                StreamVM.RefreshStreamExtras();
+                MarkDirty();
+                SyncDesignAndBoardPreviewUi();
+                ShowToast($"🖌 Theme „{theme.Name}“ angewendet!", ToastKind.Success);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("MainHostVM", "Theme-Import fehlgeschlagen.", ex);
+                ShowToast($"Theme-Import fehlgeschlagen: {ex.Message}", ToastKind.Warning);
+            }
+        }
+
+        private void BrowseStreamLogo()
+        {
+            var dlg = new OpenFileDialog
+            {
+                Title = "Stream-Logo / Wasserzeichen auswählen (PNG mit Transparenz empfohlen)",
+                Filter = "Bilder (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp|Alle Dateien (*.*)|*.*"
+            };
+            if (dlg.ShowDialog() != true) return;
+
+            MediaIndex.MarkKnownExists(dlg.FileName);
+            Design.StreamLogoPath = dlg.FileName;
+            StreamVM.RefreshStreamExtras();
+            MarkDirty();
+            CommandManager.InvalidateRequerySuggested();
+            ShowToast($"🖼️ Stream-Logo gesetzt: {Path.GetFileName(dlg.FileName)}", ToastKind.Success);
+        }
+
+        private void ClearStreamLogo()
+        {
+            Design.StreamLogoPath = string.Empty;
+            StreamVM.RefreshStreamExtras();
+            MarkDirty();
+            CommandManager.InvalidateRequerySuggested();
+            StatusMessage = "Stream-Logo entfernt.";
+        }
+
+        public void ToggleLanguage()
+        {
+            L10n.CurrentLanguage = L10n.CurrentLanguage == AppLanguage.German
+                ? AppLanguage.English
+                : AppLanguage.German;
+            _userSettings.UiLanguage = L10n.LanguageCode;
+            _settingsService.Save(_userSettings);
+            ShowToast(
+                L10n.CurrentLanguage == AppLanguage.English
+                    ? "🌍 Language switched to English."
+                    : "🌍 Sprache auf Deutsch umgestellt.",
+                ToastKind.Info);
+        }
+
+        private object BuildRemoteApiStatusSnapshot() => InvokeOnUi(() => (object)new
+        {
+            ok = true,
+            title = Package.Title,
+            phase = Phase.ToString(),
+            isIntermission = IsIntermissionActive,
+            useChromaKey = Design.UseChromaKeyBackground,
+            showSafeArea = Design.ShowSafeAreaGuides,
+            currentTeam = CurrentTeam?.Name ?? string.Empty,
+            activeCategory = StreamVM.ActiveCategoryTitle,
+            activePoints = StreamVM.ActiveQuestionPoints,
+            buzzerArmed = IsBuzzerArmed,
+            buzzerWinner = ActiveBuzzerWinner?.TeamName ?? string.Empty,
+            teams = Teams.Select(t => new { id = t.Id, name = t.Name, score = t.Score, color = t.ColorHex }).ToList()
+        });
+
+        internal (bool Ok, string Message) HandleRemoteApiAction(string actionName) => InvokeOnUi(() =>
+        {
+            string norm = actionName.Trim().ToLowerInvariant();
+            switch (norm)
+            {
+                case "correct":
+                    if (!CanEvaluatePrimaryAnswer) return (false, "Keine aktive Frage zum Bewerten.");
+                    EvaluateAnswer(true);
+                    return (true, "Als richtig gewertet.");
+                case "wrong":
+                    if (!CanEvaluateWrongAnswer) return (false, "Keine aktive Frage zum Bewerten.");
+                    EvaluateAnswer(false);
+                    return (true, "Als falsch gewertet.");
+                case "next":
+                case "return-to-board":
+                    if (!IsRevealPhase) return (false, "Aktuell nicht in der Auflösungs-Phase.");
+                    ReturnToBoard();
+                    return (true, "Zurück zum Spielfeld.");
+                case "cancel":
+                    if (!IsQuestionPhase) return (false, "Aktuell keine offene Frage.");
+                    CancelQuestion();
+                    return (true, "Frage abgebrochen.");
+                case "undo":
+                    if (!CanUndo) return (false, "Kein Schritt zum Rückgängigmachen.");
+                    Undo();
+                    return (true, "Rückgängig ausgeführt.");
+                case "play-pause":
+                    ExecutePlayPauseAudio();
+                    return (true, "Play/Pause umgeschaltet.");
+                case "replay":
+                    if (IsOneShotReplayBlocked) return (false, "Replay durch Nur-1x-Hören gesperrt.");
+                    ExecuteReplayAudio();
+                    return (true, "Replay gestartet.");
+                case "timer-toggle":
+                    if (!IsQuestionPhase || StreamVM.AnswerTimerTotalSeconds <= 0) return (false, "Kein Timer für aktuelle Frage aktiv.");
+                    LiveShow.ToggleAnswerTimer();
+                    return (true, "Timer umgeschaltet.");
+                case "buzzer-arm":
+                    if (!IsQuestionPhase) return (false, "Buzzer nur während aktiver Frage steuerbar.");
+                    LiveShow.ToggleManualBuzzerArm();
+                    return (true, IsBuzzerArmed ? "Buzzer scharf." : "Buzzer gesperrt.");
+                case "buzzer-reset":
+                    if (!IsQuestionPhase) return (false, "Buzzer nur während aktiver Frage zurücksetzbar.");
+                    LiveShow.ResetBuzzerForRemainingTeams(arm: true);
+                    return (true, "Buzzer zurückgesetzt.");
+                case "intermission-toggle":
+                    IsIntermissionActive = !IsIntermissionActive;
+                    return (true, IsIntermissionActive ? "Show-Pause aktiviert." : "Show-Pause beendet.");
+                case "chromakey-toggle":
+                    Design.UseChromaKeyBackground = !Design.UseChromaKeyBackground;
+                    return (true, Design.UseChromaKeyBackground ? "Chroma-Key aktiviert." : "Chroma-Key deaktiviert.");
+                case "safearea-toggle":
+                    Design.ShowSafeAreaGuides = !Design.ShowSafeAreaGuides;
+                    return (true, Design.ShowSafeAreaGuides ? "Safe-Area aktiv." : "Safe-Area aus.");
+                default:
+                    return (false, $"Unbekannte Aktion: {actionName}");
+            }
+        });
+
+        private static T InvokeOnUi<T>(Func<T> func)
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+                return dispatcher.Invoke(func);
+            return func();
+        }
+
         private void SyncGamePhaseUi()
         {
             OnPropertyChanged(nameof(Phase));
@@ -3233,6 +3691,9 @@ namespace QuizEngine.ViewModels
             OnPropertyChanged(nameof(CurrentTeam));
             OnPropertyChanged(nameof(ActiveQuestion));
             OnPropertyChanged(nameof(CanUndo));
+            OnPropertyChanged(nameof(CanRedo));
+            OnPropertyChanged(nameof(UndoTooltip));
+            OnPropertyChanged(nameof(RedoTooltip));
             OnPropertyChanged(nameof(LiveProgressSummary));
             OnPropertyChanged(nameof(HasLiveShowProgress));
             OnPropertyChanged(nameof(IsLiveActionDockVisible));
@@ -3260,6 +3721,7 @@ namespace QuizEngine.ViewModels
             LiveShow.Dispose();
             _autosaveTimer.Stop();
             BuzzerHub.Dispose();
+            Platform.Dispose();
             _audio.Dispose();
             _sfx.Dispose();
             _streamWindow?.Close();

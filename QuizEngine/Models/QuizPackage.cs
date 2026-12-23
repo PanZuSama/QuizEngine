@@ -63,7 +63,7 @@ namespace QuizEngine.Models
     public class QuizPackage : INotifyPropertyChanged
     {
         // E7: Versioniertes Dateischema für dauerhafte Rückwärts- & Migrations-Kompatibilität
-        public const int CurrentSchemaVersion = 2;
+        public const int CurrentSchemaVersion = 3;
 
         public static readonly string[] CategoryColorPalette =
         {
