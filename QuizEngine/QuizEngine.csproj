@@ -1,36 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <UseWPF>true</UseWPF>
-    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <AssemblyTitle>QuizEngine</AssemblyTitle>
-    <Product>QuizEngine – Multi-Format Quiz Studio</Product>
-    <Company>PanZuSama</Company>
-    <Authors>PanZuSama</Authors>
-    <Copyright>Copyright © 2026 PanZuSama (GNU GPL-3.0-or-later)</Copyright>
-    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/PanZuSama/QuizEngine</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/PanZuSama/QuizEngine</PackageProjectUrl>
-    <Description>Dual-Window Quiz-Show-Engine für Audio/Video, Bilder-Quiz, Klassische Fragen &amp; Show-Mix mit Echtzeit-Web-Buzzer</Description>
-    <NeutralLanguage>de-DE</NeutralLanguage>
-    <Version>2.1.2</Version>
-    <AssemblyVersion>2.1.2.0</AssemblyVersion>
-    <FileVersion>2.1.2.0</FileVersion>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <InternalsVisibleTo Include="QuizEngine.Tests" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="NAudio" Version="2.2.1" />
-    <PackageReference Include="QRCoder" Version="1.6.0" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Resource Include="Assets\app.ico" />
-  </ItemGroup>
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net8.0-windows</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <UseWPF>true</UseWPF>
+        <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+        <AssemblyTitle>QuizEngine</AssemblyTitle>
+        <Product>QuizEngine – Multi-Format Quiz Studio</Product>
+        <Company>PanZuSama</Company>
+        <Authors>PanZuSama</Authors>
+        <Copyright>Copyright © 2026 PanZuSama (GNU GPL-3.0-or-later)</Copyright>
+        <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+        <RepositoryUrl>https://github.com/PanZuSama/QuizEngine</RepositoryUrl>
+        <PackageProjectUrl>https://github.com/PanZuSama/QuizEngine</PackageProjectUrl>
+        <Description>Dual-Window Quiz-Show-Engine für Audio/Video, Bilder-Quiz, Klassische Fragen &amp; Show-Mix mit Echtzeit-Web-Buzzer</Description>
+        <NeutralLanguage>de-DE</NeutralLanguage>
+        <Version>2.1.2</Version>
+        <AssemblyVersion>2.1.2.0</AssemblyVersion>
+        <FileVersion>2.1.2.0</FileVersion>
+    </PropertyGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="QuizEngine.Tests" />
+    </ItemGroup>
+    <ItemGroup>
+        <PackageReference Include="NAudio"
+                          Version="2.2.1" />
+        <PackageReference Include="QRCoder"
+                          Version="1.6.0" />
+    </ItemGroup>
+    <ItemGroup>
+        <Resource Include="Assets\app.ico" />
+    </ItemGroup>
 </Project>

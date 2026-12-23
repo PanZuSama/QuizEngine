@@ -22,7 +22,7 @@ namespace QuizEngine.Views
         private readonly DispatcherTimer _questionVideoTimer;
         private readonly DispatcherTimer _revealVideoTimer;
         private readonly DispatcherTimer _confettiTimer;
-        private readonly List<ConfettiPiece> _confetti = new();
+        private readonly List<ConfettiPiece> _confetti = [];
         private readonly Random _rng = new();
 
         private StreamViewModel? _boundVm;
@@ -297,14 +297,14 @@ namespace QuizEngine.Views
             StopConfetti();
 
             Color[] colors =
-            {
+            [
                 Color.FromRgb(250, 204, 21),
                 Color.FromRgb(56, 189, 248),
                 Color.FromRgb(168, 85, 247),
                 Color.FromRgb(244, 63, 94),
                 Color.FromRgb(34, 197, 94),
                 Color.FromRgb(251, 146, 60)
-            };
+            ];
 
             double stageW = 1540.0;
             double stageH = 780.0;
