@@ -24,6 +24,14 @@ dotnet_separate_import_directive_groups = false
 # WPF-DataBinding erfordert Instanz-Properties; C#-Only-Interfaces nutzen idiomatisches Stop()
 dotnet_diagnostic.CA1822.severity = none
 dotnet_diagnostic.CA1716.severity = none
+# Rein kosmetische C#-Stilvorschläge nicht im Problems-Tab anzeigen (Quick-Fix bleibt verfügbar)
+dotnet_diagnostic.IDE0017.severity = silent
+dotnet_diagnostic.IDE0028.severity = silent
+dotnet_diagnostic.IDE0031.severity = silent
+dotnet_diagnostic.IDE0042.severity = silent
+dotnet_diagnostic.IDE0300.severity = silent
+dotnet_diagnostic.IDE0301.severity = silent
+dotnet_diagnostic.IDE0305.severity = silent
 
 [QuizEngine.Tests/**.cs]
 # xUnit-Testmethodennamen im Format Subject_Action_Expected nutzen bewusst Unterstriche
