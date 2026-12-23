@@ -15,6 +15,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using QuizEngine.Services.Abstractions;
 
 namespace QuizEngine.Services
 {
@@ -64,12 +65,16 @@ namespace QuizEngine.Services
     }
 
     // Optionaler, niemals erzwingender GitHub-Releases Auto-Updater mit strikter SHA-256-Prüfung (App läuft auch ohne Update unverändert weiter)
-    public sealed partial class UpdateService
+    public sealed partial class UpdateService : IUpdateService
     {
         public const string GitHubOwner = "PanZuSama";
         public const string GitHubRepo = "QuizEngine";
         public const string LatestReleaseApiUrl = $"https://api.github.com/repos/{GitHubOwner}/{GitHubRepo}/releases/latest";
         public const string ReleasesPageUrl = $"https://github.com/{GitHubOwner}/{GitHubRepo}/releases";
+
+        Version IUpdateService.CurrentAppVersion => GetCurrentAppVersion();
+        bool IUpdateService.IsInstalledViaSetup => IsInstalledViaSetup();
+        bool IUpdateService.LaunchPreparedUpdate(PreparedUpdate prepared, out string errorMessage) => LaunchPreparedUpdate(prepared, out errorMessage);
 
         [GeneratedRegex(@"^([0-9a-fA-F]{64})\s+\*?(.+)$")]
         private static partial Regex Sha256LineRegex();

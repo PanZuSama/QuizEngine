@@ -10,11 +10,12 @@ using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using QuizEngine.Services.Abstractions;
 
 namespace QuizEngine.Services
 {
     // Optionaler 1-Klick HTTPS-Internet-Tunnel für Discord-Runden (nutzt mitgeliefertes/installiertes cloudflared, sonst Windows-eigenes OpenSSH + localhost.run)
-    public sealed partial class BuzzerTunnelService : IDisposable
+    public sealed partial class BuzzerTunnelService : IBuzzerTunnelService
     {
         public const string CloudflaredDownloadUrl =
             "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
@@ -30,6 +31,10 @@ namespace QuizEngine.Services
         private readonly object _lock = new();
 
         public static bool IsCloudflaredAvailable => FindExecutable("cloudflared.exe", "cloudflared") != null;
+        public bool IsCloudflaredInstalled => IsCloudflaredAvailable;
+
+        public Task<(bool Success, string Message)> DownloadCloudflaredToolAsync(IProgress<double>? progress = null, CancellationToken ct = default) =>
+            DownloadCloudflaredAsync(progress, ct);
 
         public bool IsRunning => _process != null && !_process.HasExited;
         public string PublicUrl { get; private set; } = string.Empty;

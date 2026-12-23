@@ -17,14 +17,16 @@
         <PackageProjectUrl>https://github.com/PanZuSama/QuizEngine</PackageProjectUrl>
         <Description>Dual-Window Quiz-Show-Engine für Audio/Video, Bilder-Quiz, Klassische Fragen &amp; Show-Mix mit Echtzeit-Web-Buzzer</Description>
         <NeutralLanguage>de-DE</NeutralLanguage>
-        <Version>2.3.0</Version>
-        <AssemblyVersion>2.3.0.0</AssemblyVersion>
-        <FileVersion>2.3.0.0</FileVersion>
+        <Version>2.4.0</Version>
+        <AssemblyVersion>2.4.0.0</AssemblyVersion>
+        <FileVersion>2.4.0.0</FileVersion>
     </PropertyGroup>
     <ItemGroup>
         <InternalsVisibleTo Include="QuizEngine.Tests" />
     </ItemGroup>
     <ItemGroup>
+        <PackageReference Include="CommunityToolkit.Mvvm"
+                          Version="8.4.0" />
         <PackageReference Include="NAudio"
                           Version="2.2.1" />
         <PackageReference Include="QRCoder"

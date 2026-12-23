@@ -14,6 +14,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
+using QuizEngine.Services.Abstractions;
 
 namespace QuizEngine.Services
 {
@@ -44,7 +45,7 @@ namespace QuizEngine.Services
         public Dictionary<string, TileState> TileStates { get; set; } = new();
     }
 
-    public sealed class QuizStorageService
+    public sealed class QuizStorageService : IQuizStorageService
     {
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
@@ -66,6 +67,9 @@ namespace QuizEngine.Services
                 }
             }
 
+            // Aktuelle Schema-Version beim Speichern immer sicherstellen (E7)
+            package.SchemaVersion = QuizPackageMigrator.CurrentSchemaVersion;
+
             // Für portable Speicherung Kopie mit relativen Pfaden serialisieren (In-Memory bleiben absolute Pfade intakt!)
             string rawJson = JsonSerializer.Serialize(package, JsonOptions);
             var clone = JsonSerializer.Deserialize<QuizPackage>(rawJson, JsonOptions) ?? package;
@@ -85,9 +89,14 @@ namespace QuizEngine.Services
             }
         }
 
-        public QuizPackage LoadPackage(string jsonFilePath)
+        public QuizPackage LoadPackage(string jsonFilePath) =>
+            LoadPackageWithMigrationInfo(jsonFilePath).Package;
+
+        public (QuizPackage Package, QuizMigrationResult Migration) LoadPackageWithMigrationInfo(string jsonFilePath)
         {
             string json = File.ReadAllText(jsonFilePath);
+            int rawSchemaVersion = QuizPackageMigrator.DetectRawSchemaVersion(json);
+
             var package = JsonSerializer.Deserialize<QuizPackage>(json, JsonOptions)
                           ?? new QuizPackage();
 
@@ -99,20 +108,12 @@ namespace QuizEngine.Services
 
             foreach (var tile in package.AllTiles)
             {
-                // Legacy-Migration für ältere Shows (v1): Video nur als Frage-Tonspur ohne separates Auflösungs-Video
-                if (tile.IsAudioSourceVideo && !tile.ShowQuestionVideoVisual && string.IsNullOrWhiteSpace(tile.RevealVideoFilePath))
-                {
-                    tile.RevealVideoFilePath = tile.AudioFilePath;
-                    tile.RevealStartSeconds = tile.CueStartSeconds;
-                    tile.RevealEndSeconds = tile.CueEndSeconds;
-                }
                 tile.State = TileState.Open;
             }
 
-            package.EnsureCategoryColors();
-            package.ApplyRightmostBonusRule(forceUpdateRightmost: true);
+            var migration = QuizPackageMigrator.MigrateToCurrent(package, rawSchemaVersion);
             MediaIndex.InvalidateAll();
-            return package;
+            return (package, migration);
         }
 
         private const string ImportCompleteMarkerFile = ".qe_import_ok";

@@ -62,6 +62,9 @@ namespace QuizEngine.Models
 
     public class QuizPackage : INotifyPropertyChanged
     {
+        // E7: Versioniertes Dateischema für dauerhafte Rückwärts- & Migrations-Kompatibilität
+        public const int CurrentSchemaVersion = 2;
+
         public static readonly string[] CategoryColorPalette =
         {
             "#06B6D4", // Electric Cyan
@@ -76,6 +79,7 @@ namespace QuizEngine.Models
             "#84CC16"  // Electric Lime
         };
 
+        private int _schemaVersion = CurrentSchemaVersion;
         private string _title = string.Empty;
         private QuizFormat _format = QuizFormat.AudioVideo;
         private QuizDesignSettings _design = new();
@@ -88,6 +92,12 @@ namespace QuizEngine.Models
         private bool _enableGlobalBuzzer;
         private bool _pauseAudioOnBuzz = true;
         private bool _enableKeyboardBuzzer = true;
+
+        public int SchemaVersion
+        {
+            get => _schemaVersion;
+            set { if (_schemaVersion != value) { _schemaVersion = value; OnPropertyChanged(); } }
+        }
 
         public string Title
         {

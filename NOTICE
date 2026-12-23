@@ -29,6 +29,7 @@ binary form), you MUST:
 ------------------------------------------------------------------------
 THIRD-PARTY COMPONENTS
 ------------------------------------------------------------------------
+- CommunityToolkit.Mvvm (https://github.com/CommunityToolkit/dotnet) – MIT License
 - NAudio (https://github.com/naudio/NAudio) – MIT License
 - QRCoder (https://github.com/codebude/QRCoder) – MIT License
 - cloudflared (https://github.com/cloudflare/cloudflared) – Apache-2.0 License

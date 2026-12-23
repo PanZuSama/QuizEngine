@@ -17,6 +17,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using QuizEngine.Services.Abstractions;
 
 namespace QuizEngine.Services
 {
@@ -57,7 +58,7 @@ namespace QuizEngine.Services
     }
 
     // Eingebauter leichtgewichtiger HTTP + Server-Sent-Events Buzzer-Server (benötigt KEINE Admin-Rechte!)
-    public sealed partial class BuzzerWebServer : IDisposable
+    public sealed partial class BuzzerWebServer : IBuzzerServer
     {
         public const int MaxPlayerNameLength = 28;
         private const int MaxClientIdLength = 64;

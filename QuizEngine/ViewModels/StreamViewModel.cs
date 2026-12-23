@@ -13,6 +13,7 @@ using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
+using QuizEngine.Models.Formats;
 using QuizEngine.Services;
 
 namespace QuizEngine.ViewModels
@@ -206,21 +207,8 @@ namespace QuizEngine.ViewModels
             private set { if (!ReferenceEquals(_design, value)) { _design = value; OnPropertyChanged(); } }
         }
 
-        public string LobbyBadgeText => Format switch
-        {
-            QuizFormat.ImageQuiz => "LIVE BILDER-QUIZ  ·  GLEICH GEHT'S LOS",
-            QuizFormat.TextClassic => "LIVE QUIZ-SHOW  ·  GLEICH GEHT'S LOS",
-            QuizFormat.MixedShow => "LIVE SHOW-MIX  ·  GLEICH GEHT'S LOS",
-            _ => "LIVE AUDIO & VIDEO QUIZ  ·  GLEICH GEHT'S LOS"
-        };
-
-        public string LobbySubtitle => Format switch
-        {
-            QuizFormat.ImageQuiz => "Augen auf – wer erkennt jedes Bild zuerst?",
-            QuizFormat.TextClassic => "Macht euch bereit – gleich startet die nächste Runde!",
-            QuizFormat.MixedShow => "Audio, Video, Bilder & Wissen – alles ist möglich!",
-            _ => "Spitzt die Ohren & Augen auf – gleich startet die nächste Runde!"
-        };
+        public string LobbyBadgeText => QuizFormatRegistry.Get(Format).LobbyBadgeText;
+        public string LobbySubtitle => QuizFormatRegistry.Get(Format).LobbySubtitle;
 
         public GamePhase Phase
         {

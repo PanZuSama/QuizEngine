@@ -19,7 +19,9 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
+using QuizEngine.Models.Formats;
 using QuizEngine.Services;
+using QuizEngine.Services.Abstractions;
 using QuizEngine.Views;
 using Microsoft.Win32;
 
@@ -42,25 +44,13 @@ namespace QuizEngine.ViewModels
         private readonly SoundEffectEngine _sfx = new();
         private readonly QuizStorageService _storage = new();
         private readonly UserSettingsService _settingsService = new();
-        private readonly BuzzerWebServer _buzzerServer = new();
-        private readonly BuzzerTunnelService _buzzerTunnel = new();
-        private readonly UpdateService _updateService = new();
+        private readonly IDialogService _dialogService;
         private readonly UserAppSettings _userSettings;
         private readonly DispatcherTimer _autosaveTimer;
-        private readonly DispatcherTimer _toastTimer;
         private readonly CancellationTokenSource _lifecycleCts = new();
-        private ToastNotification? _activeToast;
         private bool _isQuizCheckPreStartMode;
         private bool _syncPending;
         private double _lastSyncAllDurationMs;
-        private BitmapImage? _buzzerQrBitmap;
-        private bool _isTunnelStarting;
-        private bool _isDownloadingCloudflared;
-        private UpdateReleaseInfo? _availableUpdate;
-        private bool _isCheckingForUpdates;
-        private bool _isDownloadingUpdate;
-        private double _updateDownloadProgress;
-        private bool _isUpdateBannerDismissed;
         private bool _isExportingArchive;
         private double _exportArchiveProgress;
         private string _exportArchiveTargetName = string.Empty;
@@ -91,6 +81,9 @@ namespace QuizEngine.ViewModels
         public DesignStudioViewModel DesignStudio { get; }
         public TileEditorViewModel TileEditor { get; }
         public LiveShowController LiveShow { get; }
+        public UpdateViewModel Updater { get; }
+        public BuzzerHubViewModel BuzzerHub { get; }
+        public ToastManager Toasts { get; }
 
         public ObservableCollection<Team> Teams { get; } = new();
         public ObservableCollection<AudioOutputDeviceInfo> AvailableOutputDevices { get; } = new();
@@ -135,109 +128,24 @@ namespace QuizEngine.ViewModels
             ? $"QuizEngine{(IsDirty ? " *" : "")}"
             : $"QuizEngine – {Package.Title.Trim()}{(IsDirty ? " *" : "")}";
 
-        public string AppVersionText => UpdateService.FormatVersion(UpdateService.GetCurrentAppVersion());
+        public string AppVersionText => Updater.AppVersionText;
 
         public bool CheckUpdatesOnStartup
         {
-            get => _userSettings.CheckUpdatesOnStartup;
-            set
-            {
-                if (_userSettings.CheckUpdatesOnStartup == value) return;
-                _userSettings.CheckUpdatesOnStartup = value;
-                _settingsService.Save(_userSettings);
-                OnPropertyChanged();
-            }
+            get => Updater.CheckUpdatesOnStartup;
+            set => Updater.CheckUpdatesOnStartup = value;
         }
 
-        public UpdateReleaseInfo? AvailableUpdate
-        {
-            get => _availableUpdate;
-            private set
-            {
-                if (_availableUpdate == value) return;
-                _availableUpdate = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(HasAvailableUpdate));
-                OnPropertyChanged(nameof(ShowUpdateBanner));
-                OnPropertyChanged(nameof(AvailableUpdateVersionLabel));
-                OnPropertyChanged(nameof(AvailableUpdateTooltip));
-                OnPropertyChanged(nameof(CheckUpdatesMenuLabel));
-                CommandManager.InvalidateRequerySuggested();
-            }
-        }
-
-        public bool HasAvailableUpdate => _availableUpdate != null;
-        public bool ShowUpdateBanner => _availableUpdate != null && !_isUpdateBannerDismissed;
-
-        public string AvailableUpdateVersionLabel => _availableUpdate != null
-            ? $"✨ QuizEngine {_availableUpdate.TagName} ist verfügbar (aktuell: {AppVersionText})"
-            : string.Empty;
-
-        public string AvailableUpdateTooltip
-        {
-            get
-            {
-                if (_availableUpdate == null) return string.Empty;
-                string notes = string.IsNullOrWhiteSpace(_availableUpdate.ReleaseNotes)
-                    ? "Neue Verbesserungen und Fehlerbehebungen verfügbar."
-                    : (_availableUpdate.ReleaseNotes.Length > 260
-                        ? _availableUpdate.ReleaseNotes[..260].TrimEnd() + "…"
-                        : _availableUpdate.ReleaseNotes);
-                return $"{_availableUpdate.ReleaseTitle}\n\n{notes}\n\nHinweis: Das Update ist komplett optional – deine aktuelle Version läuft auch ohne Update normal weiter.";
-            }
-        }
-
-        public bool IsCheckingForUpdates
-        {
-            get => _isCheckingForUpdates;
-            private set
-            {
-                if (_isCheckingForUpdates == value) return;
-                _isCheckingForUpdates = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(CheckUpdatesMenuLabel));
-                CommandManager.InvalidateRequerySuggested();
-            }
-        }
-
-        public bool IsDownloadingUpdate
-        {
-            get => _isDownloadingUpdate;
-            private set
-            {
-                if (_isDownloadingUpdate == value) return;
-                _isDownloadingUpdate = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(UpdateDownloadButtonLabel));
-                CommandManager.InvalidateRequerySuggested();
-            }
-        }
-
-        public double UpdateDownloadProgress
-        {
-            get => _updateDownloadProgress;
-            private set
-            {
-                if (Math.Abs(_updateDownloadProgress - value) < 0.01) return;
-                _updateDownloadProgress = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(UpdateDownloadButtonLabel));
-            }
-        }
-
-        public string UpdateDownloadButtonLabel => IsDownloadingUpdate
-            ? $"⬇ Lädt… {(int)Math.Round(UpdateDownloadProgress)}%"
-            : "⬇ Jetzt aktualisieren";
-
-        public string CheckUpdatesMenuLabel
-        {
-            get
-            {
-                if (IsCheckingForUpdates) return "🔄  Prüfe auf Updates…";
-                if (_availableUpdate != null) return $"✨  Update {_availableUpdate.TagName} verfügbar!";
-                return "🔄  Nach Updates suchen";
-            }
-        }
+        public UpdateReleaseInfo? AvailableUpdate => Updater.AvailableUpdate;
+        public bool HasAvailableUpdate => Updater.HasAvailableUpdate;
+        public bool ShowUpdateBanner => Updater.ShowUpdateBanner;
+        public string AvailableUpdateVersionLabel => Updater.AvailableUpdateVersionLabel;
+        public string AvailableUpdateTooltip => Updater.AvailableUpdateTooltip;
+        public bool IsCheckingForUpdates => Updater.IsCheckingForUpdates;
+        public bool IsDownloadingUpdate => Updater.IsDownloadingUpdate;
+        public double UpdateDownloadProgress => Updater.UpdateDownloadProgress;
+        public string UpdateDownloadButtonLabel => Updater.UpdateDownloadButtonLabel;
+        public string CheckUpdatesMenuLabel => Updater.CheckUpdatesMenuLabel;
 
         public bool IsExportingArchive
         {
@@ -268,24 +176,9 @@ namespace QuizEngine.ViewModels
             ? $"📦 Packe teilbares Quiz-Paket „{_exportArchiveTargetName}“… {(int)Math.Round(ExportArchiveProgress)}%"
             : string.Empty;
 
-        public bool ShowCloudflaredInstallHint => !BuzzerTunnelService.IsCloudflaredAvailable;
-
-        public bool IsDownloadingCloudflared
-        {
-            get => _isDownloadingCloudflared;
-            private set
-            {
-                if (_isDownloadingCloudflared == value) return;
-                _isDownloadingCloudflared = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(CloudflaredInstallButtonLabel));
-                CommandManager.InvalidateRequerySuggested();
-            }
-        }
-
-        public string CloudflaredInstallButtonLabel => IsDownloadingCloudflared
-            ? "⏳ Lädt Cloudflare-Tool…"
-            : "☁ Cloudflare-Tool einmalig laden (stabiler Discord-Link)";
+        public bool ShowCloudflaredInstallHint => BuzzerHub.ShowCloudflaredInstallHint;
+        public bool IsDownloadingCloudflared => BuzzerHub.IsDownloadingCloudflared;
+        public string CloudflaredInstallButtonLabel => BuzzerHub.CloudflaredInstallButtonLabel;
 
         public bool AreFileAssociationsRegistered => FileAssociationService.AreFileAssociationsRegistered();
         public string FileAssociationButtonLabel => AreFileAssociationsRegistered
@@ -344,19 +237,9 @@ namespace QuizEngine.ViewModels
         public bool IsShortcutsDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.ShortcutsHelp;
         public bool IsQuizCheckDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.QuizCheck;
 
-        // ===== U1 (K6): NICHT-BLOCKIERENDE TOASTS / SNACKBARS =====
-        public ToastNotification? ActiveToast
-        {
-            get => _activeToast;
-            private set
-            {
-                _activeToast = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(HasActiveToast));
-            }
-        }
-
-        public bool HasActiveToast => _activeToast != null;
+        // ===== U1 (K6): NICHT-BLOCKIERENDE TOASTS / SNACKBARS (delegiert an ToastManager) =====
+        public ToastNotification? ActiveToast => Toasts.ActiveToast;
+        public bool HasActiveToast => Toasts.HasActiveToast;
 
         // ===== U2: KLICKBARER QUIZ-CHECK =====
         public bool HasQuizCheckIssues => QuizCheckIssues.Count > 0;
@@ -428,25 +311,16 @@ namespace QuizEngine.ViewModels
             }
         }
 
-        public string SelectedFormatDisplayName => SelectedFormat switch
-        {
-            QuizFormat.ImageQuiz => "🖼️ Bilder-Quiz",
-            QuizFormat.TextClassic => "❓ Klassisches Quiz",
-            QuizFormat.MixedShow => "✨ Show-Mix (Hybrid)",
-            _ => "🎵 Audio & Video"
-        };
-
-        public bool ShowAudioVideoEditor => SelectedFormat is QuizFormat.AudioVideo or QuizFormat.MixedShow;
-        public bool ShowImageEditor => SelectedFormat is QuizFormat.ImageQuiz or QuizFormat.MixedShow;
-        public bool ShowTextPromptEditor => SelectedFormat is QuizFormat.TextClassic or QuizFormat.MixedShow;
-        public bool ShowRevealImageEditor => SelectedFormat is QuizFormat.ImageQuiz or QuizFormat.TextClassic or QuizFormat.MixedShow;
-        public bool ShowLiveImageHintControls => (SelectedFormat is QuizFormat.ImageQuiz or QuizFormat.MixedShow) && IsQuestionPhase && (ActiveQuestion?.HasQuestionImage ?? false);
+        public string SelectedFormatDisplayName => QuizFormatRegistry.Get(SelectedFormat).DisplayName;
+        public bool ShowAudioVideoEditor => QuizFormatRegistry.Get(SelectedFormat).ShowAudioVideoEditor;
+        public bool ShowImageEditor => QuizFormatRegistry.Get(SelectedFormat).ShowImageEditor;
+        public bool ShowTextPromptEditor => QuizFormatRegistry.Get(SelectedFormat).ShowTextPromptEditor;
+        public bool ShowRevealImageEditor => QuizFormatRegistry.Get(SelectedFormat).ShowRevealImageEditor;
+        public bool ShowLiveImageHintControls => QuizFormatRegistry.Get(SelectedFormat).SupportsLiveImageHints && IsQuestionPhase && (ActiveQuestion?.HasQuestionImage ?? false);
         public bool ShowLiveMediaPlayer => ShowAudioVideoEditor || (ActiveQuestion?.HasAudio ?? false) || (ActiveQuestion?.HasRevealVideo ?? false);
         public string PreviewRevealAudioButtonLabel => _audio.IsPlaying ? "⏹ Stopp" : "🎧 Hören";
 
-        public string ShortcutFooterText => ShowAudioVideoEditor
-            ? "Leertaste: Play/Pause · R: Replay · T: Timer · 1/2: Richtig/Falsch · Enter: Weiter · Esc: Abbruch · Strg+Z/S"
-            : "T: Timer · H/Z: Bild-Tipps · 1/2: Richtig/Falsch · Enter: Weiter · Esc: Abbruch · Strg+Z/S";
+        public string ShortcutFooterText => QuizFormatRegistry.Get(SelectedFormat).ShortcutFooterText;
 
         // ===== AUDIO-GERÄTE & SFX =====
         public AudioOutputDeviceInfo? SelectedStreamOutputDevice
@@ -927,35 +801,26 @@ namespace QuizEngine.ViewModels
             ? $"✖ Falsch: {ActiveBuzzerWinner.TeamName}"
             : "✖ Falsch (2)";
 
-        // ===== WEB-BUZZER SERVER, QR-CODE & DISCORD-TUNNEL =====
-        public bool IsBuzzerServerRunning => _buzzerServer.IsRunning;
-        public string BuzzerServerButtonLabel => IsBuzzerServerRunning ? "⏹ Web-Buzzer stoppen" : "▶ Web-Buzzer starten";
-        public string BuzzerLanUrl => _buzzerServer.LocalLanUrl;
-        public string BuzzerPublicUrl => _buzzerTunnel.PublicUrl;
-        public bool HasBuzzerPublicUrl => !string.IsNullOrWhiteSpace(BuzzerPublicUrl);
-        public string BuzzerActiveJoinUrl => HasBuzzerPublicUrl ? BuzzerPublicUrl : BuzzerLanUrl;
-        public bool HasBuzzerJoinUrl => !string.IsNullOrWhiteSpace(BuzzerActiveJoinUrl);
-        public string BuzzerTunnelStatus => _buzzerTunnel.StatusText;
-        public bool IsBuzzerTunnelRunning => _buzzerTunnel.IsRunning;
-        public bool IsTunnelStarting { get => _isTunnelStarting; private set { if (_isTunnelStarting != value) { _isTunnelStarting = value; OnPropertyChanged(); OnPropertyChanged(nameof(BuzzerTunnelButtonLabel)); } } }
-        public string BuzzerTunnelButtonLabel => IsTunnelStarting
-            ? "⏳ Verbinde Tunnel…"
-            : (IsBuzzerTunnelRunning ? "⏹ Discord-Link stoppen" : "🌐 Discord-Internet-Link");
-        public BitmapImage? BuzzerQrBitmap { get => _buzzerQrBitmap; private set { if (!ReferenceEquals(_buzzerQrBitmap, value)) { _buzzerQrBitmap = value; OnPropertyChanged(); } } }
-        public int ConnectedBuzzerPlayersCount => _buzzerServer.ConnectedPlayersCount;
-        public string ConnectedBuzzerPlayersBadge => IsBuzzerServerRunning
-            ? (ConnectedBuzzerPlayersCount == 1 ? "🟢 1 Buzzer verbunden" : $"🟢 {ConnectedBuzzerPlayersCount} Buzzer verbunden")
-            : "⚪ Server gestoppt";
+        // ===== WEB-BUZZER SERVER, QR-CODE & DISCORD-TUNNEL (delegiert an BuzzerHubViewModel) =====
+        public bool IsBuzzerServerRunning => BuzzerHub.IsServerRunning;
+        public string BuzzerServerButtonLabel => BuzzerHub.ServerButtonLabel;
+        public string BuzzerLanUrl => BuzzerHub.LanUrl;
+        public string BuzzerPublicUrl => BuzzerHub.PublicUrl;
+        public bool HasBuzzerPublicUrl => BuzzerHub.HasPublicUrl;
+        public string BuzzerActiveJoinUrl => BuzzerHub.ActiveJoinUrl;
+        public bool HasBuzzerJoinUrl => BuzzerHub.HasJoinUrl;
+        public string BuzzerTunnelStatus => BuzzerHub.TunnelStatus;
+        public bool IsBuzzerTunnelRunning => BuzzerHub.IsTunnelRunning;
+        public bool IsTunnelStarting => BuzzerHub.IsTunnelStarting;
+        public string BuzzerTunnelButtonLabel => BuzzerHub.TunnelButtonLabel;
+        public BitmapImage? BuzzerQrBitmap => BuzzerHub.QrBitmap;
+        public int ConnectedBuzzerPlayersCount => BuzzerHub.ConnectedPlayersCount;
+        public string ConnectedBuzzerPlayersBadge => BuzzerHub.ConnectedPlayersBadge;
 
         public bool ShowBuzzerQrOnStream
         {
-            get => StreamVM.ShowBuzzerQrOverlay;
-            set
-            {
-                if (StreamVM.ShowBuzzerQrOverlay == value) return;
-                StreamVM.ShowBuzzerQrOverlay = value;
-                OnPropertyChanged();
-            }
+            get => BuzzerHub.ShowQrOnStream;
+            set => BuzzerHub.ShowQrOnStream = value;
         }
 
         public Team? CurrentTeam =>
@@ -1129,14 +994,48 @@ namespace QuizEngine.ViewModels
         public ICommand OpenReleasesPageCommand { get; }
         public ICommand DownloadCloudflaredCommand { get; }
 
-        public MainHostViewModel()
+        public MainHostViewModel() : this(null, null, null, null)
         {
+        }
+
+        internal MainHostViewModel(
+            IUpdateService? updateService,
+            IDialogService? dialogService,
+            IBuzzerServer? buzzerServer,
+            IBuzzerTunnelService? buzzerTunnel)
+        {
+            _dialogService = dialogService ?? new WpfDialogService();
             _userSettings = _settingsService.Load();
             _useAudioCountdown = _userSettings.UseAudioCountdown;
             _defaultQuestionTimerSeconds = _userSettings.DefaultQuestionTimerSeconds;
             _sfx.IsEnabled = _userSettings.EnableSoundEffects;
             _sfx.Volume = _userSettings.SoundEffectsVolume;
             StreamVM.IsAlwaysOnTop = _userSettings.StreamWindowTopmost;
+
+            Toasts = new ToastManager(DispatchToUi);
+            Toasts.PropertyChanged += (_, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.PropertyName))
+                    OnPropertyChanged(e.PropertyName);
+            };
+
+            Updater = new UpdateViewModel(
+                updateService ?? new UpdateService(),
+                _dialogService,
+                _settingsService,
+                _userSettings,
+                msg => StatusMessage = msg,
+                (msg, kind, dur) => ShowToast(msg, kind, durationSeconds: dur),
+                ConfirmCanDiscardChanges,
+                () => IsDirty = false,
+                () => ActiveOverlayDrawer = StudioOverlayDrawer.None,
+                _lifecycleCts.Token);
+
+            Updater.PropertyChanged += (_, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.PropertyName))
+                    OnPropertyChanged(e.PropertyName);
+            };
 
             foreach (var recent in _userSettings.RecentQuizFiles)
                 RecentQuizFiles.Add(recent);
@@ -1196,56 +1095,41 @@ namespace QuizEngine.ViewModels
 
             LiveShow.BuzzerStateChanged += PushBuzzerWebState;
 
-            _buzzerServer.BuzzReceived += (teamId, playerName, ticks) =>
+            BuzzerHub = new BuzzerHubViewModel(
+                buzzerServer ?? new BuzzerWebServer(),
+                buzzerTunnel ?? new BuzzerTunnelService(),
+                _dialogService,
+                StreamVM,
+                msg => StatusMessage = msg,
+                (msg, kind) => ShowToast(msg, kind),
+                (teamId, playerName, ticks) => LiveShow.TryRegisterBuzz(teamId, playerName, "Web", ticks),
+                DispatchToUi,
+                PushBuzzerWebState,
+                _lifecycleCts.Token);
+
+            BuzzerHub.PropertyChanged += (_, e) =>
             {
-                void Process()
+                switch (e.PropertyName)
                 {
-                    LiveShow.TryRegisterBuzz(teamId, playerName, "Web", ticks);
+                    case nameof(BuzzerHubViewModel.IsServerRunning): OnPropertyChanged(nameof(IsBuzzerServerRunning)); break;
+                    case nameof(BuzzerHubViewModel.ServerButtonLabel): OnPropertyChanged(nameof(BuzzerServerButtonLabel)); break;
+                    case nameof(BuzzerHubViewModel.LanUrl): OnPropertyChanged(nameof(BuzzerLanUrl)); break;
+                    case nameof(BuzzerHubViewModel.PublicUrl): OnPropertyChanged(nameof(BuzzerPublicUrl)); break;
+                    case nameof(BuzzerHubViewModel.HasPublicUrl): OnPropertyChanged(nameof(HasBuzzerPublicUrl)); break;
+                    case nameof(BuzzerHubViewModel.ActiveJoinUrl): OnPropertyChanged(nameof(BuzzerActiveJoinUrl)); break;
+                    case nameof(BuzzerHubViewModel.HasJoinUrl): OnPropertyChanged(nameof(HasBuzzerJoinUrl)); break;
+                    case nameof(BuzzerHubViewModel.TunnelStatus): OnPropertyChanged(nameof(BuzzerTunnelStatus)); break;
+                    case nameof(BuzzerHubViewModel.IsTunnelRunning): OnPropertyChanged(nameof(IsBuzzerTunnelRunning)); break;
+                    case nameof(BuzzerHubViewModel.IsTunnelStarting): OnPropertyChanged(nameof(IsTunnelStarting)); break;
+                    case nameof(BuzzerHubViewModel.TunnelButtonLabel): OnPropertyChanged(nameof(BuzzerTunnelButtonLabel)); break;
+                    case nameof(BuzzerHubViewModel.QrBitmap): OnPropertyChanged(nameof(BuzzerQrBitmap)); break;
+                    case nameof(BuzzerHubViewModel.ConnectedPlayersCount): OnPropertyChanged(nameof(ConnectedBuzzerPlayersCount)); break;
+                    case nameof(BuzzerHubViewModel.ConnectedPlayersBadge): OnPropertyChanged(nameof(ConnectedBuzzerPlayersBadge)); break;
+                    case nameof(BuzzerHubViewModel.ShowQrOnStream): OnPropertyChanged(nameof(ShowBuzzerQrOnStream)); break;
+                    case nameof(BuzzerHubViewModel.ShowCloudflaredInstallHint): OnPropertyChanged(nameof(ShowCloudflaredInstallHint)); break;
+                    case nameof(BuzzerHubViewModel.IsDownloadingCloudflared): OnPropertyChanged(nameof(IsDownloadingCloudflared)); break;
+                    case nameof(BuzzerHubViewModel.CloudflaredInstallButtonLabel): OnPropertyChanged(nameof(CloudflaredInstallButtonLabel)); break;
                 }
-
-                var dispatcher = Application.Current?.Dispatcher;
-                if (dispatcher != null && !dispatcher.CheckAccess())
-                    dispatcher.BeginInvoke(Process);
-                else
-                    Process();
-            };
-
-            _buzzerServer.ConnectedPlayersChanged += count =>
-            {
-                void UpdateCount()
-                {
-                    StreamVM.ConnectedBuzzerPlayersCount = count;
-                    OnPropertyChanged(nameof(ConnectedBuzzerPlayersCount));
-                    OnPropertyChanged(nameof(ConnectedBuzzerPlayersBadge));
-                    PushBuzzerWebState();
-                }
-
-                var dispatcher = Application.Current?.Dispatcher;
-                if (dispatcher != null && !dispatcher.CheckAccess())
-                    dispatcher.BeginInvoke(UpdateCount);
-                else
-                    UpdateCount();
-            };
-
-            _buzzerTunnel.StatusChanged += _ =>
-            {
-                void Notify()
-                {
-                    OnPropertyChanged(nameof(BuzzerTunnelStatus));
-                    OnPropertyChanged(nameof(IsBuzzerTunnelRunning));
-                    OnPropertyChanged(nameof(BuzzerTunnelButtonLabel));
-                }
-                var dispatcher = Application.Current?.Dispatcher;
-                if (dispatcher != null && !dispatcher.CheckAccess()) dispatcher.BeginInvoke(Notify);
-                else Notify();
-            };
-
-            _buzzerTunnel.TunnelStopped += () =>
-            {
-                void Notify() => RefreshBuzzerJoinLinksAndQr();
-                var dispatcher = Application.Current?.Dispatcher;
-                if (dispatcher != null && !dispatcher.CheckAccess()) dispatcher.BeginInvoke(Notify);
-                else Notify();
             };
 
             TileEditor = new TileEditorViewModel(
@@ -1266,9 +1150,6 @@ namespace QuizEngine.ViewModels
             _autosaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
             _autosaveTimer.Tick += (_, _) => SaveDraftAutosaveIfDirty();
             _autosaveTimer.Start();
-
-            _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.5) };
-            _toastTimer.Tick += (_, _) => DismissToast();
 
             _audio.PlaybackStateChanged += () =>
             {
@@ -1444,9 +1325,9 @@ namespace QuizEngine.ViewModels
             RevealWithoutWinnerCommand = new RelayCommand(_ => RevealWithoutWinner(), _ => IsQuestionPhase && ShowStealOrBuzzerPanel);
             ToggleBuzzerArmCommand = new RelayCommand(_ => LiveShow.ToggleManualBuzzerArm(), _ => IsQuestionPhase);
             ResetBuzzerCommand = new RelayCommand(_ => LiveShow.ResetBuzzerForRemainingTeams(arm: true), _ => IsQuestionPhase && (HasBuzzerWinner || ShowStealOrBuzzerPanel));
-            ToggleBuzzerServerCommand = new RelayCommand(_ => ToggleBuzzerServer());
-            ToggleBuzzerTunnelCommand = new RelayCommand(_ => _ = ToggleBuzzerTunnelAsync(), _ => IsBuzzerServerRunning && !IsTunnelStarting);
-            CopyBuzzerUrlCommand = new RelayCommand(_ => CopyBuzzerUrl(), _ => HasBuzzerJoinUrl);
+            ToggleBuzzerServerCommand = new RelayCommand(_ => BuzzerHub.ToggleServer());
+            ToggleBuzzerTunnelCommand = new RelayCommand(_ => _ = BuzzerHub.ToggleTunnelAsync(), _ => IsBuzzerServerRunning && !IsTunnelStarting);
+            CopyBuzzerUrlCommand = new RelayCommand(_ => BuzzerHub.CopyUrl(), _ => HasBuzzerJoinUrl);
             CancelQuestionCommand = new RelayCommand(_ => CancelQuestion(), _ => IsQuestionPhase);
             ReturnToBoardCommand = new RelayCommand(_ => ReturnToBoard(), _ => IsRevealPhase);
             UndoCommand = new RelayCommand(_ => Undo(), _ => CanUndo);
@@ -1512,12 +1393,12 @@ namespace QuizEngine.ViewModels
             ExportDiagnosticBundleCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ExportDiagnosticBundle(); });
             ToggleFileAssociationsCommand = new RelayCommand(_ => ToggleFileAssociations());
             ShowAboutDialogCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ShowAboutDialog(); });
-            CheckForUpdatesCommand = new RelayCommand(_ => _ = CheckForUpdatesAsync(userInitiated: true), _ => !IsCheckingForUpdates && !IsDownloadingUpdate);
-            InstallAvailableUpdateCommand = new RelayCommand(_ => _ = InstallAvailableUpdateAsync(), _ => HasAvailableUpdate && !IsDownloadingUpdate);
-            DismissUpdateBannerCommand = new RelayCommand(_ => DismissUpdateBanner());
-            SkipAvailableUpdateCommand = new RelayCommand(_ => SkipAvailableUpdate());
-            OpenReleasesPageCommand = new RelayCommand(_ => OpenReleasesPage());
-            DownloadCloudflaredCommand = new RelayCommand(_ => _ = DownloadCloudflaredAsync(), _ => !IsDownloadingCloudflared && ShowCloudflaredInstallHint);
+            CheckForUpdatesCommand = new RelayCommand(_ => _ = Updater.CheckForUpdatesAsync(userInitiated: true), _ => !IsCheckingForUpdates && !IsDownloadingUpdate);
+            InstallAvailableUpdateCommand = new RelayCommand(_ => _ = Updater.InstallAvailableUpdateAsync(), _ => HasAvailableUpdate && !IsDownloadingUpdate);
+            DismissUpdateBannerCommand = new RelayCommand(_ => Updater.DismissBanner());
+            SkipAvailableUpdateCommand = new RelayCommand(_ => Updater.SkipAvailableUpdate());
+            OpenReleasesPageCommand = new RelayCommand(_ => Updater.OpenReleasesPage());
+            DownloadCloudflaredCommand = new RelayCommand(_ => _ = BuzzerHub.DownloadCloudflaredAsync(), _ => !IsDownloadingCloudflared && ShowCloudflaredInstallHint);
 
             SyncAll();
             DesignStudio.RefreshFromPackage();
@@ -1744,50 +1625,26 @@ namespace QuizEngine.ViewModels
             _settingsService.Save(_userSettings);
         }
 
-        // ===== U1 (K6): TOASTS / SNACKBARS =====
+        private static void DispatchToUi(Action action)
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+                dispatcher.BeginInvoke(action);
+            else
+                action();
+        }
+
+        // ===== U1 (K6): TOASTS / SNACKBARS (delegiert an ToastManager) =====
         public void ShowToast(
             string message,
             ToastKind kind = ToastKind.Info,
             string? actionLabel = null,
             Action? actionCallback = null,
-            double durationSeconds = 4.5)
-        {
-            if (string.IsNullOrWhiteSpace(message)) return;
+            double durationSeconds = 4.5) =>
+            Toasts.Show(message, kind, actionLabel, actionCallback, durationSeconds);
 
-            void Apply()
-            {
-                _toastTimer.Stop();
-                ActiveToast = new ToastNotification
-                {
-                    Message = message,
-                    Kind = kind,
-                    ActionLabel = actionLabel,
-                    ActionCallback = actionCallback
-                };
-                double effectiveSeconds = actionCallback != null ? Math.Max(durationSeconds, 6.0) : durationSeconds;
-                _toastTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(effectiveSeconds, 2.0, 12.0));
-                _toastTimer.Start();
-            }
-
-            var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher != null && !dispatcher.CheckAccess())
-                dispatcher.BeginInvoke(Apply);
-            else
-                Apply();
-        }
-
-        public void DismissToast()
-        {
-            _toastTimer.Stop();
-            ActiveToast = null;
-        }
-
-        public void InvokeToastAction()
-        {
-            var cb = ActiveToast?.ActionCallback;
-            DismissToast();
-            cb?.Invoke();
-        }
+        public void DismissToast() => Toasts.Dismiss();
+        public void InvokeToastAction() => Toasts.InvokeAction();
 
         // ===== STREAM-FENSTER =====
         public void OpenStreamWindow()
@@ -2358,125 +2215,9 @@ namespace QuizEngine.ViewModels
             return LiveShow.TryRegisterBuzz(match.Id, string.Empty, $"Taste {match.BuzzerKey}");
         }
 
-        private void ToggleBuzzerServer()
-        {
-            if (_buzzerServer.IsRunning)
-            {
-                _buzzerTunnel.Stop();
-                _buzzerServer.Stop();
-                StreamVM.ShowBuzzerQrOverlay = false;
-                OnPropertyChanged(nameof(ShowBuzzerQrOnStream));
-                RefreshBuzzerJoinLinksAndQr();
-                StatusMessage = "Web-Buzzer-Server gestoppt.";
-                return;
-            }
-
-            if (_buzzerServer.Start(5842, out string err))
-            {
-                PushBuzzerWebState();
-                RefreshBuzzerJoinLinksAndQr();
-                StatusMessage = $"🔔 Web-Buzzer gestartet! LAN-Adresse: {BuzzerLanUrl}";
-            }
-            else
-            {
-                StatusMessage = $"Web-Buzzer konnte nicht gestartet werden: {err}";
-            }
-        }
-
-        private async Task ToggleBuzzerTunnelAsync()
-        {
-            if (!_buzzerServer.IsRunning || IsTunnelStarting) return;
-
-            if (_buzzerTunnel.IsRunning)
-            {
-                _buzzerTunnel.Stop();
-                RefreshBuzzerJoinLinksAndQr();
-                StatusMessage = "Discord-Internet-Link beendet (LAN-Buzzer bleibt aktiv).";
-                return;
-            }
-
-            IsTunnelStarting = true;
-            StatusMessage = "🌐 Starte öffentlichen Discord-Buzzer-Link…";
-            try
-            {
-                var (ok, urlOrErr) = await _buzzerTunnel.StartAsync(_buzzerServer.Port);
-                RefreshBuzzerJoinLinksAndQr();
-                StatusMessage = ok
-                    ? $"🌐 Discord-Buzzer-Link bereit: {urlOrErr} (per Klick kopierbar!)"
-                    : $"Internet-Link nicht verfügbar: {urlOrErr}";
-            }
-            finally
-            {
-                IsTunnelStarting = false;
-                CommandManager.InvalidateRequerySuggested();
-            }
-        }
-
-        private async Task DownloadCloudflaredAsync()
-        {
-            if (IsDownloadingCloudflared) return;
-            IsDownloadingCloudflared = true;
-            StatusMessage = "☁ Lade offizielles Cloudflare-Tunnel-Tool (cloudflared.exe)…";
-            try
-            {
-                var progress = new Progress<double>(p =>
-                {
-                    int pct = (int)Math.Round(p * 100.0);
-                    StatusMessage = $"☁ Lade Cloudflare-Tunnel-Tool… {pct}%";
-                });
-
-                var (ok, msg) = await BuzzerTunnelService.DownloadCloudflaredAsync(progress, _lifecycleCts.Token);
-                OnPropertyChanged(nameof(ShowCloudflaredInstallHint));
-                StatusMessage = ok
-                    ? "✔ Cloudflare-Tunnel bereit! Du kannst jetzt den stabilen 1-Klick Discord-Link starten."
-                    : msg;
-            }
-            finally
-            {
-                IsDownloadingCloudflared = false;
-            }
-        }
-
-        private void CopyBuzzerUrl()
-        {
-            if (!HasBuzzerJoinUrl) return;
-            try
-            {
-                Clipboard.SetText(BuzzerActiveJoinUrl);
-                StatusMessage = $"📋 Buzzer-Link in Zwischenablage kopiert: {BuzzerActiveJoinUrl}";
-            }
-            catch (Exception ex)
-            {
-                AppLog.Warn("MainHostVM", "Buzzer-Link konnte nicht in die Zwischenablage kopiert werden.", ex);
-            }
-        }
-
-        private void RefreshBuzzerJoinLinksAndQr()
-        {
-            string activeUrl = BuzzerActiveJoinUrl;
-            BuzzerQrBitmap = string.IsNullOrWhiteSpace(activeUrl) ? null : QrCodeHelper.GenerateQrBitmap(activeUrl, pixelsPerModule: 8);
-            StreamVM.BuzzerJoinUrl = activeUrl;
-            StreamVM.BuzzerQrBitmap = BuzzerQrBitmap;
-            StreamVM.ConnectedBuzzerPlayersCount = _buzzerServer.ConnectedPlayersCount;
-
-            OnPropertyChanged(nameof(IsBuzzerServerRunning));
-            OnPropertyChanged(nameof(BuzzerServerButtonLabel));
-            OnPropertyChanged(nameof(BuzzerLanUrl));
-            OnPropertyChanged(nameof(BuzzerPublicUrl));
-            OnPropertyChanged(nameof(HasBuzzerPublicUrl));
-            OnPropertyChanged(nameof(BuzzerActiveJoinUrl));
-            OnPropertyChanged(nameof(HasBuzzerJoinUrl));
-            OnPropertyChanged(nameof(BuzzerTunnelStatus));
-            OnPropertyChanged(nameof(IsBuzzerTunnelRunning));
-            OnPropertyChanged(nameof(BuzzerTunnelButtonLabel));
-            OnPropertyChanged(nameof(ConnectedBuzzerPlayersCount));
-            OnPropertyChanged(nameof(ConnectedBuzzerPlayersBadge));
-            CommandManager.InvalidateRequerySuggested();
-        }
-
         private void PushBuzzerWebState()
         {
-            if (!_buzzerServer.IsRunning) return;
+            if (!BuzzerHub.IsServerRunning) return;
 
             var winner = LiveShow.ActiveBuzzerWinner;
             var lockedOut = LiveShow.LockedOutTeamIds;
@@ -2512,7 +2253,7 @@ namespace QuizEngine.ViewModels
                 }).ToList()
             };
 
-            _buzzerServer.UpdateState(snapshot);
+            BuzzerHub.PushState(snapshot);
         }
 
         private void CancelQuestion()
@@ -3119,183 +2860,10 @@ namespace QuizEngine.ViewModels
             return false;
         }
 
-        // ===== OPTIONALER AUTO-UPDATER (NIEMALS ERZWINGEND – ALTE VERSION LÄUFT IMMER WEITER) =====
-        public void StartBackgroundUpdateCheckIfEnabled()
-        {
-            if (!CheckUpdatesOnStartup) return;
-            _ = RunDelayedBackgroundUpdateCheckAsync();
-        }
-
-        private async Task RunDelayedBackgroundUpdateCheckAsync()
-        {
-            try
-            {
-                await Task.Delay(TimeSpan.FromSeconds(2.5), _lifecycleCts.Token);
-                await CheckForUpdatesAsync(userInitiated: false);
-            }
-            catch (OperationCanceledException)
-            {
-                // App wird beendet
-            }
-            catch (Exception ex)
-            {
-                AppLog.Warn("MainHostVM", "Hintergrund-Update-Check fehlgeschlagen.", ex);
-            }
-        }
-
-        public async Task CheckForUpdatesAsync(bool userInitiated)
-        {
-            if (IsCheckingForUpdates || IsDownloadingUpdate) return;
-            IsCheckingForUpdates = true;
-            if (userInitiated) StatusMessage = "🔄 Prüfe auf neue QuizEngine-Version auf GitHub…";
-
-            try
-            {
-                var result = await _updateService.CheckForUpdatesAsync(_lifecycleCts.Token);
-
-                if (result.Status == UpdateCheckStatus.UpdateAvailable && result.LatestRelease != null)
-                {
-                    bool wasSkipped = !userInitiated &&
-                                      string.Equals(_userSettings.SkippedUpdateVersion, result.LatestRelease.TagName, StringComparison.OrdinalIgnoreCase);
-
-                    _isUpdateBannerDismissed = wasSkipped;
-                    AvailableUpdate = result.LatestRelease;
-                    OnPropertyChanged(nameof(ShowUpdateBanner));
-
-                    if (userInitiated)
-                    {
-                        ActiveOverlayDrawer = StudioOverlayDrawer.None;
-                        StatusMessage = $"✨ {result.Message} (Update ist optional!)";
-                    }
-                    else if (!wasSkipped)
-                    {
-                        StatusMessage = $"✨ Neue Version {result.LatestRelease.TagName} verfügbar – optional oben im Banner installierbar.";
-                    }
-                    return;
-                }
-
-                if (result.Status == UpdateCheckStatus.UpToDate)
-                {
-                    AvailableUpdate = null;
-                }
-
-                if (userInitiated)
-                {
-                    StatusMessage = result.Message;
-                    ShowToast(
-                        result.Message,
-                        result.Status == UpdateCheckStatus.UpToDate ? ToastKind.Success : ToastKind.Warning);
-                }
-            }
-            finally
-            {
-                IsCheckingForUpdates = false;
-            }
-        }
-
-        internal void ApplySimulatedAvailableUpdateForTesting(UpdateReleaseInfo release)
-        {
-            _isUpdateBannerDismissed = false;
-            AvailableUpdate = release;
-            OnPropertyChanged(nameof(ShowUpdateBanner));
-        }
-
-        private void DismissUpdateBanner()
-        {
-            _isUpdateBannerDismissed = true;
-            OnPropertyChanged(nameof(ShowUpdateBanner));
-            StatusMessage = "Update-Hinweis ausgeblendet – du kannst einfach mit deiner aktuellen Version weiterarbeiten.";
-        }
-
-        private void SkipAvailableUpdate()
-        {
-            if (_availableUpdate == null) return;
-            _userSettings.SkippedUpdateVersion = _availableUpdate.TagName;
-            _settingsService.Save(_userSettings);
-            _isUpdateBannerDismissed = true;
-            OnPropertyChanged(nameof(ShowUpdateBanner));
-            StatusMessage = $"Version {_availableUpdate.TagName} wird beim Start übersprungen (jederzeit manuell unter „Datei & Tools“ prüfbar).";
-        }
-
-        private void OpenReleasesPage()
-        {
-            string url = _availableUpdate?.HtmlUrl ?? UpdateService.ReleasesPageUrl;
-            try
-            {
-                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
-            }
-            catch (Exception ex)
-            {
-                AppLog.Warn("MainHostVM", $"Release-Seite '{url}' konnte nicht im Browser geöffnet werden.", ex);
-                StatusMessage = $"Release-Seite: {url}";
-            }
-        }
-
-        private async Task InstallAvailableUpdateAsync()
-        {
-            var release = _availableUpdate;
-            if (release == null || IsDownloadingUpdate) return;
-
-            // Falls kein direkter Windows-Download im Release hängt -> Browser-Seite öffnen
-            if (!release.HasDirectDownload)
-            {
-                OpenReleasesPage();
-                return;
-            }
-
-            if (Application.Current?.MainWindow != null)
-            {
-                string modeHint = UpdateService.IsInstalledViaSetup() || !string.IsNullOrWhiteSpace(release.InstallerDownloadUrl)
-                    ? "Das Update wird heruntergeladen, installiert sich automatisch über deine bestehende Version (deine Quizze & Einstellungen bleiben erhalten) und startet QuizEngine danach neu."
-                    : "Die neue QuizEngine.exe wird heruntergeladen, ersetzt deine aktuelle Datei und startet danach automatisch neu.";
-
-                var confirm = StudioDialogWindow.Show(
-                    $"QuizEngine {release.TagName} jetzt herunterladen & installieren?\n\n{modeHint}\n\n(Hinweis: Du kannst auch abbrechen und einfach weiter mit {AppVersionText} arbeiten.)",
-                    $"Update auf {release.TagName}",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
-                if (confirm != MessageBoxResult.Yes) return;
-            }
-
-            // Ungespeicherte Änderungen schützen, BEVOR das Update heruntergeladen & neu gestartet wird
-            if (!ConfirmCanDiscardChanges()) return;
-
-            IsDownloadingUpdate = true;
-            UpdateDownloadProgress = 0;
-            StatusMessage = $"⬇ Lade QuizEngine {release.TagName} herunter…";
-
-            try
-            {
-                var progress = new Progress<double>(p =>
-                {
-                    UpdateDownloadProgress = Math.Clamp(p * 100.0, 0.0, 100.0);
-                    StatusMessage = $"⬇ Lade QuizEngine {release.TagName} herunter… {(int)Math.Round(UpdateDownloadProgress)}%";
-                });
-
-                var (ok, prepared, err) = await _updateService.DownloadUpdateAsync(release, progress, _lifecycleCts.Token);
-                if (!ok || prepared == null)
-                {
-                    StatusMessage = $"Update abgebrochen: {err}";
-                    ShowToast($"Update nicht durchgeführt: {err}", ToastKind.Warning, durationSeconds: 6.5);
-                    return;
-                }
-
-                if (!UpdateService.LaunchPreparedUpdate(prepared, out string launchErr))
-                {
-                    StatusMessage = $"Update konnte nicht gestartet werden: {launchErr}";
-                    return;
-                }
-
-                // Sauber beenden, damit der Installer / Updater die Dateien tauschen und QuizEngine neu starten kann
-                IsDirty = false;
-                StatusMessage = $"🚀 Starte Update auf {release.TagName}…";
-                Application.Current?.Shutdown();
-            }
-            finally
-            {
-                IsDownloadingUpdate = false;
-            }
-        }
+        // ===== OPTIONALER AUTO-UPDATER (delegiert an UpdateViewModel) =====
+        public void StartBackgroundUpdateCheckIfEnabled() => Updater.StartBackgroundCheckIfEnabled();
+        public Task CheckForUpdatesAsync(bool userInitiated) => Updater.CheckForUpdatesAsync(userInitiated);
+        internal void ApplySimulatedAvailableUpdateForTesting(UpdateReleaseInfo release) => Updater.ApplySimulatedAvailableUpdateForTesting(release);
 
         private void ToggleFileAssociations()
         {
@@ -3546,30 +3114,15 @@ namespace QuizEngine.ViewModels
 
         private void ApplyDefaultCategoryTitlesIfUntouched(QuizFormat newFormat)
         {
-            var knownDefaults = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "Film-Themes", "Serien-Intros", "Zitate", "Soundeffekte", "Rückwärts", "Bonus-Runde",
-                "Allgemeinwissen", "Geschichte", "Wissenschaft", "Popkultur", "Logik & Rätsel",
-                "Orte & Länder", "Filme & Serien", "Promis & Figuren", "Nahaufnahme", "Logos & Marken",
-                "Film & TV", "Musik & Sound", "Bilder-Rätsel", "Wissen", "Kreativ-Mix",
-                "Kategorie 1", "Kategorie 2", "Kategorie 3", "Kategorie 4", "Kategorie 5"
-            };
-
+            var knownDefaults = QuizFormatRegistry.GetAllKnownDefaultCategoryTitles();
             if (!Package.Categories.All(c => knownDefaults.Contains(c.Title))) return;
 
-            string[] titles = newFormat switch
-            {
-                QuizFormat.TextClassic => new[] { "Allgemeinwissen", "Geschichte", "Wissenschaft", "Popkultur", "Logik & Rätsel" },
-                QuizFormat.ImageQuiz => new[] { "Orte & Länder", "Filme & Serien", "Promis & Figuren", "Nahaufnahme", "Logos & Marken" },
-                QuizFormat.MixedShow => new[] { "Film & TV", "Musik & Sound", "Bilder-Rätsel", "Wissen", "Kreativ-Mix" },
-                _ => new[] { "Film-Themes", "Serien-Intros", "Zitate", "Soundeffekte", "Rückwärts" }
-            };
-
+            var titles = QuizFormatRegistry.Get(newFormat).DefaultCategoryTitles;
             int last = Package.Categories.Count - 1;
             for (int i = 0; i < Package.Categories.Count; i++)
             {
                 if (Package.HasBonusCategory && i == last) Package.Categories[i].Title = "Bonus-Runde";
-                else if (i < titles.Length) Package.Categories[i].Title = titles[i];
+                else if (i < titles.Count) Package.Categories[i].Title = titles[i];
             }
         }
 
@@ -3698,7 +3251,7 @@ namespace QuizEngine.ViewModels
 
         public void Dispose()
         {
-            _toastTimer.Stop();
+            Toasts.Dispose();
             try { _exportArchiveCts?.Cancel(); } catch { /* shutdown */ }
             try { _exportArchiveCts?.Dispose(); } catch { /* shutdown */ }
             try { _lifecycleCts.Cancel(); } catch { /* shutdown */ }
@@ -3706,8 +3259,7 @@ namespace QuizEngine.ViewModels
             DetachPackageSubscriptions(_package);
             LiveShow.Dispose();
             _autosaveTimer.Stop();
-            _buzzerTunnel.Dispose();
-            _buzzerServer.Dispose();
+            BuzzerHub.Dispose();
             _audio.Dispose();
             _sfx.Dispose();
             _streamWindow?.Close();

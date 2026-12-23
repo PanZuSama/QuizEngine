@@ -8,7 +8,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
-using QuizEngine.Helpers;
+using QuizEngine.Models.Formats;
 
 namespace QuizEngine.Models
 {
@@ -413,47 +413,8 @@ namespace QuizEngine.Models
             set { _hasCustomPoints = value; OnPropertyChanged(); }
         }
 
-        public (bool IsReady, string TooltipText) EvaluateReadiness(QuizFormat format)
-        {
-            var issues = new List<string>();
-            if (string.IsNullOrWhiteSpace(AnswerTitle))
-                issues.Add("Lösungstitel fehlt");
-
-            switch (format)
-            {
-                case QuizFormat.AudioVideo:
-                    if (!HasAudio) issues.Add("Frage-Audio/Video fehlt");
-                    else if (!MediaIndex.Exists(AudioFilePath)) issues.Add("Frage-Media nicht gefunden");
-                    if (HasRevealVideo && !MediaIndex.Exists(RevealVideoFilePath)) issues.Add("Auflösungs-Media nicht gefunden");
-                    break;
-
-                case QuizFormat.ImageQuiz:
-                    if (!HasQuestionImage) issues.Add("Frage-Bild fehlt");
-                    else if (!MediaIndex.Exists(QuestionImagePath)) issues.Add("Frage-Bild nicht gefunden");
-                    if (HasRevealImage && !MediaIndex.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
-                    break;
-
-                case QuizFormat.TextClassic:
-                    if (!HasQuestionPrompt) issues.Add("Fragetext fehlt");
-                    if (HasRevealImage && !MediaIndex.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
-                    break;
-
-                case QuizFormat.MixedShow:
-                    if (!HasAnyQuestionContent) issues.Add("Kein Frage-Inhalt (Text, Bild, Audio oder Video)");
-                    if (HasAudio && !MediaIndex.Exists(AudioFilePath)) issues.Add("Frage-Audio/Video nicht gefunden");
-                    if (HasRevealVideo && !MediaIndex.Exists(RevealVideoFilePath)) issues.Add("Auflösungs-Media nicht gefunden");
-                    if (HasQuestionImage && !MediaIndex.Exists(QuestionImagePath)) issues.Add("Frage-Bild nicht gefunden");
-                    if (HasRevealImage && !MediaIndex.Exists(RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
-                    break;
-            }
-
-            if (issues.Count == 0)
-            {
-                return (true, $"✔ Kachel komplett ({Points} Pkt · {AnswerTitle})");
-            }
-
-            return (false, "⚠ Unvollständig: " + string.Join(" · ", issues));
-        }
+        public (bool IsReady, string TooltipText) EvaluateReadiness(QuizFormat format) =>
+            QuizFormatRegistry.Get(format).EvaluateTileReadiness(this);
 
         private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
