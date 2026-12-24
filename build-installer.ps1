@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Baut die komplette QuizEngine Release-Distribution:
     1. Führt Unit-Tests aus (optional überspringbar)
