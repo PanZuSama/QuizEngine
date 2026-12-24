@@ -4,7 +4,7 @@
         xmlns:loc="clr-namespace:QuizEngine.Helpers"
         xmlns:controls="clr-namespace:QuizEngine.Views.Controls"
         Title="QuizEngine – Stream-Ansicht (F11 = Randlos-Vollbild)"
-        Icon="/Assets/app.ico"
+        Icon="pack://application:,,,/QuizEngine;component/Assets/app.ico"
         Width="1360" Height="765"
         MinWidth="800" MinHeight="450"
         Background="#05070E"

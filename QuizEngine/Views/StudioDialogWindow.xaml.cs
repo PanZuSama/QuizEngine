@@ -15,7 +15,7 @@ namespace QuizEngine.Views
         public MessageBoxResult Result { get; private set; } = MessageBoxResult.None;
         private readonly MessageBoxButton _buttons;
 
-        private StudioDialogWindow(string message, string title, MessageBoxButton buttons, MessageBoxImage icon)
+        internal StudioDialogWindow(string message, string title, MessageBoxButton buttons, MessageBoxImage icon)
         {
             InitializeComponent();
             WindowThemeHelper.EnableDarkTitleBar(this);

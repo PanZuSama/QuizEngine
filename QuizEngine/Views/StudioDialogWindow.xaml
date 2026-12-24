@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:QuizEngine.Helpers"
         Title="QuizEngine"
-        Icon="/Assets/app.ico"
+        Icon="pack://application:,,,/QuizEngine;component/Assets/app.ico"
         Width="520"
         SizeToContent="Height"
         MaxHeight="620"
