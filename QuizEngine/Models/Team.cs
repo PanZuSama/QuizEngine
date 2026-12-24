@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using QuizEngine.Helpers;
+using QuizEngine.Services;
 
 namespace QuizEngine.Models
 {
@@ -79,7 +80,16 @@ namespace QuizEngine.Models
                 if (_score == value) return;
                 _score = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(ScoreLabel));
             }
+        }
+
+        [JsonIgnore]
+        public string ScoreLabel => LocalizationService.T($"{Score} Pkt", $"{Score} pts");
+
+        public void RefreshLocalizedLabels()
+        {
+            OnPropertyChanged(nameof(ScoreLabel));
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

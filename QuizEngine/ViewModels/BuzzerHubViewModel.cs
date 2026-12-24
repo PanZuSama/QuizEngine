@@ -70,7 +70,9 @@ namespace QuizEngine.ViewModels
         }
 
         public bool IsServerRunning => _server.IsRunning;
-        public string ServerButtonLabel => IsServerRunning ? "⏹ Web-Buzzer stoppen" : "▶ Web-Buzzer starten";
+        public string ServerButtonLabel => IsServerRunning
+            ? LocalizationService.T("⏹ Web-Buzzer stoppen", "⏹ Stop Web Buzzer")
+            : LocalizationService.T("▶ Web-Buzzer starten", "▶ Start Web Buzzer");
 
         public string LanUrl => _server.LocalLanUrl;
         public string PublicUrl => _tunnel.PublicUrl;
@@ -81,18 +83,30 @@ namespace QuizEngine.ViewModels
         public bool IsTunnelRunning => _tunnel.IsRunning;
 
         public string TunnelButtonLabel => IsTunnelStarting
-            ? "⏳ Verbinde Tunnel…"
-            : (IsTunnelRunning ? "⏹ Discord-Link stoppen" : "🌐 Discord-Internet-Link");
+            ? LocalizationService.T("⏳ Verbinde Tunnel…", "⏳ Connecting Tunnel…")
+            : (IsTunnelRunning
+                ? LocalizationService.T("⏹ Discord-Link stoppen", "⏹ Stop Discord Link")
+                : LocalizationService.T("🌐 Discord-Internet-Link", "🌐 Discord Public Link"));
 
         public bool ShowCloudflaredInstallHint => !_tunnel.IsCloudflaredInstalled;
         public string CloudflaredInstallButtonLabel => IsDownloadingCloudflared
-            ? "⏳ Lädt Cloudflare-Tool…"
-            : "☁ Cloudflare-Tool einmalig laden (stabiler Discord-Link)";
+            ? LocalizationService.T("⏳ Lädt Cloudflare-Tool…", "⏳ Downloading Cloudflare tool…")
+            : LocalizationService.T("☁ Cloudflare-Tool einmalig laden (stabiler Discord-Link)", "☁ Download Cloudflare tool once (stable Discord link)");
 
         public int ConnectedPlayersCount => _server.ConnectedPlayersCount;
         public string ConnectedPlayersBadge => IsServerRunning
-            ? (ConnectedPlayersCount == 1 ? "🟢 1 Buzzer verbunden" : $"🟢 {ConnectedPlayersCount} Buzzer verbunden")
-            : "⚪ Server gestoppt";
+            ? (ConnectedPlayersCount == 1
+                ? LocalizationService.T("🟢 1 Buzzer verbunden", "🟢 1 buzzer connected")
+                : LocalizationService.T($"🟢 {ConnectedPlayersCount} Buzzer verbunden", $"🟢 {ConnectedPlayersCount} buzzers connected"))
+            : LocalizationService.T("⚪ Server gestoppt", "⚪ Server stopped");
+
+        public void RefreshLocalizedLabels()
+        {
+            OnPropertyChanged(nameof(ServerButtonLabel));
+            OnPropertyChanged(nameof(TunnelButtonLabel));
+            OnPropertyChanged(nameof(CloudflaredInstallButtonLabel));
+            OnPropertyChanged(nameof(ConnectedPlayersBadge));
+        }
 
         public bool ShowQrOnStream
         {

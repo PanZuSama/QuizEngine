@@ -216,9 +216,10 @@ namespace QuizEngine.Views
             Dispatcher.BeginInvoke(() =>
             {
                 bool positive = delta > 0;
+                string ptsUnit = LocalizationService.T("PKT", "PTS");
                 ScoreDeltaText.Text = positive
-                    ? $"{teamName}  +{delta} PKT"
-                    : $"{teamName}  {delta} PKT";
+                    ? $"{teamName}  +{delta} {ptsUnit}"
+                    : $"{teamName}  {delta} {ptsUnit}";
 
                 ScoreDeltaBanner.Background = positive
                     ? ColorPaletteHelper.FreezeBrush(Color.FromArgb(232, 12, 48, 34))
@@ -513,7 +514,9 @@ namespace QuizEngine.Views
             _isQuestionVideoPlaying = false;
             _questionVideoTimer.Stop();
             _boundVm?.ReportQuestionVideoPlayingState(false);
-            string msg = e.ErrorException?.Message ?? "Codec wird von Windows MediaElement nicht unterstützt (empfohlen: MP4 H.264/AAC).";
+            string msg = e.ErrorException?.Message ?? LocalizationService.T(
+                "Codec wird von Windows MediaElement nicht unterstützt (empfohlen: MP4 H.264/AAC).",
+                "Codec is not supported by Windows MediaElement (recommended: MP4 H.264/AAC).");
             AppLog.Warn("StreamWindow", $"Frage-Video MediaFailed: {msg}", e.ErrorException);
             _boundVm?.ReportQuestionVideoError(msg);
         }
@@ -680,7 +683,9 @@ namespace QuizEngine.Views
         {
             _isRevealVideoPlaying = false;
             _revealVideoTimer.Stop();
-            string msg = e.ErrorException?.Message ?? "Codec wird von Windows MediaElement nicht unterstützt (empfohlen: MP4 H.264/AAC).";
+            string msg = e.ErrorException?.Message ?? LocalizationService.T(
+                "Codec wird von Windows MediaElement nicht unterstützt (empfohlen: MP4 H.264/AAC).",
+                "Codec is not supported by Windows MediaElement (recommended: MP4 H.264/AAC).");
             AppLog.Warn("StreamWindow", $"Auflösungs-Video MediaFailed: {msg}", e.ErrorException);
             _boundVm?.ReportRevealVideoError(msg);
         }

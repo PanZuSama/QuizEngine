@@ -69,17 +69,23 @@ namespace QuizEngine.ViewModels
         }
 
         public string GamepadStatusLabel => EnableGamepadBuzzer
-            ? "🟢 XInput aktiv (Controller 1–4 → Team 1–4)"
-            : "Aus – Xbox/XInput-Controller für lokales Buzzern aktivierbar";
+            ? LocalizationService.T("🟢 XInput aktiv (Controller 1–4 → Team 1–4)", "🟢 XInput active (Controllers 1–4 → Teams 1–4)")
+            : LocalizationService.T("Aus – Xbox/XInput-Controller für lokales Buzzern aktivierbar", "Off – Enable Xbox/XInput controllers for local buzzing");
 
         // ===== E4: STREAM DECK / COMPANION REMOTE-API =====
         public bool IsRemoteApiRunning => _remoteApi.IsRunning;
         public string RemoteApiUrl => _remoteApi.BaseUrl;
         public string RemoteApiToken => _remoteApi.ApiToken;
-        public string RemoteApiButtonLabel => IsRemoteApiRunning ? "⏹ Remote-API stoppen" : "🎛 Remote-API starten";
+        public string RemoteApiButtonLabel => IsRemoteApiRunning
+            ? LocalizationService.T("⏹ Remote-API stoppen", "⏹ Stop Remote API")
+            : LocalizationService.T("🎛 Remote-API starten", "🎛 Start Remote API");
         public string RemoteApiStatusLabel => IsRemoteApiRunning
-            ? $"🟢 Aktiv auf {_remoteApi.BaseUrl} (Header: X-QuizEngine-Token)"
-            : $"Gestoppt (Standard-Port {AppDefaults.DefaultRemoteApiPort}, nur localhost 127.0.0.1)";
+            ? LocalizationService.T(
+                $"🟢 Aktiv auf {_remoteApi.BaseUrl} (Header: X-QuizEngine-Token)",
+                $"🟢 Running at {_remoteApi.BaseUrl} (Header: X-QuizEngine-Token)")
+            : LocalizationService.T(
+                $"Gestoppt (Standard-Port {AppDefaults.DefaultRemoteApiPort}, nur localhost 127.0.0.1)",
+                $"Stopped (default port {AppDefaults.DefaultRemoteApiPort}, localhost 127.0.0.1 only)");
 
         // ===== E5: OBS STUDIO WEBSOCKET v5 =====
         public string ObsWebSocketUrl
@@ -145,10 +151,23 @@ namespace QuizEngine.ViewModels
         }
 
         public bool IsObsConnected => _obs.IsConnected;
-        public string ObsStatusText => _obs.StatusText;
+        public string ObsStatusText => string.Equals(_obs.StatusText, "Nicht verbunden", StringComparison.Ordinal)
+            ? LocalizationService.T("Nicht verbunden", "Not connected")
+            : _obs.StatusText;
         public string ObsConnectButtonLabel => _isObsConnecting
-            ? "⏳ Verbinde…"
-            : (IsObsConnected ? "⏹ OBS trennen" : "🎥 Mit OBS verbinden");
+            ? LocalizationService.T("⏳ Verbinde…", "⏳ Connecting…")
+            : (IsObsConnected
+                ? LocalizationService.T("⏹ OBS trennen", "⏹ Disconnect OBS")
+                : LocalizationService.T("🎥 Mit OBS verbinden", "🎥 Connect to OBS"));
+
+        public void RefreshLocalizedLabels()
+        {
+            OnPropertyChanged(nameof(GamepadStatusLabel));
+            OnPropertyChanged(nameof(RemoteApiButtonLabel));
+            OnPropertyChanged(nameof(RemoteApiStatusLabel));
+            OnPropertyChanged(nameof(ObsStatusText));
+            OnPropertyChanged(nameof(ObsConnectButtonLabel));
+        }
 
         // ===== E8: VIDEO-BACKEND =====
         public string ActiveVideoBackendLabel => VideoBackendRegistry.ActiveBackend.DisplayName;

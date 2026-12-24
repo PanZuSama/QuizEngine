@@ -7,16 +7,19 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using QuizEngine.Helpers;
+using QuizEngine.Services;
 
 namespace QuizEngine.Models.Formats
 {
     // E1: Zentrale Registry aller Quiz-Formate – ein neues Format erfordert nur 1 neue IQuizFormatDefinition-Klasse
     public static class QuizFormatRegistry
     {
-        private const string AudioShortcutFooter =
-            "Leertaste: Play/Pause · R: Replay · T: Timer · 1/2: Richtig/Falsch · Enter: Weiter · Esc: Abbruch · Strg+Z/S";
-        private const string VisualShortcutFooter =
-            "T: Timer · H/Z: Bild-Tipps · 1/2: Richtig/Falsch · Enter: Weiter · Esc: Abbruch · Strg+Z/S";
+        private static string AudioShortcutFooter => LocalizationService.T(
+            "Leertaste: Play/Pause · R: Replay · T: Timer · 1/2: Richtig/Falsch · Enter: Weiter · Esc: Abbruch · Strg+Z/S",
+            "Space: Play/Pause · R: Replay · T: Timer · 1/2: Correct/Wrong · Enter: Next · Esc: Cancel · Ctrl+Z/S");
+        private static string VisualShortcutFooter => LocalizationService.T(
+            "T: Timer · H/Z: Bild-Tipps · 1/2: Richtig/Falsch · Enter: Weiter · Esc: Abbruch · Strg+Z/S",
+            "T: Timer · H/Z: Image Hints · 1/2: Correct/Wrong · Enter: Next · Esc: Cancel · Ctrl+Z/S");
 
         private static readonly ConcurrentDictionary<QuizFormat, IQuizFormatDefinition> Definitions = new();
         private static readonly IQuizFormatDefinition DefaultDefinition = new AudioVideoFormatDefinition();
@@ -54,20 +57,25 @@ namespace QuizEngine.Models.Formats
             return set;
         }
 
+        internal static string IncompletePrefix => LocalizationService.T("⚠ Unvollständig: ", "⚠ Incomplete: ");
+        internal static string MissingAnswerTitleText => LocalizationService.T("Lösungstitel fehlt", "Answer title missing");
+
         internal static (bool IsReady, string TooltipText) FormatReadinessResult(QuestionTile tile, List<string> issues)
         {
             if (issues.Count == 0)
-                return (true, $"✔ Kachel komplett ({tile.Points} Pkt · {tile.AnswerTitle})");
+                return (true, LocalizationService.T(
+                    $"✔ Kachel komplett ({tile.Points} Pkt · {tile.AnswerTitle})",
+                    $"✔ Tile complete ({tile.Points} pts · {tile.AnswerTitle})"));
 
-            return (false, "⚠ Unvollständig: " + string.Join(" · ", issues));
+            return (false, IncompletePrefix + string.Join(" · ", issues));
         }
 
         private sealed class AudioVideoFormatDefinition : IQuizFormatDefinition
         {
             public QuizFormat Format => QuizFormat.AudioVideo;
-            public string DisplayName => "🎵 Audio & Video";
-            public string LobbyBadgeText => "LIVE AUDIO & VIDEO QUIZ  ·  GLEICH GEHT'S LOS";
-            public string LobbySubtitle => "Spitzt die Ohren & Augen auf – gleich startet die nächste Runde!";
+            public string DisplayName => LocalizationService.T("🎵 Audio & Video", "🎵 Audio & Video");
+            public string LobbyBadgeText => LocalizationService.T("LIVE AUDIO & VIDEO QUIZ  ·  GLEICH GEHT'S LOS", "LIVE AUDIO & VIDEO QUIZ  ·  STARTING SOON");
+            public string LobbySubtitle => LocalizationService.T("Spitzt die Ohren & Augen auf – gleich startet die nächste Runde!", "Ears and eyes open – the next round starts shortly!");
             public bool ShowAudioVideoEditor => true;
             public bool ShowImageEditor => false;
             public bool ShowTextPromptEditor => false;
@@ -80,10 +88,10 @@ namespace QuizEngine.Models.Formats
             public (bool IsReady, string TooltipText) EvaluateTileReadiness(QuestionTile tile)
             {
                 var issues = new List<string>();
-                if (string.IsNullOrWhiteSpace(tile.AnswerTitle)) issues.Add("Lösungstitel fehlt");
-                if (!tile.HasAudio) issues.Add("Frage-Audio/Video fehlt");
-                else if (!MediaIndex.Exists(tile.AudioFilePath)) issues.Add("Frage-Media nicht gefunden");
-                if (tile.HasRevealVideo && !MediaIndex.Exists(tile.RevealVideoFilePath)) issues.Add("Auflösungs-Media nicht gefunden");
+                if (string.IsNullOrWhiteSpace(tile.AnswerTitle)) issues.Add(MissingAnswerTitleText);
+                if (!tile.HasAudio) issues.Add(LocalizationService.T("Frage-Audio/Video fehlt", "Question audio/video missing"));
+                else if (!MediaIndex.Exists(tile.AudioFilePath)) issues.Add(LocalizationService.T("Frage-Media nicht gefunden", "Question media not found"));
+                if (tile.HasRevealVideo && !MediaIndex.Exists(tile.RevealVideoFilePath)) issues.Add(LocalizationService.T("Auflösungs-Media nicht gefunden", "Reveal media not found"));
                 return FormatReadinessResult(tile, issues);
             }
         }
@@ -91,9 +99,9 @@ namespace QuizEngine.Models.Formats
         private sealed class ImageQuizFormatDefinition : IQuizFormatDefinition
         {
             public QuizFormat Format => QuizFormat.ImageQuiz;
-            public string DisplayName => "🖼️ Bilder-Quiz";
-            public string LobbyBadgeText => "LIVE BILDER-QUIZ  ·  GLEICH GEHT'S LOS";
-            public string LobbySubtitle => "Augen auf – wer erkennt jedes Bild zuerst?";
+            public string DisplayName => LocalizationService.T("🖼️ Bilder-Quiz", "🖼️ Image Quiz");
+            public string LobbyBadgeText => LocalizationService.T("LIVE BILDER-QUIZ  ·  GLEICH GEHT'S LOS", "LIVE IMAGE QUIZ  ·  STARTING SOON");
+            public string LobbySubtitle => LocalizationService.T("Augen auf – wer erkennt jedes Bild zuerst?", "Eyes open – who recognizes each image first?");
             public bool ShowAudioVideoEditor => false;
             public bool ShowImageEditor => true;
             public bool ShowTextPromptEditor => false;
@@ -106,10 +114,10 @@ namespace QuizEngine.Models.Formats
             public (bool IsReady, string TooltipText) EvaluateTileReadiness(QuestionTile tile)
             {
                 var issues = new List<string>();
-                if (string.IsNullOrWhiteSpace(tile.AnswerTitle)) issues.Add("Lösungstitel fehlt");
-                if (!tile.HasQuestionImage) issues.Add("Frage-Bild fehlt");
-                else if (!MediaIndex.Exists(tile.QuestionImagePath)) issues.Add("Frage-Bild nicht gefunden");
-                if (tile.HasRevealImage && !MediaIndex.Exists(tile.RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
+                if (string.IsNullOrWhiteSpace(tile.AnswerTitle)) issues.Add(MissingAnswerTitleText);
+                if (!tile.HasQuestionImage) issues.Add(LocalizationService.T("Frage-Bild fehlt", "Question image missing"));
+                else if (!MediaIndex.Exists(tile.QuestionImagePath)) issues.Add(LocalizationService.T("Frage-Bild nicht gefunden", "Question image not found"));
+                if (tile.HasRevealImage && !MediaIndex.Exists(tile.RevealImagePath)) issues.Add(LocalizationService.T("Auflösungs-Bild nicht gefunden", "Reveal image not found"));
                 return FormatReadinessResult(tile, issues);
             }
         }
@@ -117,9 +125,9 @@ namespace QuizEngine.Models.Formats
         private sealed class TextClassicFormatDefinition : IQuizFormatDefinition
         {
             public QuizFormat Format => QuizFormat.TextClassic;
-            public string DisplayName => "❓ Klassisches Quiz";
-            public string LobbyBadgeText => "LIVE QUIZ-SHOW  ·  GLEICH GEHT'S LOS";
-            public string LobbySubtitle => "Macht euch bereit – gleich startet die nächste Runde!";
+            public string DisplayName => LocalizationService.T("❓ Klassisches Quiz", "❓ Classic Trivia");
+            public string LobbyBadgeText => LocalizationService.T("LIVE QUIZ-SHOW  ·  GLEICH GEHT'S LOS", "LIVE QUIZ SHOW  ·  STARTING SOON");
+            public string LobbySubtitle => LocalizationService.T("Macht euch bereit – gleich startet die nächste Runde!", "Get ready – the next round starts shortly!");
             public bool ShowAudioVideoEditor => false;
             public bool ShowImageEditor => false;
             public bool ShowTextPromptEditor => true;
@@ -132,9 +140,9 @@ namespace QuizEngine.Models.Formats
             public (bool IsReady, string TooltipText) EvaluateTileReadiness(QuestionTile tile)
             {
                 var issues = new List<string>();
-                if (string.IsNullOrWhiteSpace(tile.AnswerTitle)) issues.Add("Lösungstitel fehlt");
-                if (!tile.HasQuestionPrompt) issues.Add("Fragetext fehlt");
-                if (tile.HasRevealImage && !MediaIndex.Exists(tile.RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
+                if (string.IsNullOrWhiteSpace(tile.AnswerTitle)) issues.Add(MissingAnswerTitleText);
+                if (!tile.HasQuestionPrompt) issues.Add(LocalizationService.T("Fragetext fehlt", "Question text missing"));
+                if (tile.HasRevealImage && !MediaIndex.Exists(tile.RevealImagePath)) issues.Add(LocalizationService.T("Auflösungs-Bild nicht gefunden", "Reveal image not found"));
                 return FormatReadinessResult(tile, issues);
             }
         }
@@ -142,9 +150,9 @@ namespace QuizEngine.Models.Formats
         private sealed class MixedShowFormatDefinition : IQuizFormatDefinition
         {
             public QuizFormat Format => QuizFormat.MixedShow;
-            public string DisplayName => "✨ Show-Mix (Hybrid)";
-            public string LobbyBadgeText => "LIVE SHOW-MIX  ·  GLEICH GEHT'S LOS";
-            public string LobbySubtitle => "Audio, Video, Bilder & Wissen – alles ist möglich!";
+            public string DisplayName => LocalizationService.T("✨ Show-Mix (Hybrid)", "✨ Mixed Show (Hybrid)");
+            public string LobbyBadgeText => LocalizationService.T("LIVE SHOW-MIX  ·  GLEICH GEHT'S LOS", "LIVE MIXED SHOW  ·  STARTING SOON");
+            public string LobbySubtitle => LocalizationService.T("Audio, Video, Bilder & Wissen – alles ist möglich!", "Audio, video, images & trivia – anything goes!");
             public bool ShowAudioVideoEditor => true;
             public bool ShowImageEditor => true;
             public bool ShowTextPromptEditor => true;
@@ -157,12 +165,12 @@ namespace QuizEngine.Models.Formats
             public (bool IsReady, string TooltipText) EvaluateTileReadiness(QuestionTile tile)
             {
                 var issues = new List<string>();
-                if (string.IsNullOrWhiteSpace(tile.AnswerTitle)) issues.Add("Lösungstitel fehlt");
-                if (!tile.HasAnyQuestionContent) issues.Add("Kein Frage-Inhalt (Text, Bild, Audio oder Video)");
-                if (tile.HasAudio && !MediaIndex.Exists(tile.AudioFilePath)) issues.Add("Frage-Audio/Video nicht gefunden");
-                if (tile.HasRevealVideo && !MediaIndex.Exists(tile.RevealVideoFilePath)) issues.Add("Auflösungs-Media nicht gefunden");
-                if (tile.HasQuestionImage && !MediaIndex.Exists(tile.QuestionImagePath)) issues.Add("Frage-Bild nicht gefunden");
-                if (tile.HasRevealImage && !MediaIndex.Exists(tile.RevealImagePath)) issues.Add("Auflösungs-Bild nicht gefunden");
+                if (string.IsNullOrWhiteSpace(tile.AnswerTitle)) issues.Add(MissingAnswerTitleText);
+                if (!tile.HasAnyQuestionContent) issues.Add(LocalizationService.T("Kein Frage-Inhalt (Text, Bild, Audio oder Video)", "No question content (text, image, audio, or video)"));
+                if (tile.HasAudio && !MediaIndex.Exists(tile.AudioFilePath)) issues.Add(LocalizationService.T("Frage-Audio/Video nicht gefunden", "Question audio/video not found"));
+                if (tile.HasRevealVideo && !MediaIndex.Exists(tile.RevealVideoFilePath)) issues.Add(LocalizationService.T("Auflösungs-Media nicht gefunden", "Reveal media not found"));
+                if (tile.HasQuestionImage && !MediaIndex.Exists(tile.QuestionImagePath)) issues.Add(LocalizationService.T("Frage-Bild nicht gefunden", "Question image not found"));
+                if (tile.HasRevealImage && !MediaIndex.Exists(tile.RevealImagePath)) issues.Add(LocalizationService.T("Auflösungs-Bild nicht gefunden", "Reveal image not found"));
                 return FormatReadinessResult(tile, issues);
             }
         }

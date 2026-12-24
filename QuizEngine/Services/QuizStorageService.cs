@@ -15,6 +15,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
+using QuizEngine.Models.Formats;
 using QuizEngine.Services.Abstractions;
 
 namespace QuizEngine.Services
@@ -31,8 +32,8 @@ namespace QuizEngine.Services
         public bool FocusSolutionTab { get; init; }
 
         public string LocationBadge => IsBackgroundIssue
-            ? "🎨 Design-Studio"
-            : $"{CategoryTitle} · {Points} Pkt";
+            ? LocalizationService.T("🎨 Design-Studio", "🎨 Design Studio")
+            : LocalizationService.T($"{CategoryTitle} · {Points} Pkt", $"{CategoryTitle} · {Points} pts");
     }
     public sealed class LiveSessionSnapshot
     {
@@ -766,7 +767,9 @@ namespace QuizEngine.Services
                 issues.Add(new QuizCheckIssue
                 {
                     IsBackgroundIssue = true,
-                    Summary = $"Hintergrundbild fehlt: {Path.GetFileName(package.Design.BgImagePath)}"
+                    Summary = LocalizationService.T(
+                        $"Hintergrundbild fehlt: {Path.GetFileName(package.Design.BgImagePath)}",
+                        $"Background image missing: {Path.GetFileName(package.Design.BgImagePath)}")
                 });
             }
 
@@ -778,12 +781,19 @@ namespace QuizEngine.Services
                     var (isReady, text) = tile.EvaluateReadiness(package.Format);
                     if (!isReady)
                     {
-                        string cleaned = text.Replace("⚠ Unvollständig: ", string.Empty).Trim();
-                        bool onlySolutionMissing = string.Equals(cleaned, "Lösungstitel fehlt", StringComparison.OrdinalIgnoreCase);
+                        string cleaned = text
+                            .Replace(QuizFormatRegistry.IncompletePrefix, string.Empty)
+                            .Replace("⚠ Unvollständig: ", string.Empty)
+                            .Trim();
+                        bool onlySolutionMissing =
+                            string.Equals(cleaned, QuizFormatRegistry.MissingAnswerTitleText, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(cleaned, "Lösungstitel fehlt", StringComparison.OrdinalIgnoreCase);
                         issues.Add(new QuizCheckIssue
                         {
                             CategoryIndex = cIdx,
-                            CategoryTitle = string.IsNullOrWhiteSpace(category.Title) ? $"Kategorie {cIdx + 1}" : category.Title,
+                            CategoryTitle = string.IsNullOrWhiteSpace(category.Title)
+                                ? LocalizationService.T($"Kategorie {cIdx + 1}", $"Category {cIdx + 1}")
+                                : category.Title,
                             Tile = tile,
                             Points = tile.Points,
                             Summary = cleaned,
@@ -800,7 +810,7 @@ namespace QuizEngine.Services
             return RunStructuredQuizCheck(package)
                 .Select(i => i.IsBackgroundIssue
                     ? $"• {i.Summary}"
-                    : $"• {i.CategoryTitle} ({i.Points} Pkt): {i.Summary}")
+                    : LocalizationService.T($"• {i.CategoryTitle} ({i.Points} Pkt): {i.Summary}", $"• {i.CategoryTitle} ({i.Points} pts): {i.Summary}"))
                 .ToList();
         }
 

@@ -48,7 +48,7 @@ namespace QuizEngine.Services
         {
             var list = new List<AudioOutputDeviceInfo>
             {
-                new() { DeviceNumber = -1, Name = "System-Standard (Standardgerät)" }
+                new() { DeviceNumber = -1, Name = LocalizationService.T("System-Standard (Standardgerät)", "System Default (Default Device)") }
             };
 
             try

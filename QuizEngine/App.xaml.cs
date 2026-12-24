@@ -25,8 +25,9 @@ namespace QuizEngine
 
             AppLog.Info("App", $"QuizEngine {UpdateService.FormatVersion(UpdateService.GetCurrentAppVersion())} gestartet.");
 
-            // Standard-Savegames-Ordner (Dokumente\QuizEngine\Savegames) direkt bereitstellen
+            // Standard-Savegames-Ordner & gespeicherte UI-Sprache direkt vor Fenster-Aufbau initialisieren
             UserSettingsService.EnsureSavegamesDirectory();
+            LocalizationService.Instance.SetLanguageCode(new UserSettingsService().Load().UiLanguage);
 
             var hostVm = new MainHostViewModel();
             var hostWindow = new HostWindow

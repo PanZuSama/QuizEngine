@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
+using QuizEngine.Services;
 using Microsoft.Win32;
 
 namespace QuizEngine.ViewModels
@@ -57,14 +58,14 @@ namespace QuizEngine.ViewModels
 
         public string ActiveColorSlotLabel => ActiveColorSlot switch
         {
-            ColorSlot.Bg1 => "Hintergrund Farbe 1",
-            ColorSlot.Bg2 => "Hintergrund Farbe 2 (Verlauf)",
-            ColorSlot.Primary => "Haupt-Akzentfarbe",
-            ColorSlot.Secondary => "Zweit-Akzentfarbe",
-            ColorSlot.Card => "Karten- & Panel-Fläche",
-            ColorSlot.Points => "Punkte-Farbe auf Kacheln",
-            ColorSlot.Text => "Haupt-Textfarbe",
-            _ => "Farbe"
+            ColorSlot.Bg1 => LocalizationService.T("Hintergrund Farbe 1", "Background Color 1"),
+            ColorSlot.Bg2 => LocalizationService.T("Hintergrund Farbe 2 (Verlauf)", "Background Color 2 (Gradient)"),
+            ColorSlot.Primary => LocalizationService.T("Haupt-Akzentfarbe", "Primary Accent Color"),
+            ColorSlot.Secondary => LocalizationService.T("Zweit-Akzentfarbe", "Secondary Accent Color"),
+            ColorSlot.Card => LocalizationService.T("Karten- & Panel-Fläche", "Card & Panel Surface"),
+            ColorSlot.Points => LocalizationService.T("Punkte-Farbe auf Kacheln", "Tile Points Color"),
+            ColorSlot.Text => LocalizationService.T("Haupt-Textfarbe", "Primary Text Color"),
+            _ => LocalizationService.T("Farbe", "Color")
         };
 
         public int EditorColorR
@@ -202,10 +203,18 @@ namespace QuizEngine.ViewModels
             {
                 double ratio = TextContrastRatio;
                 string ratioStr = ratio.ToString("0.0", CultureInfo.CurrentCulture);
-                if (ratio >= 7.0) return $"✔ Kontrast {ratioStr}:1 (WCAG AAA)";
-                if (ratio >= 4.5) return $"✔ Kontrast {ratioStr}:1 (WCAG AA)";
-                return $"⚠ Niedriger Kontrast {ratioStr}:1 (< 4,5:1)";
+                if (ratio >= 7.0) return LocalizationService.T($"✔ Kontrast {ratioStr}:1 (WCAG AAA)", $"✔ Contrast {ratioStr}:1 (WCAG AAA)");
+                if (ratio >= 4.5) return LocalizationService.T($"✔ Kontrast {ratioStr}:1 (WCAG AA)", $"✔ Contrast {ratioStr}:1 (WCAG AA)");
+                return LocalizationService.T($"⚠ Niedriger Kontrast {ratioStr}:1 (< 4,5:1)", $"⚠ Low contrast {ratioStr}:1 (< 4.5:1)");
             }
+        }
+
+        public void RefreshLocalizedLabels()
+        {
+            OnPropertyChanged(nameof(ActiveColorSlotLabel));
+            NotifyContrastChanged();
+            foreach (var preset in DesignPresets)
+                preset.RefreshLocalizedLabels();
         }
 
         public void NotifyContrastChanged()
@@ -283,7 +292,7 @@ namespace QuizEngine.ViewModels
                     Design.PresetName = $"Verlauf: {gp.Name}";
                     LoadSlidersFromActiveColorSlot();
                     NotifyContrastChanged();
-                    _onStatus($"Farbverlauf „{gp.Name}“ übernommen.");
+                    _onStatus(LocalizationService.T($"Farbverlauf „{gp.Name}“ übernommen.", $"Gradient \"{gp.Name}\" applied."));
                     _onDesignModified();
                 }
             });
@@ -426,7 +435,7 @@ namespace QuizEngine.ViewModels
         {
             var dlg = new OpenFileDialog
             {
-                Title = "Hintergrundbild für das Stream-Design auswählen",
+                Title = LocalizationService.T("Hintergrundbild für das Stream-Design auswählen", "Select background image for stream design"),
                 Filter = "Bilder (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp|Alle Dateien (*.*)|*.*"
             };
             if (dlg.ShowDialog() == true)

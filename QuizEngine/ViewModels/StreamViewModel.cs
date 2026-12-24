@@ -60,14 +60,23 @@ namespace QuizEngine.ViewModels
         }
     }
 
-    public class RankedTeamItem
+    public class RankedTeamItem : ObservableObject
     {
         public int Rank { get; set; }
-        public string RankLabel => $"{Rank}. Platz";
+        public string RankLabel => LocalizationService.T($"{Rank}. Platz", $"#{Rank} Place");
         public string MedalHex { get; set; } = "#787878";
         public string TeamName { get; set; } = string.Empty;
         public string TeamColorHex { get; set; } = "#38BDF8";
         public int Score { get; set; }
+        public string ScoreShortLabel => LocalizationService.T($"{Score} Pkt", $"{Score} pts");
+        public string ScoreLongLabel => LocalizationService.T($"{Score} Punkte", $"{Score} Points");
+
+        public void RefreshLocalizedLabels()
+        {
+            OnPropertyChanged(nameof(RankLabel));
+            OnPropertyChanged(nameof(ScoreShortLabel));
+            OnPropertyChanged(nameof(ScoreLongLabel));
+        }
     }
 
     public class StreamViewModel : ObservableObject
@@ -260,16 +269,59 @@ namespace QuizEngine.ViewModels
         public Team? CurrentTeam
         {
             get => _currentTeam;
-            private set { if (!ReferenceEquals(_currentTeam, value)) { _currentTeam = value; OnPropertyChanged(); } }
+            private set
+            {
+                if (!ReferenceEquals(_currentTeam, value))
+                {
+                    _currentTeam = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(CurrentTeamNameOrPending));
+                }
+            }
         }
 
-        public int ActiveQuestionPoints { get => _activeQuestionPoints; private set { if (_activeQuestionPoints != value) { _activeQuestionPoints = value; OnPropertyChanged(); } } }
+        public string CurrentTeamNameOrPending => CurrentTeam?.Name ?? LocalizationService.T("Wird ausgelost...", "Rolling...");
+
+        public int ActiveQuestionPoints
+        {
+            get => _activeQuestionPoints;
+            private set
+            {
+                if (_activeQuestionPoints == value) return;
+                _activeQuestionPoints = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ActiveQuestionPointsBadge));
+                OnPropertyChanged(nameof(ActiveQuestionPointsShortParen));
+                OnPropertyChanged(nameof(ActiveQuestionPointsLongParen));
+            }
+        }
+
         public int ActiveQuestionPenalty
         {
             get => _activeQuestionPenalty;
-            private set { if (_activeQuestionPenalty == value) return; _activeQuestionPenalty = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasActivePenalty)); }
+            private set
+            {
+                if (_activeQuestionPenalty == value) return;
+                _activeQuestionPenalty = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasActivePenalty));
+                OnPropertyChanged(nameof(ActiveQuestionPenaltyBadge));
+            }
         }
+
         public bool HasActivePenalty => ActiveQuestionPenalty > 0;
+        public string ActiveQuestionPenaltyBadge => LocalizationService.T(
+            $"⚡ Risiko: -{ActiveQuestionPenalty} bei Falsch",
+            $"⚡ Risk: -{ActiveQuestionPenalty} if wrong");
+        public string ActiveQuestionPointsBadge => LocalizationService.T(
+            $"{ActiveQuestionPoints} PUNKTE",
+            $"{ActiveQuestionPoints} POINTS");
+        public string ActiveQuestionPointsShortParen => LocalizationService.T(
+            $" ({ActiveQuestionPoints} Pkt)",
+            $" ({ActiveQuestionPoints} pts)");
+        public string ActiveQuestionPointsLongParen => LocalizationService.T(
+            $" ({ActiveQuestionPoints} Punkte)",
+            $" ({ActiveQuestionPoints} Points)");
 
         public string ActiveCategoryTitle { get => _activeCategoryTitle; private set { if (_activeCategoryTitle != value) { _activeCategoryTitle = value; OnPropertyChanged(); } } }
         public string ActiveCategoryAccentHex { get => _activeCategoryAccentHex; private set { if (_activeCategoryAccentHex != value) { _activeCategoryAccentHex = value; OnPropertyChanged(); } } }
@@ -449,8 +501,14 @@ namespace QuizEngine.ViewModels
             set { if (_isIntermissionActive != value) { _isIntermissionActive = value; OnPropertyChanged(); } }
         }
 
-        public string IntermissionHeadline => Design.IntermissionHeadline;
-        public string IntermissionSubtitle => Design.IntermissionSubtitle;
+        public string IntermissionHeadline =>
+            string.Equals(Design.IntermissionHeadline, "GLEICH GEHT'S WEITER", StringComparison.Ordinal)
+                ? LocalizationService.T("GLEICH GEHT'S WEITER", "WE'LL BE RIGHT BACK")
+                : Design.IntermissionHeadline;
+        public string IntermissionSubtitle =>
+            string.Equals(Design.IntermissionSubtitle, "Kurze Show-Pause – schnappt euch ein Getränk!", StringComparison.Ordinal)
+                ? LocalizationService.T("Kurze Show-Pause – schnappt euch ein Getränk!", "Short show break – grab a drink!")
+                : Design.IntermissionSubtitle;
         public bool UseChromaKeyBackground => Design.UseChromaKeyBackground;
         public bool ShowSafeAreaGuides => Design.ShowSafeAreaGuides;
 
@@ -650,7 +708,9 @@ namespace QuizEngine.ViewModels
         public bool HasRevealVideoVisual => !string.IsNullOrWhiteSpace(RevealVideoFilePath) && QuestionTile.IsVideoExtension(RevealVideoFilePath);
         public bool HasRevealVideo => HasRevealVideoVisual;
         public bool HasRevealAudio => !string.IsNullOrWhiteSpace(RevealVideoFilePath) && !QuestionTile.IsVideoExtension(RevealVideoFilePath);
-        public string RevealBadgeText => HasRevealAudio ? "🎵 AUDIO-AUFLÖSUNG  ·  " : "✦  AUFLÖSUNG  ·  ";
+        public string RevealBadgeText => HasRevealAudio
+            ? LocalizationService.T("🎵 AUDIO-AUFLÖSUNG  ·  ", "🎵 AUDIO REVEAL  ·  ")
+            : LocalizationService.T("✦  AUFLÖSUNG  ·  ", "✦  REVEAL  ·  ");
 
         public string RevealVideoErrorText
         {
@@ -722,7 +782,9 @@ namespace QuizEngine.ViewModels
         }
 
         public bool ShowTeamRollBanner => IsRollingStartingTeam || HasRolledStartingTeam;
-        public string TeamRollHeadline => IsRollingStartingTeam ? "🎲 START-TEAM WIRD AUSGEWÜRFELT..." : "🎲 AUSGELOST – ES BEGINNT:";
+        public string TeamRollHeadline => IsRollingStartingTeam
+            ? LocalizationService.T("🎲 START-TEAM WIRD AUSGEWÜRFELT...", "🎲 ROLLING STARTING TEAM...")
+            : LocalizationService.T("🎲 AUSGELOST – ES BEGINNT:", "🎲 SELECTED – STARTING FIRST:");
         public string RolledTeamName { get => _rolledTeamName; private set { _rolledTeamName = value; OnPropertyChanged(); } }
         public string RolledTeamColorHex { get => _rolledTeamColorHex; private set { _rolledTeamColorHex = value; OnPropertyChanged(); } }
 
@@ -765,17 +827,23 @@ namespace QuizEngine.ViewModels
                 if (HasActiveQuestionVideo)
                 {
                     if (IsAudioCountdownActive)
-                        return $"Video startet in {CountdownSecondsRemaining} Sek. – Augen auf!";
+                        return LocalizationService.T(
+                            $"Video startet in {CountdownSecondsRemaining} Sek. – Augen auf!",
+                            $"Video starts in {CountdownSecondsRemaining}s – eyes on the screen!");
                     if (IsQuestionVideoPlaying)
                         return ActiveQuestionVideoMuted
-                            ? "Stummer Video-Clip läuft – genau hinschauen..."
-                            : "Video-Clip läuft – schaut & hört genau hin...";
-                    return "Bereit – Video startet auf Signal der Regie...";
+                            ? LocalizationService.T("Stummer Video-Clip läuft – genau hinschauen...", "Muted video clip playing – watch closely...")
+                            : LocalizationService.T("Video-Clip läuft – schaut & hört genau hin...", "Video clip playing – watch & listen closely...");
+                    return LocalizationService.T("Bereit – Video startet auf Signal der Regie...", "Ready – video starts on host signal...");
                 }
 
                 return IsAudioCountdownActive
-                    ? $"Hörprobe startet in {CountdownSecondsRemaining} Sek. – spitzt die Ohren!"
-                    : (IsAudioPlaying ? "Hörprobe läuft – hört genau hin..." : "Bereit – Audio startet auf Signal der Regie...");
+                    ? LocalizationService.T(
+                        $"Hörprobe startet in {CountdownSecondsRemaining} Sek. – spitzt die Ohren!",
+                        $"Audio starts in {CountdownSecondsRemaining}s – listen closely!")
+                    : (IsAudioPlaying
+                        ? LocalizationService.T("Hörprobe läuft – hört genau hin...", "Audio playing – listen closely...")
+                        : LocalizationService.T("Bereit – Audio startet auf Signal der Regie...", "Ready – audio starts on host signal..."));
             }
         }
 
@@ -796,19 +864,27 @@ namespace QuizEngine.ViewModels
             LastAnswerWasCorrect = isCorrect;
             if (isSteal)
             {
-                LastAnswerResultText = $"⚡ STEAL! {teamName} schnappt sich +{pointsDelta} Punkte!";
+                LastAnswerResultText = LocalizationService.T(
+                    $"⚡ STEAL! {teamName} schnappt sich +{pointsDelta} Punkte!",
+                    $"⚡ STEAL! {teamName} steals +{pointsDelta} points!");
             }
             else if (isCorrect)
             {
-                LastAnswerResultText = $"✔ RICHTIG · {teamName} (+{pointsDelta} Punkte)";
+                LastAnswerResultText = LocalizationService.T(
+                    $"✔ RICHTIG · {teamName} (+{pointsDelta} Punkte)",
+                    $"✔ CORRECT · {teamName} (+{pointsDelta} pts)");
             }
             else if (pointsDelta < 0)
             {
-                LastAnswerResultText = $"✖ FALSCH · {teamName} ({pointsDelta} Punkte)";
+                LastAnswerResultText = LocalizationService.T(
+                    $"✖ FALSCH · {teamName} ({pointsDelta} Punkte)",
+                    $"✖ WRONG · {teamName} ({pointsDelta} pts)");
             }
             else
             {
-                LastAnswerResultText = $"✖ FALSCH · {teamName} (kein Punktabzug)";
+                LastAnswerResultText = LocalizationService.T(
+                    $"✖ FALSCH · {teamName} (kein Punktabzug)",
+                    $"✖ WRONG · {teamName} (no penalty)");
             }
         }
 
@@ -846,8 +922,12 @@ namespace QuizEngine.ViewModels
         }
 
         public string BuzzerWinnerBannerTitle => HasBuzzerWinnerPlayerName
-            ? $"⚡ {BuzzerWinnerTeamName.ToUpperInvariant()} HAT GEBUZZERT! ({BuzzerWinnerPlayerName})"
-            : $"⚡ {BuzzerWinnerTeamName.ToUpperInvariant()} HAT GEBUZZERT!";
+            ? LocalizationService.T(
+                $"⚡ {BuzzerWinnerTeamName.ToUpperInvariant()} HAT GEBUZZERT! ({BuzzerWinnerPlayerName})",
+                $"⚡ {BuzzerWinnerTeamName.ToUpperInvariant()} BUZZED IN! ({BuzzerWinnerPlayerName})")
+            : LocalizationService.T(
+                $"⚡ {BuzzerWinnerTeamName.ToUpperInvariant()} HAT GEBUZZERT!",
+                $"⚡ {BuzzerWinnerTeamName.ToUpperInvariant()} BUZZED IN!");
 
         public bool IsStealRoundActive
         {
@@ -886,8 +966,28 @@ namespace QuizEngine.ViewModels
         }
 
         public string ConnectedBuzzerPlayersBadge => ConnectedBuzzerPlayersCount == 1
-            ? "🟢 1 Buzzer verbunden"
-            : $"🟢 {ConnectedBuzzerPlayersCount} Buzzer verbunden";
+            ? LocalizationService.T("🟢 1 Buzzer verbunden", "🟢 1 buzzer connected")
+            : LocalizationService.T($"🟢 {ConnectedBuzzerPlayersCount} Buzzer verbunden", $"🟢 {ConnectedBuzzerPlayersCount} buzzers connected");
+
+        public void RefreshLocalizedLabels()
+        {
+            OnPropertyChanged(nameof(LobbyBadgeText));
+            OnPropertyChanged(nameof(LobbySubtitle));
+            OnPropertyChanged(nameof(CurrentTeamNameOrPending));
+            OnPropertyChanged(nameof(ActiveQuestionPenaltyBadge));
+            OnPropertyChanged(nameof(ActiveQuestionPointsBadge));
+            OnPropertyChanged(nameof(ActiveQuestionPointsShortParen));
+            OnPropertyChanged(nameof(ActiveQuestionPointsLongParen));
+            OnPropertyChanged(nameof(RevealBadgeText));
+            OnPropertyChanged(nameof(TeamRollHeadline));
+            OnPropertyChanged(nameof(AudioStatusHint));
+            OnPropertyChanged(nameof(BuzzerWinnerBannerTitle));
+            OnPropertyChanged(nameof(ConnectedBuzzerPlayersBadge));
+            OnPropertyChanged(nameof(IntermissionHeadline));
+            OnPropertyChanged(nameof(IntermissionSubtitle));
+            foreach (var item in Ranking) item.RefreshLocalizedLabels();
+            foreach (var team in Teams) team.RefreshLocalizedLabels();
+        }
 
         public bool IsBuzzerQrVisibleInStream =>
             ShowBuzzerQrOverlay && !string.IsNullOrWhiteSpace(BuzzerJoinUrl) && BuzzerQrBitmap != null;
@@ -1015,7 +1115,9 @@ namespace QuizEngine.ViewModels
                     : null;
             }
 
-            ProgressText = $"Gespielt: {engine.PlayedQuestionsCount} / {engine.TotalQuestionsCount}";
+            ProgressText = LocalizationService.T(
+                $"Gespielt: {engine.PlayedQuestionsCount} / {engine.TotalQuestionsCount}",
+                $"Played: {engine.PlayedQuestionsCount} / {engine.TotalQuestionsCount}");
 
             if (engine.ActiveQuestion != null)
             {
@@ -1073,7 +1175,9 @@ namespace QuizEngine.ViewModels
 
                 if (engine.Phase == GamePhase.Reveal)
                 {
-                    RevealAnswerTitle = string.IsNullOrWhiteSpace(q.AnswerTitle) ? "Auflösung" : q.AnswerTitle;
+                    RevealAnswerTitle = string.IsNullOrWhiteSpace(q.AnswerTitle)
+                        ? LocalizationService.T("Auflösung", "Answer")
+                        : q.AnswerTitle;
                     RevealAnswerSubtitle = q.AnswerSubtitle;
                     RevealQuestionKindSummary = isSpecialKind ? q.QuestionKindSolutionSummary : string.Empty;
 

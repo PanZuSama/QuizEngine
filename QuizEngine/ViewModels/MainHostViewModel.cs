@@ -77,7 +77,9 @@ namespace QuizEngine.ViewModels
         private double _audioPositionSeconds;
         private double _audioDurationSeconds;
         private double _audioPeakPercent;
-        private string _statusMessage = "Bereit – Wähle dein Quiz-Format, gestalte das Design oder lade ein Quiz-Paket.";
+        private string _statusMessage = LocalizationService.T(
+            "Bereit – Wähle dein Quiz-Format, gestalte das Design oder lade ein Quiz-Paket.",
+            "Ready – choose your quiz format, customize the design, or load a quiz package.");
 
         public StreamViewModel StreamVM { get; } = new();
         public DesignStudioViewModel DesignStudio { get; }
@@ -90,7 +92,7 @@ namespace QuizEngine.ViewModels
         public CommandPaletteViewModel CommandPalette { get; }
         public PlatformIntegrationsViewModel Platform { get; }
         public LocalizationService L10n => LocalizationService.Instance;
-        public IReadOnlyList<IQuestionKindPlugin> AvailableQuestionKinds { get; } = QuestionKindRegistry.All;
+        public IReadOnlyList<IQuestionKindPlugin> AvailableQuestionKinds => QuestionKindRegistry.All;
 
         public ObservableCollection<Team> Teams { get; } = new();
         public ObservableCollection<AudioOutputDeviceInfo> AvailableOutputDevices { get; } = new();
@@ -180,7 +182,9 @@ namespace QuizEngine.ViewModels
         }
 
         public string ExportArchiveStatusLabel => IsExportingArchive
-            ? $"📦 Packe teilbares Quiz-Paket „{_exportArchiveTargetName}“… {(int)Math.Round(ExportArchiveProgress)}%"
+            ? LocalizationService.T(
+                $"📦 Packe teilbares Quiz-Paket „{_exportArchiveTargetName}“… {(int)Math.Round(ExportArchiveProgress)}%",
+                $"📦 Packing shareable quiz package \"{_exportArchiveTargetName}\"… {(int)Math.Round(ExportArchiveProgress)}%")
             : string.Empty;
 
         public bool ShowCloudflaredInstallHint => BuzzerHub.ShowCloudflaredInstallHint;
@@ -189,11 +193,13 @@ namespace QuizEngine.ViewModels
 
         public bool AreFileAssociationsRegistered => FileAssociationService.AreFileAssociationsRegistered();
         public string FileAssociationButtonLabel => AreFileAssociationsRegistered
-            ? "✔  .quiz / .qez mit Windows verknüpft"
-            : "🔗  .quiz / .qez mit Windows verknüpfen";
+            ? LocalizationService.T("✔  .quiz / .qez mit Windows verknüpft", "✔  .quiz / .qez associated with Windows")
+            : LocalizationService.T("🔗  .quiz / .qez mit Windows verknüpfen", "🔗  Associate .quiz / .qez with Windows");
         public bool HasRecentQuizzes => RecentQuizFiles.Count > 0;
         public bool IsStreamWindowOpen => _streamWindow != null && _streamWindow.IsLoaded;
-        public string StreamButtonLabel => IsStreamWindowOpen ? "🟢 Stream aktiv" : "📺 Stream";
+        public string StreamButtonLabel => IsStreamWindowOpen
+            ? LocalizationService.T("🟢 Stream aktiv", "🟢 Stream Live")
+            : LocalizationService.T("📺 Stream", "📺 Stream");
 
         // ===== 3-EBENEN NAVIGATION =====
         public int ActiveStage
@@ -258,12 +264,14 @@ namespace QuizEngine.ViewModels
                 OnPropertyChanged(nameof(IntermissionButtonLabel));
                 Platform.NotifyShowStateForObs(Phase, value);
                 StatusMessage = value
-                    ? "⏸ Show-Pause (Intermission) auf dem Stream-Fenster aktiv."
-                    : "▶ Show-Pause beendet – Live-Ansicht wieder sichtbar.";
+                    ? LocalizationService.T("⏸ Show-Pause (Intermission) auf dem Stream-Fenster aktiv.", "⏸ Show break (intermission) active on stream window.")
+                    : LocalizationService.T("▶ Show-Pause beendet – Live-Ansicht wieder sichtbar.", "▶ Show break ended – live view visible again.");
             }
         }
 
-        public string IntermissionButtonLabel => IsIntermissionActive ? "▶ Pause beenden" : "⏸ Show-Pause";
+        public string IntermissionButtonLabel => IsIntermissionActive
+            ? LocalizationService.T("▶ Pause beenden", "▶ End Break")
+            : LocalizationService.T("⏸ Show-Pause", "⏸ Show Break");
 
         // ===== U1 (K6): NICHT-BLOCKIERENDE TOASTS / SNACKBARS (delegiert an ToastManager) =====
         public ToastNotification? ActiveToast => Toasts.ActiveToast;
@@ -280,12 +288,16 @@ namespace QuizEngine.ViewModels
         }
 
         public string QuizCheckHeadline => HasQuizCheckIssues
-            ? $"⚠ Quiz-Check ({QuizCheckIssues.Count} offen)"
-            : "✔ Quiz-Check bestanden";
+            ? LocalizationService.T($"⚠ Quiz-Check ({QuizCheckIssues.Count} offen)", $"⚠ Quiz Check ({QuizCheckIssues.Count} issues)")
+            : LocalizationService.T("✔ Quiz-Check bestanden", "✔ Quiz Check Passed");
 
         public string QuizCheckSubline => HasQuizCheckIssues
-            ? $"Format „{SelectedFormatDisplayName}“ – klicke auf einen Eintrag, um direkt zur Kachel zu springen"
-            : $"Format „{SelectedFormatDisplayName}“ – alle {Package.AllTiles.Count()} Kacheln sind vollständig";
+            ? LocalizationService.T(
+                $"Format „{SelectedFormatDisplayName}“ – klicke auf einen Eintrag, um direkt zur Kachel zu springen",
+                $"Format \"{SelectedFormatDisplayName}\" – click any item to jump straight to that tile")
+            : LocalizationService.T(
+                $"Format „{SelectedFormatDisplayName}“ – alle {Package.AllTiles.Count()} Kacheln sind vollständig",
+                $"Format \"{SelectedFormatDisplayName}\" – all {Package.AllTiles.Count()} tiles are complete");
 
         // ===== L2: PERFORMANCE-METRIK FÜR SYNCALL =====
         public double LastSyncAllDurationMs => _lastSyncAllDurationMs;
@@ -346,7 +358,9 @@ namespace QuizEngine.ViewModels
         public bool ShowRevealImageEditor => QuizFormatRegistry.Get(SelectedFormat).ShowRevealImageEditor;
         public bool ShowLiveImageHintControls => QuizFormatRegistry.Get(SelectedFormat).SupportsLiveImageHints && IsQuestionPhase && (ActiveQuestion?.HasQuestionImage ?? false);
         public bool ShowLiveMediaPlayer => ShowAudioVideoEditor || (ActiveQuestion?.HasAudio ?? false) || (ActiveQuestion?.HasRevealVideo ?? false);
-        public string PreviewRevealAudioButtonLabel => _audio.IsPlaying ? "⏹ Stopp" : "🎧 Hören";
+        public string PreviewRevealAudioButtonLabel => _audio.IsPlaying
+            ? LocalizationService.T("⏹ Stopp", "⏹ Stop")
+            : LocalizationService.T("🎧 Hören", "🎧 Listen");
 
         public string ShortcutFooterText => QuizFormatRegistry.Get(SelectedFormat).ShortcutFooterText;
 
@@ -471,8 +485,8 @@ namespace QuizEngine.ViewModels
         }
 
         public string SelectedTileContextHeader => SelectedTile == null
-            ? "Keine Kachel"
-            : $"{SelectedTileCategoryTitle} · {SelectedTile.Points} Pkt";
+            ? LocalizationService.T("Keine Kachel", "No tile selected")
+            : LocalizationService.T($"{SelectedTileCategoryTitle} · {SelectedTile.Points} Pkt", $"{SelectedTileCategoryTitle} · {SelectedTile.Points} pts");
 
         public string SelectedTileIndexLabel
         {
@@ -481,7 +495,9 @@ namespace QuizEngine.ViewModels
                 var all = Package.AllTiles.ToList();
                 if (SelectedTile == null || all.Count == 0) return string.Empty;
                 int idx = all.IndexOf(SelectedTile);
-                return idx >= 0 ? $"Kachel {idx + 1} / {all.Count}" : string.Empty;
+                return idx >= 0
+                    ? LocalizationService.T($"Kachel {idx + 1} / {all.Count}", $"Tile {idx + 1} / {all.Count}")
+                    : string.Empty;
             }
         }
 
@@ -490,12 +506,16 @@ namespace QuizEngine.ViewModels
         public int ReadyTilesCount => Package.AllTiles.Count(t => t.EvaluateReadiness(SelectedFormat).IsReady);
         public bool AreAllTilesReady => TotalTilesCount > 0 && ReadyTilesCount == TotalTilesCount;
         public string ReadinessPillLabel => AreAllTilesReady
-            ? $"✔ {ReadyTilesCount}/{TotalTilesCount} bereit"
-            : $"⚠ {ReadyTilesCount}/{TotalTilesCount} bereit";
-        public string LiveProgressSummary => $"Gespielt: {_engine.PlayedQuestionsCount} / {_engine.TotalQuestionsCount}";
+            ? LocalizationService.T($"✔ {ReadyTilesCount}/{TotalTilesCount} bereit", $"✔ {ReadyTilesCount}/{TotalTilesCount} ready")
+            : LocalizationService.T($"⚠ {ReadyTilesCount}/{TotalTilesCount} bereit", $"⚠ {ReadyTilesCount}/{TotalTilesCount} ready");
+        public string LiveProgressSummary => LocalizationService.T(
+            $"Gespielt: {_engine.PlayedQuestionsCount} / {_engine.TotalQuestionsCount}",
+            $"Played: {_engine.PlayedQuestionsCount} / {_engine.TotalQuestionsCount}");
         public bool HasLiveShowProgress => !IsSetupPhase && (_engine.PlayedQuestionsCount > 0 || Teams.Any(t => t.Score != 0));
         public bool ShowTeamBuzzerKeyBadges => EnableKeyboardBuzzer && (EnableGlobalBuzzer || EnableAnswerSteal || IsBuzzerActiveForCurrentQuestion || IsStealRoundActive);
-        public string PreviewAudioButtonLabel => IsAudioPlaying && IsEditorMode ? "⏹ Stopp" : "🎧 Hören";
+        public string PreviewAudioButtonLabel => IsAudioPlaying && IsEditorMode
+            ? LocalizationService.T("⏹ Stopp", "⏹ Stop")
+            : LocalizationService.T("🎧 Hören", "🎧 Listen");
 
         private void OnSelectedTilePropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
@@ -589,7 +609,9 @@ namespace QuizEngine.ViewModels
         }
 
         public bool IsAudioTestRunning => _audio.IsAudioTestRunning;
-        public string AudioTestButtonLabel => IsAudioTestRunning ? "⏹ Audio-Test stoppen" : "🔊 Stream Audio-Test";
+        public string AudioTestButtonLabel => IsAudioTestRunning
+            ? LocalizationService.T("⏹ Audio-Test stoppen", "⏹ Stop Audio Test")
+            : LocalizationService.T("🔊 Stream Audio-Test", "🔊 Stream Audio Test");
 
         // ===== BOARD DIMENSIONEN =====
         public int CategoryCount
@@ -713,8 +735,9 @@ namespace QuizEngine.ViewModels
             }
         }
 
-        public string TotalQuestionsInfo =>
-            $"{CategoryCount} Kategorien × {QuestionsPerCategory} Fragen = {Package.AllTiles.Count()} Kacheln";
+        public string TotalQuestionsInfo => LocalizationService.T(
+            $"{CategoryCount} Kategorien × {QuestionsPerCategory} Fragen = {Package.AllTiles.Count()} Kacheln",
+            $"{CategoryCount} Categories × {QuestionsPerCategory} Questions = {Package.AllTiles.Count()} Tiles");
 
         public GamePhase Phase => _engine.Phase;
         public bool IsSetupPhase => Phase == GamePhase.Setup;
@@ -825,11 +848,11 @@ namespace QuizEngine.ViewModels
             get
             {
                 if (ActiveQuestion == null || SelectedMultipleChoiceIndex < 0)
-                    return "1. Klick = Antwort einloggen";
+                    return LocalizationService.T("1. Klick = Antwort einloggen", "1st click = lock in option");
                 string letter = SelectedMultipleChoiceIndex switch { 0 => "A", 1 => "B", 2 => "C", 3 => "D", _ => "?" };
                 return SelectedMultipleChoiceIndex == ActiveQuestion.CorrectOptionIndex
-                    ? $"Eingeloggt: {letter} (✔ richtig)"
-                    : $"Eingeloggt: {letter} (✖ falsch)";
+                    ? LocalizationService.T($"Eingeloggt: {letter} (✔ richtig)", $"Locked in: {letter} (✔ correct)")
+                    : LocalizationService.T($"Eingeloggt: {letter} (✖ falsch)", $"Locked in: {letter} (✖ wrong)");
             }
         }
 
@@ -840,12 +863,12 @@ namespace QuizEngine.ViewModels
         public bool CanEvaluateWrongAnswer => CanEvaluatePrimaryAnswer || (IsQuestionPhase && IsStealRoundActive && HasSelectedMultipleChoice);
 
         public string AnswerCorrectButtonLabel => ActiveBuzzerWinner != null
-            ? $"✔ Richtig: {ActiveBuzzerWinner.TeamName}"
-            : "✔ Richtig (1)";
+            ? LocalizationService.T($"✔ Richtig: {ActiveBuzzerWinner.TeamName}", $"✔ Correct: {ActiveBuzzerWinner.TeamName}")
+            : LocalizationService.T("✔ Richtig (1)", "✔ Correct (1)");
 
         public string AnswerWrongButtonLabel => ActiveBuzzerWinner != null
-            ? $"✖ Falsch: {ActiveBuzzerWinner.TeamName}"
-            : "✖ Falsch (2)";
+            ? LocalizationService.T($"✖ Falsch: {ActiveBuzzerWinner.TeamName}", $"✖ Wrong: {ActiveBuzzerWinner.TeamName}")
+            : LocalizationService.T("✖ Falsch (2)", "✖ Wrong (2)");
 
         // ===== WEB-BUZZER SERVER, QR-CODE & DISCORD-TUNNEL (delegiert an BuzzerHubViewModel) =====
         public bool IsBuzzerServerRunning => BuzzerHub.IsServerRunning;
@@ -878,11 +901,13 @@ namespace QuizEngine.ViewModels
         public bool CanUndo => IsEditorMode ? EditorHistory.CanUndo : _engine.CanUndo;
         public bool CanRedo => IsEditorMode && EditorHistory.CanRedo;
         public string UndoTooltip => IsEditorMode
-            ? (EditorHistory.CanUndo ? $"Rückgängig: {EditorHistory.NextUndoLabel} (Strg+Z)" : "Keine Editor-Aktion zum Rückgängigmachen (Strg+Z)")
-            : "Letzte Live-Aktion rückgängig (Strg+Z)";
+            ? (EditorHistory.CanUndo
+                ? LocalizationService.T($"Rückgängig: {EditorHistory.NextUndoLabel} (Strg+Z)", $"Undo: {EditorHistory.NextUndoLabel} (Ctrl+Z)")
+                : LocalizationService.T("Keine Editor-Aktion zum Rückgängigmachen (Strg+Z)", "No editor action to undo (Ctrl+Z)"))
+            : LocalizationService.T("Letzte Live-Aktion rückgängig (Strg+Z)", "Undo last live action (Ctrl+Z)");
         public string RedoTooltip => CanRedo
-            ? $"Wiederholen: {EditorHistory.NextRedoLabel} (Strg+Y)"
-            : "Keine Aktion zum Wiederholen (Strg+Y)";
+            ? LocalizationService.T($"Wiederholen: {EditorHistory.NextRedoLabel} (Strg+Y)", $"Redo: {EditorHistory.NextRedoLabel} (Ctrl+Y)")
+            : LocalizationService.T("Keine Aktion zum Wiederholen (Strg+Y)", "Nothing to redo (Ctrl+Y)");
         public bool IsAudioPlaying => (IsQuestionPhase && StreamVM.HasActiveQuestionVideo)
             ? StreamVM.IsQuestionVideoPlaying
             : _audio.IsPlaying;
@@ -1070,7 +1095,10 @@ namespace QuizEngine.ViewModels
         {
             _dialogService = dialogService ?? new WpfDialogService();
             _userSettings = _settingsService.Load();
-            LocalizationService.Instance.SetLanguageCode(_userSettings.UiLanguage);
+            if (Application.Current != null)
+            {
+                LocalizationService.Instance.SetLanguageCode(_userSettings.UiLanguage);
+            }
             _useAudioCountdown = _userSettings.UseAudioCountdown;
             _defaultQuestionTimerSeconds = _userSettings.DefaultQuestionTimerSeconds;
             _sfx.IsEnabled = _userSettings.EnableSoundEffects;
@@ -1231,6 +1259,7 @@ namespace QuizEngine.ViewModels
                 DispatchToUi);
 
             StreamVM.PhaseChanged += phase => Platform.NotifyShowStateForObs(phase, IsIntermissionActive);
+            LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
 
             Teams.CollectionChanged += OnTeamsCollectionChanged;
 
@@ -2338,6 +2367,7 @@ namespace QuizEngine.ViewModels
 
             var snapshot = new BuzzerPublicState
             {
+                Language = L10n.IsEnglish ? "en" : "de",
                 ShowTitle = Package.Title,
                 Phase = Phase.ToString(),
                 CategoryTitle = StreamVM.ActiveCategoryTitle,
@@ -2554,11 +2584,15 @@ namespace QuizEngine.ViewModels
             if (issues.Count == 0)
             {
                 StatusMessage = "✔ Quiz-Check bestanden – alle Kacheln sind startklar!";
-                ShowToast($"✔ Quiz-Check bestanden – alle {Package.AllTiles.Count()} Kacheln sind startklar!", ToastKind.Success);
+                ShowToast(LocalizationService.T(
+                    $"✔ Quiz-Check bestanden – alle {Package.AllTiles.Count()} Kacheln sind startklar!",
+                    $"✔ Quiz check passed – all {Package.AllTiles.Count()} tiles are ready!"), ToastKind.Success);
             }
             else
             {
-                StatusMessage = $"⚠ Quiz-Check: {issues.Count} offene Punkte gefunden – im Drawer anklicken zum Beheben.";
+                StatusMessage = LocalizationService.T(
+                    $"⚠ Quiz-Check: {issues.Count} offene Punkte gefunden – im Drawer anklicken zum Beheben.",
+                    $"⚠ Quiz check: {issues.Count} open issues found – click in drawer to fix.");
             }
         }
 
@@ -3407,33 +3441,34 @@ namespace QuizEngine.ViewModels
 
         private List<CommandPaletteItem> BuildCommandPaletteItems()
         {
+            static string T(string de, string en) => LocalizationService.T(de, en);
             var items = new List<CommandPaletteItem>
             {
-                new() { Icon = "💾", Title = "Schnell speichern (.quiz)", Category = "Datei", Shortcut = "Strg+S", Keywords = "save speichern quiz", Execute = () => SaveQuiz(false) },
-                new() { Icon = "📦", Title = "Teilbares Paket exportieren (.qez)", Category = "Datei", Keywords = "export zip qez teilen", CanExecute = () => !IsExportingArchive, Execute = () => _ = ExportQuizZipAsync() },
-                new() { Icon = "📂", Title = "Quiz öffnen (.qez / .quiz)", Category = "Datei", Shortcut = "Strg+O", Keywords = "load open laden", Execute = LoadQuiz },
-                new() { Icon = "✔", Title = "Quiz-Check ausführen", Category = "Prüfung", Keywords = "check validation medien", Execute = () => RunQuizCheck(false) },
-                new() { Icon = "📺", Title = "Stream-Fenster öffnen / fokussieren", Category = "Show", Keywords = "stream discord obs fenster", Execute = OpenStreamWindow },
-                new() { Icon = "▶", Title = "Live-Show starten", Category = "Show", Keywords = "start play los", Execute = () => StartGame(false) },
-                new() { Icon = "⏸", Title = IsIntermissionActive ? "Show-Pause beenden" : "Show-Pause (Intermission) einblenden", Category = "Stream-Extras", Keywords = "pause break intermission", Execute = () => IsIntermissionActive = !IsIntermissionActive },
-                new() { Icon = "🟩", Title = Design.UseChromaKeyBackground ? "OBS Chroma-Key ausschalten" : "OBS Chroma-Key (Greenscreen) einschalten", Category = "Stream-Extras", Keywords = "chroma green obs key", Execute = () => Design.UseChromaKeyBackground = !Design.UseChromaKeyBackground },
-                new() { Icon = "📐", Title = Design.ShowSafeAreaGuides ? "Broadcast Safe-Area ausblenden" : "Broadcast Safe-Area einblenden", Category = "Stream-Extras", Keywords = "safe area guide", Execute = () => Design.ShowSafeAreaGuides = !Design.ShowSafeAreaGuides },
+                new() { Icon = "💾", Title = T("Schnell speichern (.quiz)", "Quick Save (.quiz)"), Category = T("Datei", "File"), Shortcut = T("Strg+S", "Ctrl+S"), Keywords = "save speichern quiz", Execute = () => SaveQuiz(false) },
+                new() { Icon = "📦", Title = T("Teilbares Paket exportieren (.qez)", "Export Shareable Package (.qez)"), Category = T("Datei", "File"), Keywords = "export zip qez teilen", CanExecute = () => !IsExportingArchive, Execute = () => _ = ExportQuizZipAsync() },
+                new() { Icon = "📂", Title = T("Quiz öffnen (.qez / .quiz)", "Open Quiz (.qez / .quiz)"), Category = T("Datei", "File"), Shortcut = T("Strg+O", "Ctrl+O"), Keywords = "load open laden", Execute = LoadQuiz },
+                new() { Icon = "✔", Title = T("Quiz-Check ausführen", "Run Quiz Check"), Category = T("Prüfung", "Check"), Keywords = "check validation medien", Execute = () => RunQuizCheck(false) },
+                new() { Icon = "📺", Title = T("Stream-Fenster öffnen / fokussieren", "Open / Focus Stream Window"), Category = "Show", Keywords = "stream discord obs fenster", Execute = OpenStreamWindow },
+                new() { Icon = "▶", Title = T("Live-Show starten", "Start Live Show"), Category = "Show", Keywords = "start play los", Execute = () => StartGame(false) },
+                new() { Icon = "⏸", Title = IsIntermissionActive ? T("Show-Pause beenden", "End Show Break") : T("Show-Pause (Intermission) einblenden", "Show Break / Intermission"), Category = T("Stream-Extras", "Stream Extras"), Keywords = "pause break intermission", Execute = () => IsIntermissionActive = !IsIntermissionActive },
+                new() { Icon = "🟩", Title = Design.UseChromaKeyBackground ? T("OBS Chroma-Key ausschalten", "Disable OBS Chroma Key") : T("OBS Chroma-Key (Greenscreen) einschalten", "Enable OBS Chroma Key (Greenscreen)"), Category = T("Stream-Extras", "Stream Extras"), Keywords = "chroma green obs key", Execute = () => Design.UseChromaKeyBackground = !Design.UseChromaKeyBackground },
+                new() { Icon = "📐", Title = Design.ShowSafeAreaGuides ? T("Broadcast Safe-Area ausblenden", "Hide Broadcast Safe Area") : T("Broadcast Safe-Area einblenden", "Show Broadcast Safe Area"), Category = T("Stream-Extras", "Stream Extras"), Keywords = "safe area guide", Execute = () => Design.ShowSafeAreaGuides = !Design.ShowSafeAreaGuides },
                 new() { Icon = "🔊", Title = AudioTestButtonLabel, Category = "Audio", Keywords = "audio test sound", CanExecute = () => !IsQuestionPhase && !IsRevealPhase, Execute = ToggleAudioTest },
                 new() { Icon = "📡", Title = BuzzerServerButtonLabel, Category = "Buzzer", Keywords = "web buzzer server qr", Execute = () => BuzzerHub.ToggleServer() },
-                new() { Icon = "🎛", Title = Platform.RemoteApiButtonLabel, Category = "Plattform", Keywords = "stream deck companion remote api", Execute = () => Platform.ToggleRemoteApi() },
-                new() { Icon = "🎯", Title = "Demo-Quiz laden: Klassisch & Multiple Choice", Category = "Demo", Keywords = "demo beispiel vorlage", Execute = () => LoadDemoQuiz(DemoQuizPreset.ClassicTriviaShow) },
-                new() { Icon = "✨", Title = "Demo-Quiz laden: Studio Show-Mix", Category = "Demo", Keywords = "demo mix buzzer", Execute = () => LoadDemoQuiz(DemoQuizPreset.MixedStudioShow) },
-                new() { Icon = "🎨", Title = "Design als Theme exportieren (.qetheme)", Category = "Design", Keywords = "theme export design", Execute = ExportThemePackage },
-                new() { Icon = "🖌", Title = "Design-Theme importieren (.qetheme)", Category = "Design", Keywords = "theme import design", Execute = ImportThemePackage },
-                new() { Icon = "📄", Title = "Ausgewählte Kachel duplizieren", Category = "Editor", Keywords = "duplicate copy kachel", CanExecute = () => IsEditorMode && SelectedTile != null, Execute = () => TileEditor.DuplicateTile(SelectedTile) },
-                new() { Icon = "↩", Title = "Rückgängig", Category = "Verlauf", Shortcut = "Strg+Z", CanExecute = () => CanUndo, Execute = Undo },
-                new() { Icon = "↪", Title = "Wiederholen", Category = "Verlauf", Shortcut = "Strg+Y", CanExecute = () => CanRedo, Execute = () => EditorRedo() },
-                new() { Icon = "🌍", Title = L10n["Menu.LanguageToggle"], Category = "Sprache", Keywords = "language deutsch english sprache", Execute = ToggleLanguage },
-                new() { Icon = "①", Title = "Zu Ebene 1: Quiz-Format wechseln", Category = "Navigation", Keywords = "format ebene stage", Execute = () => ActiveStage = 0 },
-                new() { Icon = "②", Title = "Zu Ebene 2: Design-Studio wechseln", Category = "Navigation", Keywords = "design studio farben", Execute = () => ActiveStage = 1 },
-                new() { Icon = "③", Title = "Zu Ebene 3: Board & Regie wechseln", Category = "Navigation", Keywords = "board regie editor", Execute = () => ActiveStage = 2 },
-                new() { Icon = "⚙", Title = "Drawer: Board, Kategorien & Teams", Category = "Drawer", Keywords = "setup teams kategorien", Execute = () => ActiveOverlayDrawer = StudioOverlayDrawer.BoardSetup },
-                new() { Icon = "🎛", Title = "Drawer: Audio, Buzzer, Stream-Extras & OBS", Category = "Drawer", Keywords = "audio buzzer obs streamdeck", Execute = () => ActiveOverlayDrawer = StudioOverlayDrawer.AudioShow }
+                new() { Icon = "🎛", Title = Platform.RemoteApiButtonLabel, Category = T("Plattform", "Platform"), Keywords = "stream deck companion remote api", Execute = () => Platform.ToggleRemoteApi() },
+                new() { Icon = "🎯", Title = T("Demo-Quiz laden: Klassisch & Multiple Choice", "Load Demo Quiz: Classic & Multiple Choice"), Category = "Demo", Keywords = "demo beispiel vorlage", Execute = () => LoadDemoQuiz(DemoQuizPreset.ClassicTriviaShow) },
+                new() { Icon = "✨", Title = T("Demo-Quiz laden: Studio Show-Mix", "Load Demo Quiz: Studio Mixed Show"), Category = "Demo", Keywords = "demo mix buzzer", Execute = () => LoadDemoQuiz(DemoQuizPreset.MixedStudioShow) },
+                new() { Icon = "🎨", Title = T("Design als Theme exportieren (.qetheme)", "Export Design as Theme (.qetheme)"), Category = "Design", Keywords = "theme export design", Execute = ExportThemePackage },
+                new() { Icon = "🖌", Title = T("Design-Theme importieren (.qetheme)", "Import Design Theme (.qetheme)"), Category = "Design", Keywords = "theme import design", Execute = ImportThemePackage },
+                new() { Icon = "📄", Title = T("Ausgewählte Kachel duplizieren", "Duplicate Selected Tile"), Category = "Editor", Keywords = "duplicate copy kachel", CanExecute = () => IsEditorMode && SelectedTile != null, Execute = () => TileEditor.DuplicateTile(SelectedTile) },
+                new() { Icon = "↩", Title = T("Rückgängig", "Undo"), Category = T("Verlauf", "History"), Shortcut = T("Strg+Z", "Ctrl+Z"), CanExecute = () => CanUndo, Execute = Undo },
+                new() { Icon = "↪", Title = T("Wiederholen", "Redo"), Category = T("Verlauf", "History"), Shortcut = T("Strg+Y", "Ctrl+Y"), CanExecute = () => CanRedo, Execute = () => EditorRedo() },
+                new() { Icon = "🌍", Title = L10n["Menu.LanguageToggle"], Category = T("Sprache", "Language"), Keywords = "language deutsch english sprache", Execute = ToggleLanguage },
+                new() { Icon = "①", Title = T("Zu Ebene 1: Quiz-Format wechseln", "Switch to Stage 1: Quiz Format"), Category = "Navigation", Keywords = "format ebene stage", Execute = () => ActiveStage = 0 },
+                new() { Icon = "②", Title = T("Zu Ebene 2: Design-Studio wechseln", "Switch to Stage 2: Design Studio"), Category = "Navigation", Keywords = "design studio farben", Execute = () => ActiveStage = 1 },
+                new() { Icon = "③", Title = T("Zu Ebene 3: Board & Regie wechseln", "Switch to Stage 3: Board & Control"), Category = "Navigation", Keywords = "board regie editor", Execute = () => ActiveStage = 2 },
+                new() { Icon = "⚙", Title = T("Drawer: Board, Kategorien & Teams", "Drawer: Board, Categories & Teams"), Category = "Drawer", Keywords = "setup teams kategorien", Execute = () => ActiveOverlayDrawer = StudioOverlayDrawer.BoardSetup },
+                new() { Icon = "🎛", Title = T("Drawer: Audio, Buzzer, Stream-Extras & OBS", "Drawer: Audio, Buzzer, Stream Extras & OBS"), Category = "Drawer", Keywords = "audio buzzer obs streamdeck", Execute = () => ActiveOverlayDrawer = StudioOverlayDrawer.AudioShow }
             };
 
             // Kacheln direkt durchsuchbar & anspringbar machen!
@@ -3596,6 +3631,79 @@ namespace QuizEngine.ViewModels
                 ToastKind.Info);
         }
 
+        private void OnLanguageChanged(AppLanguage _)
+        {
+            DesignStudio.RefreshLocalizedLabels();
+            BuzzerHub.RefreshLocalizedLabels();
+            Updater.RefreshLocalizedLabels();
+            Platform.RefreshLocalizedLabels();
+            LiveShow.RefreshLocalizedLabels();
+            StreamVM.RefreshLocalizedLabels();
+            Design.RefreshLocalizedLabels();
+            foreach (var tile in Package.AllTiles)
+            {
+                tile.RefreshLocalizedLabels();
+            }
+            foreach (var team in Teams)
+            {
+                team.RefreshLocalizedLabels();
+            }
+            if (QuizCheckIssues.Count > 0 || IsQuizCheckDrawerOpen)
+            {
+                var refreshedIssues = _storage.RunStructuredQuizCheck(Package);
+                QuizCheckIssues.Clear();
+                foreach (var issue in refreshedIssues) QuizCheckIssues.Add(issue);
+                OnPropertyChanged(nameof(HasQuizCheckIssues));
+                OnPropertyChanged(nameof(IsQuizCheckAllReady));
+            }
+            if (AvailableOutputDevices.Count > 0 && AvailableOutputDevices[0].DeviceNumber == -1)
+            {
+                int prevStreamId = SelectedStreamOutputDevice?.DeviceNumber ?? -1;
+                int prevHostId = SelectedHostMonitorDevice?.DeviceNumber ?? -1;
+                AvailableOutputDevices[0] = new AudioOutputDeviceInfo
+                {
+                    DeviceNumber = -1,
+                    Name = LocalizationService.T("System-Standard (Standardgerät)", "System Default (Default Device)")
+                };
+                if (prevStreamId == -1) SelectedStreamOutputDevice = AvailableOutputDevices[0];
+                if (prevHostId == -1) SelectedHostMonitorDevice = AvailableOutputDevices[0];
+            }
+
+            OnPropertyChanged(nameof(StreamButtonLabel));
+            OnPropertyChanged(nameof(IntermissionButtonLabel));
+            OnPropertyChanged(nameof(FileAssociationButtonLabel));
+            OnPropertyChanged(nameof(QuizCheckHeadline));
+            OnPropertyChanged(nameof(QuizCheckSubline));
+            OnPropertyChanged(nameof(SelectedFormatDisplayName));
+            OnPropertyChanged(nameof(ShortcutFooterText));
+            OnPropertyChanged(nameof(ReadinessPillLabel));
+            OnPropertyChanged(nameof(LiveProgressSummary));
+            OnPropertyChanged(nameof(PreviewAudioButtonLabel));
+            OnPropertyChanged(nameof(PreviewRevealAudioButtonLabel));
+            OnPropertyChanged(nameof(AudioTestButtonLabel));
+            OnPropertyChanged(nameof(TotalQuestionsInfo));
+            OnPropertyChanged(nameof(SelectedTileContextHeader));
+            OnPropertyChanged(nameof(SelectedTileIndexLabel));
+            OnPropertyChanged(nameof(SelectedMcHostHint));
+            OnPropertyChanged(nameof(AnswerCorrectButtonLabel));
+            OnPropertyChanged(nameof(AnswerWrongButtonLabel));
+            OnPropertyChanged(nameof(UndoTooltip));
+            OnPropertyChanged(nameof(RedoTooltip));
+            OnPropertyChanged(nameof(ExportArchiveStatusLabel));
+            OnPropertyChanged(nameof(AvailableQuestionKinds));
+
+            if (IsCommandPaletteOpen)
+            {
+                CommandPalette.RefreshAndReset();
+            }
+
+            StreamVM.SyncFromEngine(_engine);
+            PushBuzzerWebState();
+            StatusMessage = LocalizationService.T(
+                "Sprache auf Deutsch umgestellt.",
+                "Language switched to English.");
+        }
+
         private object BuildRemoteApiStatusSnapshot() => InvokeOnUi(() => (object)new
         {
             ok = true,
@@ -3712,6 +3820,7 @@ namespace QuizEngine.ViewModels
 
         public void Dispose()
         {
+            LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
             Toasts.Dispose();
             try { _exportArchiveCts?.Cancel(); } catch { /* shutdown */ }
             try { _exportArchiveCts?.Dispose(); } catch { /* shutdown */ }

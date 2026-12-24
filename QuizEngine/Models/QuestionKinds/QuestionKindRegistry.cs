@@ -7,6 +7,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using QuizEngine.Services;
 
 namespace QuizEngine.Models.QuestionKinds
 {
@@ -110,9 +111,9 @@ namespace QuizEngine.Models.QuestionKinds
         private sealed class StandardQuestionPlugin : IQuestionKindPlugin
         {
             public QuestionKind Kind => QuestionKind.Standard;
-            public string DisplayName => "Standard-Frage";
+            public string DisplayName => LocalizationService.T("Standard-Frage", "Standard Question");
             public string BadgeText => string.Empty;
-            public string Description => "Freie Antwort (Audio, Video, Bild oder Text)";
+            public string Description => LocalizationService.T("Freie Antwort (Audio, Video, Bild oder Text)", "Open answer (audio, video, image or text)");
             public bool SupportsAutoScoring => false;
             public string BuildStreamInstruction(QuestionTile tile) => string.Empty;
             public string FormatSolutionSummary(QuestionTile tile) => tile.AnswerTitle;
@@ -123,9 +124,9 @@ namespace QuizEngine.Models.QuestionKinds
             public QuestionKind Kind => QuestionKind.MultipleChoice;
             public string DisplayName => "Multiple Choice (A–D)";
             public string BadgeText => "🅰 MULTIPLE CHOICE";
-            public string Description => "4 Antwortoptionen mit Einlogg-Highlight & Steal-Eliminierung";
+            public string Description => LocalizationService.T("4 Antwortoptionen mit Einlogg-Highlight & Steal-Eliminierung", "4 options with lock-in highlight & steal elimination");
             public bool SupportsAutoScoring => true;
-            public string BuildStreamInstruction(QuestionTile tile) => "Wählt die richtige Option (A, B, C oder D)";
+            public string BuildStreamInstruction(QuestionTile tile) => LocalizationService.T("Wählt die richtige Option (A, B, C oder D)", "Choose the right option (A, B, C or D)");
             public string FormatSolutionSummary(QuestionTile tile) =>
                 $"Option {tile.CorrectOptionLetter}: {tile.AnswerTitle}";
         }
@@ -133,15 +134,17 @@ namespace QuizEngine.Models.QuestionKinds
         private sealed class EstimationQuestionPlugin : IQuestionKindPlugin
         {
             public QuestionKind Kind => QuestionKind.Estimation;
-            public string DisplayName => "📏 Schätzfrage";
-            public string BadgeText => "📏 SCHÄTZFRAGE";
-            public string Description => "Alle Teams tippen eine Zahl – der nächste Tipp gewinnt!";
+            public string DisplayName => LocalizationService.T("📏 Schätzfrage", "📏 Estimation");
+            public string BadgeText => LocalizationService.T("📏 SCHÄTZFRAGE", "📏 ESTIMATION");
+            public string Description => LocalizationService.T("Alle Teams tippen eine Zahl – der nächste Tipp gewinnt!", "All teams guess a number – closest guess wins!");
             public bool SupportsAutoScoring => true;
 
             public string BuildStreamInstruction(QuestionTile tile)
             {
-                string unit = string.IsNullOrWhiteSpace(tile.EstimationUnit) ? string.Empty : $" (Einheit: {tile.EstimationUnit.Trim()})";
-                return $"Schätzt so nah wie möglich am Zielwert!{unit}";
+                string unit = string.IsNullOrWhiteSpace(tile.EstimationUnit)
+                    ? string.Empty
+                    : LocalizationService.T($" (Einheit: {tile.EstimationUnit.Trim()})", $" (Unit: {tile.EstimationUnit.Trim()})");
+                return LocalizationService.T("Schätzt so nah wie möglich am Zielwert!", "Estimate as close as possible to the target!") + unit;
             }
 
             public string FormatSolutionSummary(QuestionTile tile)
@@ -157,17 +160,18 @@ namespace QuizEngine.Models.QuestionKinds
         private sealed class OrderingQuestionPlugin : IQuestionKindPlugin
         {
             public QuestionKind Kind => QuestionKind.Ordering;
-            public string DisplayName => "🔢 Sortierfrage";
-            public string BadgeText => "🔢 SORTIERFRAGE";
-            public string Description => "Begriffe / Ereignisse in die richtige Reihenfolge bringen";
+            public string DisplayName => LocalizationService.T("🔢 Sortierfrage", "🔢 Ordering");
+            public string BadgeText => LocalizationService.T("🔢 SORTIERFRAGE", "🔢 ORDERING");
+            public string Description => LocalizationService.T("Begriffe / Ereignisse in die richtige Reihenfolge bringen", "Put items / events into the correct order");
             public bool SupportsAutoScoring => false;
 
             public string BuildStreamInstruction(QuestionTile tile)
             {
                 var items = ParseOrderingItems(tile.OrderingItemsRaw);
-                if (items.Count == 0) return "Bringt die Begriffe in die richtige Reihenfolge!";
+                if (items.Count == 0)
+                    return LocalizationService.T("Bringt die Begriffe in die richtige Reihenfolge!", "Put the items in the correct order!");
                 var shuffled = GetShuffledOrderingItems(items, tile.Id);
-                return "Sortiert:  " + string.Join("  ·  ", shuffled);
+                return LocalizationService.T("Sortiert:  ", "Order:  ") + string.Join("  ·  ", shuffled);
             }
 
             public string FormatSolutionSummary(QuestionTile tile)
@@ -180,15 +184,17 @@ namespace QuizEngine.Models.QuestionKinds
         private sealed class HotSeatQuestionPlugin : IQuestionKindPlugin
         {
             public QuestionKind Kind => QuestionKind.HotSeat;
-            public string DisplayName => "🔥 Hot-Seat (Schnellfeuer)";
+            public string DisplayName => LocalizationService.T("🔥 Hot-Seat (Schnellfeuer)", "🔥 Hot Seat (Rapid Fire)");
             public string BadgeText => "🔥 HOT-SEAT";
-            public string Description => "Schnellfeuer-Runde gegen die Uhr für ein einzelnes Team";
+            public string Description => LocalizationService.T("Schnellfeuer-Runde gegen die Uhr für ein einzelnes Team", "Rapid-fire round against the clock for one team");
             public bool SupportsAutoScoring => false;
 
             public string BuildStreamInstruction(QuestionTile tile) =>
                 tile.AnswerTimerSeconds > 0
-                    ? $"Schnellfeuer-Runde: {tile.AnswerTimerSeconds} Sekunden auf dem Hot-Seat!"
-                    : "Schnellfeuer-Runde auf dem Hot-Seat!";
+                    ? LocalizationService.T(
+                        $"Schnellfeuer-Runde: {tile.AnswerTimerSeconds} Sekunden auf dem Hot-Seat!",
+                        $"Rapid-fire round: {tile.AnswerTimerSeconds} seconds on the Hot Seat!")
+                    : LocalizationService.T("Schnellfeuer-Runde auf dem Hot-Seat!", "Rapid-fire round on the Hot Seat!");
 
             public string FormatSolutionSummary(QuestionTile tile) =>
                 string.IsNullOrWhiteSpace(tile.HotSeatNotes) ? tile.AnswerTitle : $"{tile.AnswerTitle} · {tile.HotSeatNotes}";

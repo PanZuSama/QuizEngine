@@ -94,7 +94,9 @@ namespace QuizEngine.ViewModels
         public bool ShowUpdateBanner => AvailableUpdate != null && !IsBannerDismissed;
 
         public string AvailableUpdateVersionLabel => AvailableUpdate != null
-            ? $"✨ QuizEngine {AvailableUpdate.TagName} ist verfügbar (aktuell: {AppVersionText})"
+            ? LocalizationService.T(
+                $"✨ QuizEngine {AvailableUpdate.TagName} ist verfügbar (aktuell: {AppVersionText})",
+                $"✨ QuizEngine {AvailableUpdate.TagName} is available (current: {AppVersionText})")
             : string.Empty;
 
         public string AvailableUpdateTooltip
@@ -103,26 +105,37 @@ namespace QuizEngine.ViewModels
             {
                 if (AvailableUpdate == null) return string.Empty;
                 string notes = string.IsNullOrWhiteSpace(AvailableUpdate.ReleaseNotes)
-                    ? "Neue Verbesserungen und Fehlerbehebungen verfügbar."
+                    ? LocalizationService.T("Neue Verbesserungen und Fehlerbehebungen verfügbar.", "New improvements and bug fixes available.")
                     : (AvailableUpdate.ReleaseNotes.Length > 260
                         ? AvailableUpdate.ReleaseNotes[..260].TrimEnd() + "…"
                         : AvailableUpdate.ReleaseNotes);
-                return $"{AvailableUpdate.ReleaseTitle}\n\n{notes}\n\nHinweis: Das Update ist komplett optional – deine aktuelle Version läuft auch ohne Update normal weiter.";
+                string optNote = LocalizationService.T(
+                    "Hinweis: Das Update ist komplett optional – deine aktuelle Version läuft auch ohne Update normal weiter.",
+                    "Note: Updating is completely optional – your current version keeps running normally.");
+                return $"{AvailableUpdate.ReleaseTitle}\n\n{notes}\n\n{optNote}";
             }
         }
 
         public string UpdateDownloadButtonLabel => IsDownloadingUpdate
-            ? $"⬇ Lädt… {(int)Math.Round(UpdateDownloadProgress)}%"
-            : "⬇ Jetzt aktualisieren";
+            ? LocalizationService.T($"⬇ Lädt… {(int)Math.Round(UpdateDownloadProgress)}%", $"⬇ Downloading… {(int)Math.Round(UpdateDownloadProgress)}%")
+            : LocalizationService.T("⬇ Jetzt aktualisieren", "⬇ Update Now");
 
         public string CheckUpdatesMenuLabel
         {
             get
             {
-                if (IsCheckingForUpdates) return "🔄  Prüfe auf Updates…";
-                if (AvailableUpdate != null) return $"✨  Update {AvailableUpdate.TagName} verfügbar!";
-                return "🔄  Nach Updates suchen";
+                if (IsCheckingForUpdates) return LocalizationService.T("🔄  Prüfe auf Updates…", "🔄  Checking for updates…");
+                if (AvailableUpdate != null) return LocalizationService.T($"✨  Update {AvailableUpdate.TagName} verfügbar!", $"✨  Update {AvailableUpdate.TagName} available!");
+                return LocalizationService.T("🔄  Nach Updates suchen", "🔄  Check for Updates");
             }
+        }
+
+        public void RefreshLocalizedLabels()
+        {
+            OnPropertyChanged(nameof(AvailableUpdateVersionLabel));
+            OnPropertyChanged(nameof(AvailableUpdateTooltip));
+            OnPropertyChanged(nameof(UpdateDownloadButtonLabel));
+            OnPropertyChanged(nameof(CheckUpdatesMenuLabel));
         }
 
         partial void OnAvailableUpdateChanged(UpdateReleaseInfo? value) => CommandManager.InvalidateRequerySuggested();

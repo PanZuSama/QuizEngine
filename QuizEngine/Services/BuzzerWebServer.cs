@@ -41,6 +41,7 @@ namespace QuizEngine.Services
 
     public sealed class BuzzerPublicState
     {
+        public string Language { get; set; } = "de";
         public string ShowTitle { get; set; } = string.Empty;
         public string Phase { get; set; } = "Setup";
         public string CategoryTitle { get; set; } = string.Empty;
@@ -884,9 +885,9 @@ namespace QuizEngine.Services
   </div>
 
   <div class="card" id="setupCard">
-    <label for="nameInput">Dein Name (optional)</label>
+    <label for="nameInput" id="nameLabel">Dein Name (optional)</label>
     <input id="nameInput" type="text" maxlength="28" placeholder="z. B. Max" />
-    <label>Wähle dein Team</label>
+    <label id="teamLabel">Wähle dein Team</label>
     <div class="teams" id="teamList"></div>
   </div>
 
@@ -907,7 +908,7 @@ namespace QuizEngine.Services
     </button>
 
     <div class="queue" id="queueBox"></div>
-    <div class="hint">Tipp: Auf dem PC kannst du auch direkt die <b>Leertaste</b> drücken!</div>
+    <div class="hint" id="spaceHint">Tipp: Auf dem PC kannst du auch direkt die <b>Leertaste</b> drücken!</div>
   </div>
 </div>
 <script src="/app.js" defer></script>
@@ -1069,16 +1070,27 @@ namespace QuizEngine.Services
 
   function render(s) {
     state = s;
+    const en = s.language === 'en';
+    const t = (de, eng) => en ? eng : de;
+
+    document.getElementById('nameLabel').textContent = t('Dein Name (optional)', 'Your name (optional)');
+    document.getElementById('nameInput').placeholder = t('z. B. Max', 'e.g. Alex');
+    document.getElementById('teamLabel').textContent = t('Wähle dein Team', 'Choose your team');
+    document.getElementById('changeTeamBtn').textContent = t('Team wechseln', 'Switch team');
+    document.getElementById('wakePill').textContent = t('☀ Bildschirm wach', '☀ Screen awake');
+    document.getElementById('reconnectBtn').textContent = t('Neu verbinden', 'Reconnect');
+    document.getElementById('spaceHint').textContent = t('Tipp: Auf dem PC kannst du auch direkt die Leertaste drücken!', 'Tip: On PC you can also press the Spacebar directly!');
+
     document.getElementById('showTitle').textContent = s.showTitle || 'QuizEngine';
     document.getElementById('questionInfo').textContent =
       s.phase === 'Question' && s.categoryTitle
-        ? `${s.categoryTitle} · ${s.activePoints} Punkte`
-        : `Phase: ${s.phase} · ${s.connectedPlayers || 1} verbunden`;
+        ? `${s.categoryTitle} · ${s.activePoints} ${t('Punkte', 'pts')}`
+        : `${t('Phase', 'Phase')}: ${s.phase} · ${s.connectedPlayers || 1} ${t('verbunden', 'connected')}`;
 
     const teamList = document.getElementById('teamList');
     teamList.replaceChildren();
-    (s.teams || []).forEach(t => {
-      const color = safeColor(t.colorHex);
+    (s.teams || []).forEach(team => {
+      const color = safeColor(team.colorHex);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'team-btn';
@@ -1090,10 +1102,10 @@ namespace QuizEngine.Services
 
       const textWrap = document.createElement('div');
       const nameEl = document.createElement('div');
-      nameEl.textContent = t.name || 'Team';
+      nameEl.textContent = team.name || 'Team';
       const scoreEl = document.createElement('div');
       scoreEl.className = 'team-score';
-      scoreEl.textContent = `${t.score} Pkt`;
+      scoreEl.textContent = `${team.score} ${t('Pkt', 'pts')}`;
 
       textWrap.appendChild(nameEl);
       textWrap.appendChild(scoreEl);
@@ -1101,8 +1113,8 @@ namespace QuizEngine.Services
       btn.appendChild(textWrap);
 
       btn.addEventListener('click', () => {
-        selectedTeamId = t.id;
-        localStorage.setItem('qz_tid', String(t.id));
+        selectedTeamId = team.id;
+        localStorage.setItem('qz_tid', String(team.id));
         requestWakeLock();
         sendJoin();
         render(state);
@@ -1110,7 +1122,7 @@ namespace QuizEngine.Services
       teamList.appendChild(btn);
     });
 
-    const me = (s.teams || []).find(t => t.id === selectedTeamId);
+    const me = (s.teams || []).find(team => team.id === selectedTeamId);
     if (!me) {
       document.getElementById('setupCard').style.display = 'block';
       document.getElementById('buzzerCard').style.display = 'none';
@@ -1121,7 +1133,7 @@ namespace QuizEngine.Services
     document.getElementById('setupCard').style.display = 'none';
     document.getElementById('buzzerCard').style.display = 'flex';
     document.getElementById('myDot').style.background = myColor;
-    document.getElementById('myTeamName').textContent = `${me.name} (${me.score} Pkt)`;
+    document.getElementById('myTeamName').textContent = `${me.name} (${me.score} ${t('Pkt', 'pts')})`;
     requestWakeLock();
 
     const banner = document.getElementById('statusBanner');
@@ -1140,36 +1152,38 @@ namespace QuizEngine.Services
 
     if (me.isLockedOut) {
       banner.classList.add('lockedout');
-      banner.textContent = '🚫 Für diese Frage gesperrt (Fehlversuch)';
-      label.textContent = 'GESPERRT';
-      sub.textContent = 'Nächste Frage abwarten';
+      banner.textContent = t('🚫 Für diese Frage gesperrt (Fehlversuch)', '🚫 Locked out for this question');
+      label.textContent = t('GESPERRT', 'LOCKED');
+      sub.textContent = t('Nächste Frage abwarten', 'Wait for next question');
     } else if (s.hasWinner && s.winnerTeamId === me.id) {
       banner.classList.add('winner');
       banner.style.borderColor = myColor;
-      banner.textContent = '🔔 IHR HABT GEBUZZERT (#1)!';
-      label.textContent = 'GEBUZZERT!';
-      sub.textContent = 'Jetzt antworten!';
+      banner.textContent = t('🔔 IHR HABT GEBUZZERT (#1)!', '🔔 YOU BUZZED IN FIRST (#1)!');
+      label.textContent = t('GEBUZZERT!', 'BUZZED!');
+      sub.textContent = t('Jetzt antworten!', 'Answer now!');
     } else if (s.hasWinner) {
       banner.classList.add('winner');
       banner.style.borderColor = safeColor(s.winnerColorHex);
       const who = s.winnerPlayerName ? `${s.winnerTeamName} (${s.winnerPlayerName})` : s.winnerTeamName;
-      banner.textContent = `🔔 ${who} war zuerst!`;
-      label.textContent = alreadyBuzzed ? 'IN WARTELISTE' : (canBuzz ? 'BUZZER!' : 'GESPERRT');
-      sub.textContent = alreadyBuzzed ? 'Zeit gemessen' : (canBuzz ? 'Noch schnell einreihen' : 'Warte auf Host');
+      banner.textContent = t(`🔔 ${who} war zuerst!`, `🔔 ${who} buzzed first!`);
+      label.textContent = alreadyBuzzed ? t('IN WARTELISTE', 'IN QUEUE') : (canBuzz ? 'BUZZER!' : t('GESPERRT', 'LOCKED'));
+      sub.textContent = alreadyBuzzed ? t('Zeit gemessen', 'Time recorded') : (canBuzz ? t('Noch schnell einreihen', 'Join the queue') : t('Warte auf Host', 'Wait for host'));
     } else if (s.isArmed && s.isStealRound) {
       banner.classList.add('steal');
-      banner.textContent = '⚡ ABSTAUBER-RUNDE OFFEN – JETZT KLAUEN!';
-      label.textContent = 'KLAUEN!';
-      sub.textContent = 'Leertaste oder Tippen';
+      banner.textContent = t('⚡ ABSTAUBER-RUNDE OFFEN – JETZT KLAUEN!', '⚡ STEAL ROUND OPEN – BUZZ TO STEAL!');
+      label.textContent = t('KLAUEN!', 'STEAL!');
+      sub.textContent = t('Leertaste oder Tippen', 'Spacebar or Tap');
     } else if (s.isArmed) {
       banner.classList.add('armed');
-      banner.textContent = '⚡ BUZZER FREI – SCHNELL DRÜCKEN!';
+      banner.textContent = t('⚡ BUZZER FREI – SCHNELL DRÜCKEN!', '⚡ BUZZER ARMED – PRESS NOW!');
       label.textContent = 'BUZZER!';
-      sub.textContent = 'Leertaste oder Tippen';
+      sub.textContent = t('Leertaste oder Tippen', 'Spacebar or Tap');
     } else {
-      banner.textContent = s.phase === 'Question' ? '🔒 Buzzer aktuell gesperrt' : '⏳ Warte auf nächste Buzzer-Runde…';
-      label.textContent = 'BEREIT';
-      sub.textContent = 'Wird automatisch freigegeben';
+      banner.textContent = s.phase === 'Question'
+        ? t('🔒 Buzzer aktuell gesperrt', '🔒 Buzzer currently locked')
+        : t('⏳ Warte auf nächste Buzzer-Runde…', '⏳ Waiting for next buzzer round…');
+      label.textContent = t('BEREIT', 'READY');
+      sub.textContent = t('Wird automatisch freigegeben', 'Arms automatically');
     }
 
     const qBox = document.getElementById('queueBox');

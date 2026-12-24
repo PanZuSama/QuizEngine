@@ -93,8 +93,8 @@ namespace QuizEngine.Views
             FileNameText.Text = System.IO.Path.GetFileName(filePath);
             if (isRevealVideoMode && _isVideo)
             {
-                Title = "QuizEngine – Auflösungs-Video zuschneiden";
-                MediaTypeBadgeText.Text = "🎬 AUFLÖSUNGS-VIDEO";
+                Title = LocalizationService.T("QuizEngine – Auflösungs-Video zuschneiden", "QuizEngine – Trim Reveal Video");
+                MediaTypeBadgeText.Text = LocalizationService.T("🎬 AUFLÖSUNGS-VIDEO", "🎬 REVEAL VIDEO");
                 MediaTypeBadge.BorderBrush = ColorPaletteHelper.FreezeBrush(Color.FromRgb(236, 72, 153));
                 MediaTypeBadgeText.Foreground = ColorPaletteHelper.FreezeBrush(Color.FromRgb(251, 207, 232));
                 VideoPreviewContainer.Visibility = Visibility.Visible;
@@ -103,8 +103,8 @@ namespace QuizEngine.Views
             }
             else if (isRevealVideoMode)
             {
-                Title = "QuizEngine – Auflösungs-Audio zuschneiden";
-                MediaTypeBadgeText.Text = "🎵 AUFLÖSUNGS-AUDIO";
+                Title = LocalizationService.T("QuizEngine – Auflösungs-Audio zuschneiden", "QuizEngine – Trim Reveal Audio");
+                MediaTypeBadgeText.Text = LocalizationService.T("🎵 AUFLÖSUNGS-AUDIO", "🎵 REVEAL AUDIO");
                 MediaTypeBadge.BorderBrush = ColorPaletteHelper.FreezeBrush(Color.FromRgb(236, 72, 153));
                 MediaTypeBadgeText.Foreground = ColorPaletteHelper.FreezeBrush(Color.FromRgb(251, 207, 232));
                 VideoPreviewContainer.Visibility = Visibility.Collapsed;
@@ -112,8 +112,8 @@ namespace QuizEngine.Views
             }
             else if (_isVideo && showQuestionVideoVisual)
             {
-                Title = "QuizEngine – Frage-Video zuschneiden";
-                MediaTypeBadgeText.Text = "🎬 FRAGE-VIDEO (Bild im Stream)";
+                Title = LocalizationService.T("QuizEngine – Frage-Video zuschneiden", "QuizEngine – Trim Question Video");
+                MediaTypeBadgeText.Text = LocalizationService.T("🎬 FRAGE-VIDEO (Bild im Stream)", "🎬 QUESTION VIDEO (Visible on Stream)");
                 MediaTypeBadge.BorderBrush = ColorPaletteHelper.FreezeBrush(Color.FromRgb(56, 189, 248));
                 MediaTypeBadgeText.Foreground = ColorPaletteHelper.FreezeBrush(Color.FromRgb(186, 230, 253));
                 VideoPreviewContainer.Visibility = Visibility.Visible;
@@ -122,8 +122,8 @@ namespace QuizEngine.Views
             }
             else if (_isVideo)
             {
-                Title = "QuizEngine – Frage-Audio aus Video zuschneiden";
-                MediaTypeBadgeText.Text = "🎵 FRAGE-AUDIO (nur Ton im Quiz)";
+                Title = LocalizationService.T("QuizEngine – Frage-Audio aus Video zuschneiden", "QuizEngine – Trim Question Audio from Video");
+                MediaTypeBadgeText.Text = LocalizationService.T("🎵 FRAGE-AUDIO (nur Ton im Quiz)", "🎵 QUESTION AUDIO (Audio only in Quiz)");
                 MediaTypeBadge.BorderBrush = ColorPaletteHelper.FreezeBrush(Color.FromRgb(56, 189, 248));
                 MediaTypeBadgeText.Foreground = ColorPaletteHelper.FreezeBrush(Color.FromRgb(186, 230, 253));
                 VideoPreviewContainer.Visibility = Visibility.Visible;
@@ -131,11 +131,12 @@ namespace QuizEngine.Views
             }
             else
             {
-                Title = "QuizEngine – Frage-Audio zuschneiden";
-                MediaTypeBadgeText.Text = "🎵 FRAGE-AUDIO";
+                Title = LocalizationService.T("QuizEngine – Frage-Audio zuschneiden", "QuizEngine – Trim Question Audio");
+                MediaTypeBadgeText.Text = LocalizationService.T("🎵 FRAGE-AUDIO", "🎵 QUESTION AUDIO");
                 VideoPreviewContainer.Visibility = Visibility.Collapsed;
                 Height = 500;
             }
+            PlayPauseButton.Content = LocalizationService.T("▶ Play (Leertaste)", "▶ Play (Space)");
 
             _videoTimer = new DispatcherTimer
             {
@@ -333,7 +334,9 @@ namespace QuizEngine.Views
             }
             if (_audioEngine == null || _isVideo) return;
             _isPlaying = _audioEngine.IsPlaying;
-            PlayPauseButton.Content = _isPlaying ? "⏸ Pause (Leertaste)" : "▶ Play (Leertaste)";
+            PlayPauseButton.Content = _isPlaying
+                ? LocalizationService.T("⏸ Pause (Leertaste)", "⏸ Pause (Space)")
+                : LocalizationService.T("▶ Play (Leertaste)", "▶ Play (Space)");
         }
 
         private void OnAudioProgressUpdated(double pos, double dur, float peak, float[]? spectrum)
@@ -535,11 +538,11 @@ namespace QuizEngine.Views
 
         private void UpdateLabels()
         {
-            TotalDurationText.Text = $"Gesamtlänge: {FormatTime(_totalDuration)}";
+            TotalDurationText.Text = LocalizationService.T($"Gesamtlänge: {FormatTime(_totalDuration)}", $"Total length: {FormatTime(_totalDuration)}");
             StartSummaryText.Text = $"IN: {FormatTime(_startSeconds)}";
             EndSummaryText.Text = $"OUT: {FormatTime(_endSeconds)}";
             double clipLen = Math.Max(0, _endSeconds - _startSeconds);
-            SelectionLengthText.Text = $"Ausschnitt: {clipLen:0.0} s";
+            SelectionLengthText.Text = LocalizationService.T($"Ausschnitt: {clipLen:0.0} s", $"Selection: {clipLen:0.0} s");
             CurrentPositionText.Text = $"Playhead: {FormatTime(_currentPosition)}";
             VideoTimecodeOverlay.Text = $"{FormatTime(_currentPosition)} / {FormatTime(_totalDuration)}";
 

@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using QuizEngine.Services;
 
 namespace QuizEngine.Models
 {
@@ -62,15 +63,22 @@ namespace QuizEngine.Models
         TvBroadcast     // TV-Gala-Leiste mit betontem Akzentrahmen
     }
 
-    public sealed class DesignPresetInfo
+    public sealed class DesignPresetInfo : INotifyPropertyChanged
     {
         public string Id { get; init; } = string.Empty;
         public string Name { get; init; } = string.Empty;
-        public string Subtitle { get; init; } = string.Empty;
+        public string SubtitleDe { get; init; } = string.Empty;
+        public string SubtitleEn { get; init; } = string.Empty;
+        public string Subtitle => LocalizationService.T(SubtitleDe, string.IsNullOrEmpty(SubtitleEn) ? SubtitleDe : SubtitleEn);
         public string Swatch1 { get; init; } = "#0F172A";
         public string Swatch2 { get; init; } = "#38BDF8";
         public string Swatch3 { get; init; } = "#EC4899";
         public Action<QuizDesignSettings> Apply { get; init; } = _ => { };
+
+        public void RefreshLocalizedLabels() =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Subtitle)));
+
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     public sealed class GradientPresetInfo
@@ -174,7 +182,7 @@ namespace QuizEngine.Models
         }
 
         [JsonIgnore] public bool HasBgImage => !string.IsNullOrWhiteSpace(BgImagePath);
-        [JsonIgnore] public string BgImageFileName => HasBgImage ? System.IO.Path.GetFileName(BgImagePath) : "Kein Hintergrundbild gewählt";
+        [JsonIgnore] public string BgImageFileName => HasBgImage ? System.IO.Path.GetFileName(BgImagePath) : LocalizationService.T("Kein Hintergrundbild gewählt", "No background image selected");
 
         public double BgImageDimOpacity
         {
@@ -293,7 +301,13 @@ namespace QuizEngine.Models
         }
 
         [JsonIgnore] public bool HasStreamLogo => !string.IsNullOrWhiteSpace(StreamLogoPath);
-        [JsonIgnore] public string StreamLogoFileName => HasStreamLogo ? System.IO.Path.GetFileName(StreamLogoPath) : "Kein Logo gewählt";
+        [JsonIgnore] public string StreamLogoFileName => HasStreamLogo ? System.IO.Path.GetFileName(StreamLogoPath) : LocalizationService.T("Kein Logo gewählt", "No logo selected");
+
+        public void RefreshLocalizedLabels()
+        {
+            OnPropertyChanged(nameof(BgImageFileName));
+            OnPropertyChanged(nameof(StreamLogoFileName));
+        }
 
         public string StreamSponsorText
         {
@@ -369,7 +383,8 @@ namespace QuizEngine.Models
             {
                 Id = "midnight",
                 Name = "Midnight Studio",
-                Subtitle = "Modernes Late-Night-Audio-Design",
+                SubtitleDe = "Modernes Late-Night-Audio-Design",
+                SubtitleEn = "Modern late-night studio design",
                 Swatch1 = "#0B1122", Swatch2 = "#38BDF8", Swatch3 = "#A855F7",
                 Apply = d =>
                 {
@@ -391,7 +406,8 @@ namespace QuizEngine.Models
             {
                 Id = "tvgold",
                 Name = "TV-Show Gala",
-                Subtitle = "Königsblau & edles Show-Gold",
+                SubtitleDe = "Königsblau & edles Show-Gold",
+                SubtitleEn = "Royal blue & elegant show gold",
                 Swatch1 = "#081235", Swatch2 = "#FACC15", Swatch3 = "#3B82F6",
                 Apply = d =>
                 {
@@ -413,7 +429,8 @@ namespace QuizEngine.Models
             {
                 Id = "jeopardy",
                 Name = "Jeopardy Classic",
-                Subtitle = "Kultiges Quiz-Blau & goldene Werte",
+                SubtitleDe = "Kultiges Quiz-Blau & goldene Werte",
+                SubtitleEn = "Iconic quiz blue & golden points",
                 Swatch1 = "#0A1E5E", Swatch2 = "#FBBF24", Swatch3 = "#2563EB",
                 Apply = d =>
                 {
@@ -435,7 +452,8 @@ namespace QuizEngine.Models
             {
                 Id = "cyberpunk",
                 Name = "Cyber Neon",
-                Subtitle = "Esports & Gaming-Show Vibe",
+                SubtitleDe = "Esports & Gaming-Show Vibe",
+                SubtitleEn = "Esports & gaming show vibe",
                 Swatch1 = "#0B0618", Swatch2 = "#22D3EE", Swatch3 = "#EC4899",
                 Apply = d =>
                 {
@@ -457,7 +475,8 @@ namespace QuizEngine.Models
             {
                 Id = "pubquiz",
                 Name = "Cozy Pub-Quiz",
-                Subtitle = "Warmes Lounge-Holz & Bernstein",
+                SubtitleDe = "Warmes Lounge-Holz & Bernstein",
+                SubtitleEn = "Warm lounge wood & amber glow",
                 Swatch1 = "#1A130E", Swatch2 = "#F59E0B", Swatch3 = "#10B981",
                 Apply = d =>
                 {
@@ -479,7 +498,8 @@ namespace QuizEngine.Models
             {
                 Id = "cinema",
                 Name = "Cinema Noir",
-                Subtitle = "Kino-Atmosphäre für Film-Quizze",
+                SubtitleDe = "Kino-Atmosphäre für Film-Quizze",
+                SubtitleEn = "Cinema atmosphere for movie quizzes",
                 Swatch1 = "#0D0E12", Swatch2 = "#EF4444", Swatch3 = "#F59E0B",
                 Apply = d =>
                 {
@@ -501,7 +521,8 @@ namespace QuizEngine.Models
             {
                 Id = "synthwave",
                 Name = "Retro Synthwave",
-                Subtitle = "80er Sunset-Farben & Arcade-Glow",
+                SubtitleDe = "80er Sunset-Farben & Arcade-Glow",
+                SubtitleEn = "80s sunset colors & arcade glow",
                 Swatch1 = "#160728", Swatch2 = "#F43F5E", Swatch3 = "#FB923C",
                 Apply = d =>
                 {

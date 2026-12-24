@@ -10,6 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using QuizEngine.Models.Formats;
 using QuizEngine.Models.QuestionKinds;
+using QuizEngine.Services;
 
 namespace QuizEngine.Models
 {
@@ -523,8 +524,8 @@ namespace QuizEngine.Models
         [JsonIgnore] public bool HasQuestionPrompt => !string.IsNullOrWhiteSpace(QuestionPromptText);
         [JsonIgnore] public bool HasQuestionImage => !string.IsNullOrWhiteSpace(QuestionImagePath);
         [JsonIgnore] public bool HasRevealImage => !string.IsNullOrWhiteSpace(RevealImagePath);
-        [JsonIgnore] public string QuestionImageFileName => HasQuestionImage ? Path.GetFileName(QuestionImagePath) : "Kein Frage-Bild";
-        [JsonIgnore] public string RevealImageFileName => HasRevealImage ? Path.GetFileName(RevealImagePath) : "Kein Auflösungs-Bild";
+        [JsonIgnore] public string QuestionImageFileName => HasQuestionImage ? Path.GetFileName(QuestionImagePath) : LocalizationService.T("Kein Frage-Bild", "No question image");
+        [JsonIgnore] public string RevealImageFileName => HasRevealImage ? Path.GetFileName(RevealImagePath) : LocalizationService.T("Kein Auflösungs-Bild", "No reveal image");
         [JsonIgnore] public bool HasAnyQuestionContent => HasAudio || HasQuestionImage || HasQuestionPrompt;
         [JsonIgnore] public bool HasAnyRevealMedia => HasRevealVideo || HasRevealImage;
 
@@ -783,6 +784,9 @@ namespace QuizEngine.Models
         public int EffectivePoints => (IsSpecialQuestion && IsDoublePoints) ? Points * 2 : Points;
 
         [JsonIgnore]
+        public string EffectivePointsBadge => LocalizationService.T($"{EffectivePoints} Pkt", $"{EffectivePoints} pts");
+
+        [JsonIgnore]
         public int EffectivePenalty
         {
             get
@@ -800,12 +804,12 @@ namespace QuizEngine.Models
             {
                 if (!IsSpecialQuestion) return string.Empty;
                 var tags = new List<string>();
-                if (IsDoublePoints) tags.Add("×2 Punkte");
-                if (IsRiskQuestion) tags.Add("Risiko-Minus");
-                if (IsAllTeamsBuzzer) tags.Add("Alle Teams / Buzzer");
-                if (IsOneShotAudio) tags.Add("Nur 1× Hören");
+                if (IsDoublePoints) tags.Add(LocalizationService.T("×2 Punkte", "×2 Points"));
+                if (IsRiskQuestion) tags.Add(LocalizationService.T("Risiko-Minus", "Risk Penalty"));
+                if (IsAllTeamsBuzzer) tags.Add(LocalizationService.T("Alle Teams / Buzzer", "All Teams / Buzzer"));
+                if (IsOneShotAudio) tags.Add(LocalizationService.T("Nur 1× Hören", "Listen 1× Only"));
                 if (!string.IsNullOrWhiteSpace(SpecialQuestionNote)) tags.Add(SpecialQuestionNote.Trim());
-                return tags.Count > 0 ? string.Join(" · ", tags) : "Sonderfrage";
+                return tags.Count > 0 ? string.Join(" · ", tags) : LocalizationService.T("Sonderfrage", "Special Question");
             }
         }
 
@@ -832,15 +836,17 @@ namespace QuizEngine.Models
 
         [JsonIgnore]
         public string QuestionMediaHeaderLabel => IsQuestionVideoActive
-            ? (MuteQuestionVideo ? "🎬 FRAGE-VIDEO (STUMM IM STREAM)" : "🎬 FRAGE-VIDEO (BILD + TON)")
-            : "🎵 FRAGE-MEDIA (AUDIO ODER VIDEO)";
+            ? (MuteQuestionVideo
+                ? LocalizationService.T("🎬 FRAGE-VIDEO (STUMM IM STREAM)", "🎬 QUESTION VIDEO (MUTED ON STREAM)")
+                : LocalizationService.T("🎬 FRAGE-VIDEO (BILD + TON)", "🎬 QUESTION VIDEO (PICTURE + AUDIO)"))
+            : LocalizationService.T("🎵 FRAGE-MEDIA (AUDIO ODER VIDEO)", "🎵 QUESTION MEDIA (AUDIO OR VIDEO)");
 
         [JsonIgnore]
         public string RevealMediaHeaderLabel => IsRevealMediaAudio
-            ? "🎵 AUFLÖSUNGS-AUDIO (LÄNGERER CLIP + TEXT)"
+            ? LocalizationService.T("🎵 AUFLÖSUNGS-AUDIO (LÄNGERER CLIP + TEXT)", "🎵 REVEAL AUDIO (LONGER CLIP + TEXT)")
             : (IsRevealMediaVideo
-                ? "🎬 AUFLÖSUNGS-VIDEO (BILD + TON)"
-                : "🎬 / 🎵 AUFLÖSUNGS-MEDIA (VIDEO ODER AUDIO)");
+                ? LocalizationService.T("🎬 AUFLÖSUNGS-VIDEO (BILD + TON)", "🎬 REVEAL VIDEO (PICTURE + AUDIO)")
+                : LocalizationService.T("🎬 / 🎵 AUFLÖSUNGS-MEDIA (VIDEO ODER AUDIO)", "🎬 / 🎵 REVEAL MEDIA (VIDEO OR AUDIO)"));
 
         public static bool IsVideoExtension(string? filePath) =>
             !string.IsNullOrWhiteSpace(filePath) && VideoExtensions.Contains(Path.GetExtension(filePath));
@@ -869,22 +875,26 @@ namespace QuizEngine.Models
 
         [JsonIgnore]
         public string AudioFileName =>
-            string.IsNullOrWhiteSpace(AudioFilePath) ? "Kein Frage-Audio / -Video" : Path.GetFileName(AudioFilePath);
+            string.IsNullOrWhiteSpace(AudioFilePath)
+                ? LocalizationService.T("Kein Frage-Audio / -Video", "No question audio / video")
+                : Path.GetFileName(AudioFilePath);
 
         [JsonIgnore]
         public string RevealVideoFileName =>
-            string.IsNullOrWhiteSpace(RevealVideoFilePath) ? "Kein Auflösungs-Media (nur Text)" : Path.GetFileName(RevealVideoFilePath);
+            string.IsNullOrWhiteSpace(RevealVideoFilePath)
+                ? LocalizationService.T("Kein Auflösungs-Media (nur Text)", "No reveal media (text only)")
+                : Path.GetFileName(RevealVideoFilePath);
 
         [JsonIgnore]
         public string MediaReadinessTooltip =>
-            $"{(IsQuestionVideoActive ? "🎬 Frage-Video" : "🎵 Frage-Audio")}: {AudioFileName}\n" +
-            $"{(IsRevealMediaAudio ? "🎵 Auflösungs-Audio" : "🎬 Auflösungs-Media")}: {RevealVideoFileName}\n" +
-            $"🖼️ Frage-Bild: {QuestionImageFileName}\n" +
-            $"❓ Fragetext: {(HasQuestionPrompt ? "Vorhanden" : "Leer")}";
+            $"{(IsQuestionVideoActive ? LocalizationService.T("🎬 Frage-Video", "🎬 Question Video") : LocalizationService.T("🎵 Frage-Audio", "🎵 Question Audio"))}: {AudioFileName}\n" +
+            $"{(IsRevealMediaAudio ? LocalizationService.T("🎵 Auflösungs-Audio", "🎵 Reveal Audio") : LocalizationService.T("🎬 Auflösungs-Media", "🎬 Reveal Media"))}: {RevealVideoFileName}\n" +
+            $"{LocalizationService.T("🖼️ Frage-Bild", "🖼️ Question Image")}: {QuestionImageFileName}\n" +
+            $"{LocalizationService.T("❓ Fragetext", "❓ Question Text")}: {(HasQuestionPrompt ? LocalizationService.T("Vorhanden", "Present") : LocalizationService.T("Leer", "Empty"))}";
 
         private static string FormatTrimSummary(bool hasFile, double start, double end, double fallbackDuration)
         {
-            if (!hasFile) return "Keine Datei zugewiesen";
+            if (!hasFile) return LocalizationService.T("Keine Datei zugewiesen", "No file assigned");
             if (end > start)
             {
                 double len = end - start;
@@ -897,13 +907,29 @@ namespace QuizEngine.Models
             }
             if (start > 0.01)
             {
-                return $"✂ Ab {FormatTime(start)} → Ende";
+                return LocalizationService.T($"✂ Ab {FormatTime(start)} → Ende", $"✂ From {FormatTime(start)} → End");
             }
             if (fallbackDuration > 0.01)
             {
                 return $"✂ 00:00.0 → {FormatTime(fallbackDuration)} ({fallbackDuration:0.0}s)";
             }
-            return "Volle Länge (ungeschnitten)";
+            return LocalizationService.T("Volle Länge (ungeschnitten)", "Full length (untrimmed)");
+        }
+
+        public void RefreshLocalizedLabels()
+        {
+            OnPropertyChanged(nameof(EffectivePointsBadge));
+            OnPropertyChanged(nameof(SpecialSummary));
+            OnPropertyChanged(nameof(MediaReadinessTooltip));
+            OnPropertyChanged(nameof(QuestionMediaHeaderLabel));
+            OnPropertyChanged(nameof(RevealMediaHeaderLabel));
+            OnPropertyChanged(nameof(AudioFileName));
+            OnPropertyChanged(nameof(RevealVideoFileName));
+            OnPropertyChanged(nameof(QuestionImageFileName));
+            OnPropertyChanged(nameof(RevealImageFileName));
+            OnPropertyChanged(nameof(TrimSummary));
+            OnPropertyChanged(nameof(RevealTrimSummary));
+            NotifyQuestionKindChanged();
         }
 
         private static string FormatTime(double seconds)

@@ -437,6 +437,7 @@ namespace QuizEngine.Tests
 
             try
             {
+                l10n.SetLanguageCode("de-DE");
                 l10n.PropertyChanged += Handler;
                 l10n.SetLanguageCode("en-US");
                 Assert.True(raisedIndexerChanged);
@@ -449,6 +450,91 @@ namespace QuizEngine.Tests
             {
                 l10n.PropertyChanged -= Handler;
                 l10n.CurrentLanguage = prevLang;
+            }
+        }
+
+        [Fact]
+        public void Localization_AllXamlLocKeysExistAndLiveSwitchRefreshesAllViewModels()
+        {
+            // 1. Alle {loc:Loc ...}-Schlüssel in sämtlichen XAML-Dateien automatisch gegen LocalizationService prüfen!
+            string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "QuizEngine"));
+            Assert.True(Directory.Exists(repoRoot), $"QuizEngine-Ordner nicht gefunden: {repoRoot}");
+
+            var regex = new System.Text.RegularExpressions.Regex(@"\{loc:Loc\s+([^\}\s]+)\}");
+            var usedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string xamlFile in Directory.GetFiles(repoRoot, "*.xaml", SearchOption.AllDirectories))
+            {
+                if (xamlFile.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string content = File.ReadAllText(xamlFile);
+                foreach (System.Text.RegularExpressions.Match m in regex.Matches(content))
+                {
+                    usedKeys.Add(m.Groups[1].Value.Trim());
+                }
+            }
+
+            Assert.True(usedKeys.Count >= 180, $"Erwartet >= 180 lokalisierte XAML-Schlüssel, gefunden: {usedKeys.Count}");
+
+            var l10n = LocalizationService.Instance;
+            var prevLang = l10n.CurrentLanguage;
+            string settingsPath = UserSettingsService.SettingsFilePath;
+            byte[]? originalSettings = File.Exists(settingsPath) ? File.ReadAllBytes(settingsPath) : null;
+
+            try
+            {
+                foreach (string key in usedKeys)
+                {
+                    l10n.CurrentLanguage = AppLanguage.German;
+                    string de = l10n[key];
+                    l10n.CurrentLanguage = AppLanguage.English;
+                    string en = l10n[key];
+
+                    Assert.NotEqual(key, de);
+                    Assert.NotEqual(key, en);
+                    Assert.False(string.IsNullOrWhiteSpace(de), $"Leerer DE-Text für '{key}'");
+                    Assert.False(string.IsNullOrWhiteSpace(en), $"Leerer EN-Text für '{key}'");
+                }
+
+                // 2. Live-Umschaltung prüft alle ViewModels, Presets, Teams, Readiness & StreamVM durchgängig
+                l10n.CurrentLanguage = AppLanguage.German;
+                using var vm = new MainHostViewModel();
+                Assert.Contains("bereit", vm.ReadinessPillLabel, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("Kategorien", vm.TotalQuestionsInfo, StringComparison.Ordinal);
+                Assert.Contains("Pkt", vm.Teams[0].ScoreLabel, StringComparison.Ordinal);
+                Assert.Contains("Unvollständig", vm.Package.Categories[0].Questions[0].EvaluateReadiness(vm.SelectedFormat).TooltipText, StringComparison.Ordinal);
+
+                vm.ToggleLanguageCommand.Execute(null);
+                Assert.Equal(AppLanguage.English, l10n.CurrentLanguage);
+                Assert.Contains("ready", vm.ReadinessPillLabel, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("Categories", vm.TotalQuestionsInfo, StringComparison.Ordinal);
+                Assert.Contains("pts", vm.Teams[0].ScoreLabel, StringComparison.Ordinal);
+                Assert.Contains("Incomplete", vm.Package.Categories[0].Questions[0].EvaluateReadiness(vm.SelectedFormat).TooltipText, StringComparison.Ordinal);
+                Assert.Equal("Modern late-night studio design", vm.DesignStudio.DesignPresets[0].Subtitle);
+                Assert.Contains("Audio Test", vm.AudioTestButtonLabel, StringComparison.Ordinal);
+                Assert.Contains("Show Break", vm.IntermissionButtonLabel, StringComparison.Ordinal);
+                Assert.Contains("Start Web Buzzer", vm.BuzzerHub.ServerButtonLabel, StringComparison.Ordinal);
+                Assert.Contains("Start Remote API", vm.Platform.RemoteApiButtonLabel, StringComparison.Ordinal);
+                Assert.Contains("Check for Updates", vm.Updater.CheckUpdatesMenuLabel, StringComparison.Ordinal);
+                Assert.Contains("Contrast", vm.DesignStudio.TextContrastRatioLabel, StringComparison.Ordinal);
+                Assert.Contains("Played:", vm.StreamVM.ProgressText, StringComparison.Ordinal);
+                Assert.Contains("STARTING SOON", vm.StreamVM.LobbyBadgeText, StringComparison.Ordinal);
+                Assert.Contains("POINTS", vm.StreamVM.ActiveQuestionPointsBadge, StringComparison.Ordinal);
+                Assert.Contains("if wrong", vm.StreamVM.ActiveQuestionPenaltyBadge, StringComparison.Ordinal);
+                Assert.Equal("WE'LL BE RIGHT BACK", vm.StreamVM.IntermissionHeadline);
+
+                // Zurück auf Deutsch
+                vm.ToggleLanguageCommand.Execute(null);
+                Assert.Equal(AppLanguage.German, l10n.CurrentLanguage);
+                Assert.Contains("bereit", vm.ReadinessPillLabel, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("Kategorien", vm.TotalQuestionsInfo, StringComparison.Ordinal);
+                Assert.Contains("Pkt", vm.Teams[0].ScoreLabel, StringComparison.Ordinal);
+                Assert.Equal("Modernes Late-Night-Audio-Design", vm.DesignStudio.DesignPresets[0].Subtitle);
+                Assert.Equal("GLEICH GEHT'S WEITER", vm.StreamVM.IntermissionHeadline);
+            }
+            finally
+            {
+                l10n.CurrentLanguage = prevLang;
+                RestoreSettingsFile(settingsPath, originalSettings);
             }
         }
 

@@ -93,7 +93,9 @@ namespace QuizEngine.ViewModels
 
         public bool IsAudioCountdownActive => CountdownSecondsRemaining > 0;
         public string CountdownStatusText => CountdownSecondsRemaining > 0
-            ? $"⏳ {(_streamVm.HasActiveQuestionVideo ? "Video" : "Audio")} startet in {CountdownSecondsRemaining} Sek. (Leertaste = sofort)"
+            ? LocalizationService.T(
+                $"⏳ {(_streamVm.HasActiveQuestionVideo ? "Video" : "Audio")} startet in {CountdownSecondsRemaining} Sek. (Leertaste = sofort)",
+                $"⏳ {(_streamVm.HasActiveQuestionVideo ? "Video" : "Audio")} starts in {CountdownSecondsRemaining}s (Space = now)")
             : string.Empty;
 
         public bool IsRollingStartingTeam
@@ -119,10 +121,14 @@ namespace QuizEngine.ViewModels
             get
             {
                 if (IsRollingStartingTeam && _teams.Count > 0)
-                    return $"🎲 Würfelt aus: {_teams[Math.Clamp(_rollDisplayIndex, 0, _teams.Count - 1)].Name}...";
+                    return LocalizationService.T(
+                        $"🎲 Würfelt aus: {_teams[Math.Clamp(_rollDisplayIndex, 0, _teams.Count - 1)].Name}...",
+                        $"🎲 Rolling: {_teams[Math.Clamp(_rollDisplayIndex, 0, _teams.Count - 1)].Name}...");
                 if (HasRolledStartingTeam && StartingTeamIndex >= 0 && StartingTeamIndex < _teams.Count)
-                    return $"🎲 Ausgelost: {_teams[StartingTeamIndex].Name} beginnt (reihum)";
-                return "🎲 Start-Team: wird vor Start ausgewürfelt";
+                    return LocalizationService.T(
+                        $"🎲 Ausgelost: {_teams[StartingTeamIndex].Name} beginnt (reihum)",
+                        $"🎲 Selected: {_teams[StartingTeamIndex].Name} starts (rotates)");
+                return LocalizationService.T("🎲 Start-Team: wird vor Start ausgewürfelt", "🎲 Starting team: rolled before start");
             }
         }
 
@@ -138,7 +144,9 @@ namespace QuizEngine.ViewModels
             }
         }
 
-        public string AnswerTimerToggleLabel => IsAnswerTimerRunning ? "⏸ Timer Pause" : "▶ Timer Start";
+        public string AnswerTimerToggleLabel => IsAnswerTimerRunning
+            ? LocalizationService.T("⏸ Timer Pause", "⏸ Pause Timer")
+            : LocalizationService.T("▶ Timer Start", "▶ Start Timer");
 
         public bool IsOneShotReplayBlocked =>
             _engine.Phase == GamePhase.Question &&
@@ -189,7 +197,9 @@ namespace QuizEngine.ViewModels
         }
 
         public bool HasBuzzerWinner => ActiveBuzzerWinner != null;
-        public string BuzzerArmToggleLabel => IsBuzzerArmed ? "🔒 Buzzer sperren" : "⚡ Buzzer freigeben";
+        public string BuzzerArmToggleLabel => IsBuzzerArmed
+            ? LocalizationService.T("🔒 Buzzer sperren", "🔒 Lock Buzzer")
+            : LocalizationService.T("⚡ Buzzer freigeben", "⚡ Arm Buzzer");
         public string BuzzerWinnerSummary => ActiveBuzzerWinner == null
             ? string.Empty
             : (string.IsNullOrWhiteSpace(ActiveBuzzerWinner.PlayerName)
@@ -201,11 +211,26 @@ namespace QuizEngine.ViewModels
             get
             {
                 if (ActiveBuzzerWinner != null)
-                    return IsStealRoundActive ? "⚡ ABSTAUBER GEBUZZERT" : "🔔 BUZZER AUSGELÖST";
+                    return IsStealRoundActive
+                        ? LocalizationService.T("⚡ ABSTAUBER GEBUZZERT", "⚡ STEAL BUZZED IN")
+                        : LocalizationService.T("🔔 BUZZER AUSGELÖST", "🔔 BUZZER TRIGGERED");
                 if (IsStealRoundActive)
-                    return IsBuzzerArmed ? "⚡ ABSTAUBER-RUNDE · BUZZER FREI" : "⚡ ABSTAUBER-RUNDE (TEAM WÄHLEN)";
-                return IsBuzzerArmed ? "🔔 ALLE TEAMS · BUZZER FREI" : "🔔 BUZZER GESPERRT";
+                    return IsBuzzerArmed
+                        ? LocalizationService.T("⚡ ABSTAUBER-RUNDE · BUZZER FREI", "⚡ STEAL ROUND · BUZZER ARMED")
+                        : LocalizationService.T("⚡ ABSTAUBER-RUNDE (TEAM WÄHLEN)", "⚡ STEAL ROUND (PICK TEAM)");
+                return IsBuzzerArmed
+                    ? LocalizationService.T("🔔 ALLE TEAMS · BUZZER FREI", "🔔 ALL TEAMS · BUZZER ARMED")
+                    : LocalizationService.T("🔔 BUZZER GESPERRT", "🔔 BUZZER LOCKED");
             }
+        }
+
+        public void RefreshLocalizedLabels()
+        {
+            OnPropertyChanged(nameof(CountdownStatusText));
+            OnPropertyChanged(nameof(StartingTeamStatusText));
+            OnPropertyChanged(nameof(AnswerTimerToggleLabel));
+            OnPropertyChanged(nameof(BuzzerArmToggleLabel));
+            OnPropertyChanged(nameof(BuzzerDockHeadline));
         }
 
         public LiveShowController(
@@ -296,8 +321,10 @@ namespace QuizEngine.ViewModels
 
             IsBuzzerArmed = true;
             string teamNames = string.Join(" · ", EligibleStealTeams.Select(t => t.Name));
-            string ptsHint = stealHalfPoints ? " (50% Punkte)" : "";
-            _streamVm.SetStealRoundState(true, $"Andere Teams können jetzt klauen{ptsHint}: {teamNames}");
+            string ptsHint = stealHalfPoints ? LocalizationService.T(" (50% Punkte)", " (50% points)") : "";
+            _streamVm.SetStealRoundState(true, LocalizationService.T(
+                $"Andere Teams können jetzt klauen{ptsHint}: {teamNames}",
+                $"Other teams can steal now{ptsHint}: {teamNames}"));
             BuzzerStateChanged?.Invoke();
             return true;
         }
@@ -377,7 +404,9 @@ namespace QuizEngine.ViewModels
                 _streamVm.ClearBuzzerWinner();
                 RebuildEligibleStealTeams();
                 IsBuzzerArmed = EligibleStealTeams.Count > 0;
-                _setStatus("⚡ Buzzer für alle berechtigten Teams freigegeben!");
+                _setStatus(LocalizationService.T(
+                    "⚡ Buzzer für alle berechtigten Teams freigegeben!",
+                    "⚡ Buzzer armed for all eligible teams!"));
             }
             BuzzerStateChanged?.Invoke();
             CommandManager.InvalidateRequerySuggested();
@@ -410,7 +439,9 @@ namespace QuizEngine.ViewModels
                 CommandManager.InvalidateRequerySuggested();
                 if (IsOneShotReplayBlocked)
                 {
-                    _setStatus("🎧 Nur 1× Hören: Hörprobe abgeschlossen (Replay gesperrt – Host kann bei Bedarf entsperren).");
+                    _setStatus(LocalizationService.T(
+                        "🎧 Nur 1× Hören: Hörprobe abgeschlossen (Replay gesperrt – Host kann bei Bedarf entsperren).",
+                        "🎧 Play Once Only: Clip finished (replay locked – host can unlock if needed)."));
                 }
             }
 
@@ -425,7 +456,9 @@ namespace QuizEngine.ViewModels
         {
             _oneShotManuallyUnlocked = true;
             OnPropertyChanged(nameof(IsOneShotReplayBlocked));
-            _setStatus("🔓 Nur-1×-Hören-Sperre für diese Kachel vom Host entsperrt.");
+            _setStatus(LocalizationService.T(
+                "🔓 Nur-1×-Hören-Sperre für diese Kachel vom Host entsperrt.",
+                "🔓 Play-once lock unlocked for this tile by host."));
             CommandManager.InvalidateRequerySuggested();
         }
 
@@ -633,7 +666,9 @@ namespace QuizEngine.ViewModels
             _engine.SetPreviewCurrentTeam(winner);
             _streamVm.SetTeamRollState(isRolling: false, isRolled: true, highlightedTeam: _teams[winner]);
             _sfx.Play(SoundEffectType.DiceWinner);
-            _setStatus($"🎲 Ausgewürfelt: {_teams[winner].Name} beginnt das Quiz! (Danach geht es reihum weiter.)");
+            _setStatus(LocalizationService.T(
+                $"🎲 Ausgewürfelt: {_teams[winner].Name} beginnt das Quiz! (Danach geht es reihum weiter.)",
+                $"🎲 Rolled: {_teams[winner].Name} starts the quiz! (Turns then rotate in order.)"));
             _syncAll();
         }
 
