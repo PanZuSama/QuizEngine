@@ -35,7 +35,18 @@ namespace QuizEngine.Services.Abstractions
 
     public sealed class WpfDialogService : IDialogService
     {
-        public bool HasInteractiveWindow => Application.Current?.MainWindow != null;
+        public bool HasInteractiveWindow
+        {
+            get
+            {
+                var app = Application.Current;
+                if (app?.Dispatcher is not { HasShutdownStarted: false, HasShutdownFinished: false } dispatcher)
+                    return false;
+                if (!dispatcher.CheckAccess())
+                    return false;
+                return app.MainWindow != null;
+            }
+        }
 
         public MessageBoxResult ShowMessage(
             string message,
@@ -138,7 +149,13 @@ namespace QuizEngine.Services.Abstractions
 
         public void ShutdownApplication()
         {
-            Application.Current?.Shutdown();
+            var app = Application.Current;
+            if (app?.Dispatcher is not { HasShutdownStarted: false, HasShutdownFinished: false } dispatcher)
+                return;
+            if (dispatcher.CheckAccess())
+                app.Shutdown();
+            else
+                dispatcher.BeginInvoke(new Action(app.Shutdown));
         }
     }
 }

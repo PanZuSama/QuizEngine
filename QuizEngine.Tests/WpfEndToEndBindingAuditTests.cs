@@ -271,6 +271,7 @@ namespace QuizEngine.Tests
                     Assert.Equal(GamePhase.Question, vm.Phase);
 
                     // Falsche Option wählen & ausgrauen -> Steal-Runde aktiv!
+                    int initialTeamId = vm.CurrentTeam!.Id;
                     int wrongIdx = (mcTile.CorrectOptionIndex + 1) % 4;
                     Assert.True(vm.SelectMultipleChoiceOption(wrongIdx));
                     PumpDispatcher(dispatcher);
@@ -278,8 +279,9 @@ namespace QuizEngine.Tests
                     PumpDispatcher(dispatcher);
                     Assert.True(vm.IsStealRoundActive);
 
-                    // Zweites Team buzzert (via Serial-Protokoll / LiveShow) und löst richtig auf!
-                    Assert.True(vm.Live.LiveShow.TryRegisterBuzz(vm.Teams[1].Id, "LiveTest", "Serial", Stopwatch.GetTimestamp()));
+                    // Ein anderes (nicht gesperrtes) Team buzzert (via Serial-Protokoll / LiveShow) und löst richtig auf!
+                    var stealTeam = vm.Teams.First(t => t.Id != initialTeamId);
+                    Assert.True(vm.Live.LiveShow.TryRegisterBuzz(stealTeam.Id, "LiveTest", "Serial", Stopwatch.GetTimestamp()));
                     PumpDispatcher(dispatcher);
                     Assert.True(vm.SelectMultipleChoiceOption(mcTile.CorrectOptionIndex));
                     PumpDispatcher(dispatcher);
@@ -343,6 +345,12 @@ namespace QuizEngine.Tests
                     LocalizationService.Instance.CurrentLanguage = prevLang;
                     try { streamWindow?.Close(); } catch { /* ignore */ }
                     try { hostWindow?.Close(); } catch { /* ignore */ }
+                    try
+                    {
+                        if (Application.Current != null && Application.Current.Dispatcher.CheckAccess())
+                            Application.Current.MainWindow = null;
+                    }
+                    catch { /* ignore */ }
                     try { vm?.Dispose(); } catch { /* ignore */ }
                     try { PumpDispatcher(dispatcher); } catch { /* ignore */ }
 

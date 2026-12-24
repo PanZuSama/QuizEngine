@@ -3,7 +3,7 @@
 ; Desktop-/Startmenü-Icons und automatischer .quiz/.qez-Dateiverknüpfung (ohne Admin-Zwang!).
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.0"
+  #define MyAppVersion "3.1.0"
 #endif
 
 #ifndef SourcePublishDir
