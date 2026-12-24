@@ -46,7 +46,7 @@ jobs:
           } else {
             [xml]$csproj = Get-Content ".\QuizEngine\QuizEngine.csproj"
             $projVer = ($csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
-            if ([string]::IsNullOrWhiteSpace($projVer)) { $projVer = "3.1.0" }
+            if ([string]::IsNullOrWhiteSpace($projVer)) { $projVer = "3.2.0" }
             $tag = ""
             "version=$projVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
             "tag=" | Out-File -FilePath $env:GITHUB_OUTPUT -Append

@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen an **QuizEngine** werden in dieser Datei dokumentiert.
 
-## [Unreleased] – Delta-Updates, Code-Signing & Blur-Optimierung
+## [3.2.0] – Ultra-Low-Latency WebSocket-Buzzer, Velopack Delta-Updates, Code-Signing & M5
 - **Ultra-Low-Latency WebSocket-Buzzer für Discord (`BuzzerWebServer`):** Umstellung von SSE-only + `Connection: close` auf **Vollduplex-WebSocket (`/ws`, RFC 6455)** inkl. parallelem Fan-Out-Broadcast (kein Head-of-Line-Blocking), HTTP/1.1 Keep-Alive, pre-encoded Assets, optimistischem 0-ms-Klick-Feedback, `e.repeat`-Schutz, 10-s-WS-RTT-Ping statt 5-s-HTTP-Polling-Sturm sowie automatischem SSE-Fallback (umgeht Cloudflare-Quick-Tunnel-SSE-Buffering komplett).
 - **Delta-Updates via Velopack (`K13` / `L9`):** Dual-Mode-Updater mit `Velopack` `1.2.161` (`VelopackApp.Build().SetAutoApplyOnStartup(false)` + automatische `.quiz`/`.qez`-Dateiverknüpfungs-Hooks + `VelopackUpdateClient` + `vpk`-Release-Pipeline für `QuizEngine-win-Setup.exe`, `releases.win.json` und binäre Zstd-Delta-`.nupkg`-Patches) bei vollem Fallback auf den bisherigen Inno-Setup- & Portable-SHA-256-Updater.
 - **Code-Signing & Build-Provenance (`K4` / `S4`):** Neuer `AuthenticodeVerifier` (`WinVerifyTrust` + Anti-Tamper- & Anti-Downgrade-Policy) in `UpdateService`, GitHub SLSA Build Provenance Attestations (`actions/attest-build-provenance@v2`), fertige `signtool.exe`-PFX-/Thumbprint-Signatur-Pipeline in `build-installer.ps1` & `release.yml` sowie Anleitung in `docs/CODE_SIGNING.md`.

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Baut die komplette QuizEngine Release-Distribution:
     1. Führt Unit-Tests aus (optional überspringbar)
@@ -105,7 +105,7 @@ function Invoke-AuthenticodeSign {
 if ([string]::IsNullOrWhiteSpace($Version)) {
     [xml]$csproj = Get-Content $CsprojPath
     $Version = ($csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
-    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "3.1.0" }
+    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "3.2.0" }
 }
 $Version = $Version.TrimStart('v', 'V')
 $verParts = ($Version -split '-')[0] -split '\.'
