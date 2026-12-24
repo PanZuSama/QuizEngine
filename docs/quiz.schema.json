@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PanZuSama/QuizEngine/main/docs/quiz.schema.json",
+  "title": "QuizEngine QuizPackage (SchemaVersion 3)",
+  "description": "Dokumentiertes JSON-Format für QuizEngine .quiz / .json Projektdateien (https://github.com/PanZuSama/QuizEngine).",
+  "type": "object",
+  "required": [
+    "SchemaVersion",
+    "Title",
+    "Format",
+    "Categories"
+  ],
+  "properties": {
+    "SchemaVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3,
+      "default": 3
+    },
+    "Title": { "type": "string" },
+    "Format": {
+      "oneOf": [
+        { "type": "integer", "enum": [0, 1, 2, 3] },
+        { "type": "string", "enum": ["AudioVideo", "ImageQuiz", "TextClassic", "MixedShow"] }
+      ]
+    },
+    "PointStep": { "type": "integer", "minimum": 10, "default": 100 },
+    "HasBonusCategory": { "type": "boolean", "default": true },
+    "BonusCategoryPenalty": { "type": "integer", "minimum": 0, "default": 200 },
+    "EnableAnswerSteal": { "type": "boolean", "default": false },
+    "StealHalfPoints": { "type": "boolean", "default": false },
+    "EnableGlobalBuzzer": { "type": "boolean", "default": false },
+    "PauseAudioOnBuzz": { "type": "boolean", "default": true },
+    "EnableKeyboardBuzzer": { "type": "boolean", "default": true },
+    "Design": { "$ref": "#/$defs/QuizDesignSettings" },
+    "Categories": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": { "$ref": "#/$defs/QuizCategory" }
+    },
+    "SavedTeams": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Team" }
+    }
+  },
+  "$defs": {
+    "QuizCategory": {
+      "type": "object",
+      "required": ["Title", "Questions"],
+      "properties": {
+        "Id": { "type": "string" },
+        "Title": { "type": "string" },
+        "AccentColorHex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6,8}$" },
+        "Questions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/QuestionTile" }
+        }
+      }
+    },
+    "QuestionTile": {
+      "type": "object",
+      "required": ["Points"],
+      "properties": {
+        "Id": { "type": "string" },
+        "Points": { "type": "integer", "minimum": 0 },
+        "HasCustomPoints": { "type": "boolean" },
+        "Kind": {
+          "oneOf": [
+            { "type": "integer", "enum": [0, 1, 2, 3, 4] },
+            { "type": "string", "enum": ["Standard", "MultipleChoice", "Estimation", "Ordering", "HotSeat"] }
+          ]
+        },
+        "QuestionPromptText": { "type": "string" },
+        "AnswerTitle": { "type": "string" },
+        "AnswerSubtitle": { "type": "string" },
+        "AudioFilePath": { "type": "string" },
+        "CueStartSeconds": { "type": "number", "minimum": 0 },
+        "CueEndSeconds": { "type": "number", "minimum": 0 },
+        "AudioVolume": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ShowQuestionVideoVisual": { "type": "boolean" },
+        "MuteQuestionVideo": { "type": "boolean" },
+        "RevealVideoFilePath": { "type": "string" },
+        "RevealStartSeconds": { "type": "number", "minimum": 0 },
+        "RevealEndSeconds": { "type": "number", "minimum": 0 },
+        "RevealVideoVolume": { "type": "number", "minimum": 0, "maximum": 1 },
+        "QuestionImagePath": { "type": "string" },
+        "RevealImagePath": { "type": "string" },
+        "ImageBlurRadius": { "type": "number", "minimum": 0, "maximum": 45 },
+        "ImageZoom": { "type": "number", "minimum": 1, "maximum": 3.5 },
+        "IsMultipleChoice": { "type": "boolean" },
+        "OptionA": { "type": "string" },
+        "OptionB": { "type": "string" },
+        "OptionC": { "type": "string" },
+        "OptionD": { "type": "string" },
+        "CorrectOptionIndex": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "EstimationTargetValue": { "type": "number" },
+        "EstimationUnit": { "type": "string" },
+        "OrderingItemsRaw": { "type": "string" },
+        "HotSeatNotes": { "type": "string" },
+        "AnswerTimerSeconds": { "type": "integer", "minimum": 0, "maximum": 300 },
+        "IsSpecialQuestion": { "type": "boolean" },
+        "IsDoublePoints": { "type": "boolean" },
+        "IsRiskQuestion": { "type": "boolean" },
+        "IsAllTeamsBuzzer": { "type": "boolean" },
+        "IsOneShotAudio": { "type": "boolean" },
+        "SpecialQuestionNote": { "type": "string" }
+      }
+    },
+    "QuizDesignSettings": {
+      "type": "object",
+      "properties": {
+        "PresetName": { "type": "string" },
+        "BackgroundMode": {
+          "oneOf": [
+            { "type": "integer", "enum": [0, 1, 2, 3] },
+            { "type": "string", "enum": ["Solid", "LinearGradient", "RadialGradient", "Image"] }
+          ]
+        },
+        "BgColor1Hex": { "type": "string" },
+        "BgColor2Hex": { "type": "string" },
+        "BgGradientAngle": { "type": "number", "minimum": 0, "maximum": 360 },
+        "PrimaryAccentHex": { "type": "string" },
+        "SecondaryAccentHex": { "type": "string" },
+        "CardSurfaceHex": { "type": "string" },
+        "CardOpacity": { "type": "number", "minimum": 0.35, "maximum": 1.0 },
+        "TileStyle": {
+          "oneOf": [
+            { "type": "integer", "enum": [0, 1, 2, 3, 4] },
+            { "type": "string", "enum": ["JewelGradient", "NeonOutline", "FrostedGlass", "SolidFlat", "ClassicTvGold"] }
+          ]
+        },
+        "CategoryHeaderStyle": {
+          "oneOf": [
+            { "type": "integer", "enum": [0, 1, 2, 3] },
+            { "type": "string", "enum": ["AccentTopBar", "SolidAccent", "MinimalUnderline", "NeonFrame"] }
+          ]
+        },
+        "HeaderStyle": {
+          "oneOf": [
+            { "type": "integer", "enum": [0, 1, 2, 3] },
+            { "type": "string", "enum": ["StudioGlass", "FloatingPills", "MinimalBar", "TvBroadcast"] }
+          ]
+        },
+        "FontFamilyName": { "type": "string" }
+      }
+    },
+    "Team": {
+      "type": "object",
+      "required": ["Name"],
+      "properties": {
+        "Id": { "type": "integer" },
+        "Name": { "type": "string" },
+        "ColorHex": { "type": "string" },
+        "BuzzerKey": { "type": "string" },
+        "Score": { "type": "integer" }
+      }
+    }
+  }
+}

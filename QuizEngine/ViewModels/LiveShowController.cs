@@ -7,9 +7,11 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
+using CommunityToolkit.Mvvm.ComponentModel;
 using QuizEngine.Models;
 using QuizEngine.Services;
 using QuizEngine.Services.Abstractions;
+using ToolkitObservableObject = CommunityToolkit.Mvvm.ComponentModel.ObservableObject;
 
 namespace QuizEngine.ViewModels
 {
@@ -32,7 +34,7 @@ namespace QuizEngine.ViewModels
     }
 
     // Steuert Live-Timer, Start-Team-Auslosung, Audio-Vorlauf, Nur-1×-Hören-Sperre, echten Buzzer & spoilerfreien Steal
-    public sealed class LiveShowController : ObservableObject, IDisposable
+    public sealed partial class LiveShowController : ToolkitObservableObject, IDisposable
     {
         private static readonly int[] RollIntervalsMs = { 55, 65, 75, 90, 110, 130, 155, 190, 235, 295, 360 };
 
@@ -53,13 +55,27 @@ namespace QuizEngine.ViewModels
         private readonly Random _rng = new();
 
         private int _countdownSecondsRemaining;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(StartingTeamStatusText))]
         private bool _isRollingStartingTeam;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(StartingTeamStatusText))]
         private bool _hasRolledStartingTeam;
+
         private int _rollStepIndex;
         private int _rollDisplayIndex;
         private int _pendingFinalTeamIndex;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(StartingTeamStatusText))]
         private int _startingTeamIndex;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(AnswerTimerToggleLabel))]
         private bool _isAnswerTimerRunning;
+
         private bool _answerTimerStartedForCurrentQuestion;
 
         // Nur-1x-Hören, Buzzer & spoilerfreier Steal-Schutz
@@ -67,8 +83,20 @@ namespace QuizEngine.ViewModels
         private bool _oneShotManuallyUnlocked;
         private readonly HashSet<int> _failedTeamIds = new();
         private int? _lastFailedTeamId;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(BuzzerDockHeadline))]
         private bool _isStealRoundActive;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(BuzzerArmToggleLabel))]
+        [NotifyPropertyChangedFor(nameof(BuzzerDockHeadline))]
         private bool _isBuzzerArmed;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasBuzzerWinner))]
+        [NotifyPropertyChangedFor(nameof(BuzzerWinnerSummary))]
+        [NotifyPropertyChangedFor(nameof(BuzzerDockHeadline))]
         private BuzzerEntry? _activeBuzzerWinner;
 
         public ObservableCollection<Team> EligibleStealTeams { get; } = new();
@@ -98,24 +126,6 @@ namespace QuizEngine.ViewModels
                 $"⏳ {(_streamVm.HasActiveQuestionVideo ? "Video" : "Audio")} starts in {CountdownSecondsRemaining}s (Space = now)")
             : string.Empty;
 
-        public bool IsRollingStartingTeam
-        {
-            get => _isRollingStartingTeam;
-            private set { _isRollingStartingTeam = value; OnPropertyChanged(); OnPropertyChanged(nameof(StartingTeamStatusText)); }
-        }
-
-        public bool HasRolledStartingTeam
-        {
-            get => _hasRolledStartingTeam;
-            private set { _hasRolledStartingTeam = value; OnPropertyChanged(); OnPropertyChanged(nameof(StartingTeamStatusText)); }
-        }
-
-        public int StartingTeamIndex
-        {
-            get => _startingTeamIndex;
-            set { _startingTeamIndex = value; OnPropertyChanged(); OnPropertyChanged(nameof(StartingTeamStatusText)); }
-        }
-
         public string StartingTeamStatusText
         {
             get
@@ -132,18 +142,6 @@ namespace QuizEngine.ViewModels
             }
         }
 
-        public bool IsAnswerTimerRunning
-        {
-            get => _isAnswerTimerRunning;
-            private set
-            {
-                if (_isAnswerTimerRunning == value) return;
-                _isAnswerTimerRunning = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(AnswerTimerToggleLabel));
-            }
-        }
-
         public string AnswerTimerToggleLabel => IsAnswerTimerRunning
             ? LocalizationService.T("⏸ Timer Pause", "⏸ Pause Timer")
             : LocalizationService.T("▶ Timer Start", "▶ Start Timer");
@@ -156,45 +154,6 @@ namespace QuizEngine.ViewModels
 
         public int? FailedTeamId => _lastFailedTeamId;
         public IReadOnlyCollection<int> LockedOutTeamIds => _failedTeamIds;
-
-        public bool IsStealRoundActive
-        {
-            get => _isStealRoundActive;
-            private set
-            {
-                if (_isStealRoundActive == value) return;
-                _isStealRoundActive = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(BuzzerDockHeadline));
-            }
-        }
-
-        public bool IsBuzzerArmed
-        {
-            get => _isBuzzerArmed;
-            private set
-            {
-                if (_isBuzzerArmed == value) return;
-                _isBuzzerArmed = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(BuzzerArmToggleLabel));
-                OnPropertyChanged(nameof(BuzzerDockHeadline));
-            }
-        }
-
-        public BuzzerEntry? ActiveBuzzerWinner
-        {
-            get => _activeBuzzerWinner;
-            private set
-            {
-                if (ReferenceEquals(_activeBuzzerWinner, value)) return;
-                _activeBuzzerWinner = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(HasBuzzerWinner));
-                OnPropertyChanged(nameof(BuzzerWinnerSummary));
-                OnPropertyChanged(nameof(BuzzerDockHeadline));
-            }
-        }
 
         public bool HasBuzzerWinner => ActiveBuzzerWinner != null;
         public string BuzzerArmToggleLabel => IsBuzzerArmed

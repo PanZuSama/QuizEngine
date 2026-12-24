@@ -27,6 +27,12 @@ jobs:
       - name: NuGet-Pakete wiederherstellen
         run: dotnet restore QuizEngine.sln
 
+      - name: Format-Gate prüfen (dotnet format whitespace)
+        run: >
+          dotnet format whitespace --folder
+          --exclude obj bin publish dist QuizEngine/obj QuizEngine/bin QuizEngine.Tests/obj QuizEngine.Tests/bin
+          --verify-no-changes --verbosity minimal
+
       - name: Code-Analyse & Build (Release, 0 Warnungen)
         run: dotnet build QuizEngine.sln -c Release --no-restore
 

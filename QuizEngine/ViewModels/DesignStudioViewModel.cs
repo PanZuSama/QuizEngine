@@ -8,14 +8,16 @@ using System.Globalization;
 using System.IO;
 using System.Windows.Input;
 using System.Windows.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
 using QuizEngine.Services;
 using QuizEngine.Services.Abstractions;
+using ToolkitObservableObject = CommunityToolkit.Mvvm.ComponentModel.ObservableObject;
 
 namespace QuizEngine.ViewModels
 {
-    public sealed class DesignStudioViewModel : ObservableObject
+    public sealed partial class DesignStudioViewModel : ToolkitObservableObject
     {
         private readonly Func<QuizDesignSettings> _getDesign;
         private readonly Action<string> _onStatus;
@@ -26,6 +28,8 @@ namespace QuizEngine.ViewModels
         private ColorSlot _activeColorSlot = ColorSlot.Bg1;
         private int _previewTab; // 0 = Board, 1 = Frage, 2 = Auflösung
         private int _activeToolSection; // 0 = Vorlagen, 1 = Hintergrund, 2 = Farben, 3 = Elemente & Schrift
+
+        [ObservableProperty]
         private bool _isToolDrawerOpen = true;
         private bool _updatingColorSliders;
         private int _editorColorR = 7;
@@ -182,12 +186,6 @@ namespace QuizEngine.ViewModels
         public bool IsSectionBackground => ActiveToolSection == 1;
         public bool IsSectionColors => ActiveToolSection == 2;
         public bool IsSectionElements => ActiveToolSection == 3;
-
-        public bool IsToolDrawerOpen
-        {
-            get => _isToolDrawerOpen;
-            set { if (_isToolDrawerOpen != value) { _isToolDrawerOpen = value; OnPropertyChanged(); } }
-        }
 
         // U9: WCAG 2.1 Kontrast-Feedback (Textfarbe gegen Kartenfläche)
         public double TextContrastRatio

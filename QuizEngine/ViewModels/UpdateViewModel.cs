@@ -6,7 +6,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using QuizEngine.Services;
 using QuizEngine.Services.Abstractions;
@@ -26,6 +25,7 @@ namespace QuizEngine.ViewModels
         private readonly Func<bool> _confirmCanDiscardChanges;
         private readonly Action _clearDirtyBeforeShutdown;
         private readonly Action _closeOverlayDrawers;
+        private readonly IUiDispatcher _dispatcher;
         private readonly CancellationToken _lifecycleToken;
 
         [ObservableProperty]
@@ -62,7 +62,8 @@ namespace QuizEngine.ViewModels
             Func<bool> confirmCanDiscardChanges,
             Action clearDirtyBeforeShutdown,
             Action closeOverlayDrawers,
-            CancellationToken lifecycleToken)
+            CancellationToken lifecycleToken,
+            IUiDispatcher? dispatcher = null)
         {
             _updateService = updateService;
             _dialogService = dialogService;
@@ -73,6 +74,7 @@ namespace QuizEngine.ViewModels
             _confirmCanDiscardChanges = confirmCanDiscardChanges;
             _clearDirtyBeforeShutdown = clearDirtyBeforeShutdown;
             _closeOverlayDrawers = closeOverlayDrawers;
+            _dispatcher = dispatcher ?? ImmediateUiDispatcher.Instance;
             _lifecycleToken = lifecycleToken;
         }
 
@@ -138,9 +140,9 @@ namespace QuizEngine.ViewModels
             OnPropertyChanged(nameof(CheckUpdatesMenuLabel));
         }
 
-        partial void OnAvailableUpdateChanged(UpdateReleaseInfo? value) => CommandManager.InvalidateRequerySuggested();
-        partial void OnIsCheckingForUpdatesChanged(bool value) => CommandManager.InvalidateRequerySuggested();
-        partial void OnIsDownloadingUpdateChanged(bool value) => CommandManager.InvalidateRequerySuggested();
+        partial void OnAvailableUpdateChanged(UpdateReleaseInfo? value) => _dispatcher.InvalidateCommands();
+        partial void OnIsCheckingForUpdatesChanged(bool value) => _dispatcher.InvalidateCommands();
+        partial void OnIsDownloadingUpdateChanged(bool value) => _dispatcher.InvalidateCommands();
 
         public void StartBackgroundCheckIfEnabled()
         {

@@ -5,7 +5,6 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using QuizEngine.Helpers;
@@ -27,6 +26,7 @@ namespace QuizEngine.ViewModels
         private readonly Action<int, string, long> _onBuzzReceived;
         private readonly Action<Action> _dispatchToUi;
         private readonly Action _requestStatePush;
+        private readonly IUiDispatcher _dispatcher;
         private readonly CancellationToken _lifecycleToken;
 
         [ObservableProperty]
@@ -50,7 +50,8 @@ namespace QuizEngine.ViewModels
             Action<int, string, long> onBuzzReceived,
             Action<Action> dispatchToUi,
             Action requestStatePush,
-            CancellationToken lifecycleToken)
+            CancellationToken lifecycleToken,
+            IUiDispatcher? dispatcher = null)
         {
             _server = server;
             _tunnel = tunnel;
@@ -61,6 +62,7 @@ namespace QuizEngine.ViewModels
             _onBuzzReceived = onBuzzReceived;
             _dispatchToUi = dispatchToUi;
             _requestStatePush = requestStatePush;
+            _dispatcher = dispatcher ?? ImmediateUiDispatcher.Instance;
             _lifecycleToken = lifecycleToken;
 
             _server.BuzzReceived += HandleServerBuzzReceived;
@@ -119,8 +121,8 @@ namespace QuizEngine.ViewModels
             }
         }
 
-        partial void OnIsTunnelStartingChanged(bool value) => CommandManager.InvalidateRequerySuggested();
-        partial void OnIsDownloadingCloudflaredChanged(bool value) => CommandManager.InvalidateRequerySuggested();
+        partial void OnIsTunnelStartingChanged(bool value) => _dispatcher.InvalidateCommands();
+        partial void OnIsDownloadingCloudflaredChanged(bool value) => _dispatcher.InvalidateCommands();
 
         public void ToggleServer()
         {
@@ -247,7 +249,7 @@ namespace QuizEngine.ViewModels
             OnPropertyChanged(nameof(TunnelButtonLabel));
             OnPropertyChanged(nameof(ConnectedPlayersCount));
             OnPropertyChanged(nameof(ConnectedPlayersBadge));
-            CommandManager.InvalidateRequerySuggested();
+            _dispatcher.InvalidateCommands();
         }
 
         private void HandleServerBuzzReceived(int teamId, string playerName, long ticks) =>

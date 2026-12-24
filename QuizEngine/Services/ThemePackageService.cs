@@ -5,6 +5,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using QuizEngine.Models;
 
 namespace QuizEngine.Services
@@ -27,7 +28,8 @@ namespace QuizEngine.Services
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             WriteIndented = true,
-            PropertyNameCaseInsensitive = true
+            PropertyNameCaseInsensitive = true,
+            Converters = { new JsonStringEnumConverter() }
         };
 
         public static void ExportTheme(QuizDesignSettings sourceDesign, string targetPath, string name, string author = "", string description = "")

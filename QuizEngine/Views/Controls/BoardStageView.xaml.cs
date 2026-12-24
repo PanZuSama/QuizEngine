@@ -55,7 +55,7 @@ namespace QuizEngine.Views.Controls
                     {
                         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
                         var dur = TimeSpan.FromMilliseconds(220);
-                        LiveActionDockPanel.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, dur));
+                        LiveActionDockHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, dur));
                         LiveActionDockTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(28, 0, dur) { EasingFunction = ease });
                     });
                 }

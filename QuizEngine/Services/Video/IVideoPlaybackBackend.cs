@@ -42,7 +42,8 @@ namespace QuizEngine.Services.Video
                 DisplayName: "Windows MediaElement (Standard)",
                 SupportsCustomAudioOutputDevice: false,
                 SupportedExtensions: [".mp4", ".mov", ".wmv", ".m4v", ".avi"],
-                Notes: "Eingebautes Windows-Videobackend (Video-Ton läuft über das Windows-Standardgerät).")
+                Notes: "Eingebautes Windows-Videobackend (Video-Ton läuft über das Windows-Standardgerät)."),
+            RoutedVideoAudioBackend.DefaultCapabilities
         ];
 
         public static string ActiveBackendId { get; private set; } = "wpf-mediaelement";

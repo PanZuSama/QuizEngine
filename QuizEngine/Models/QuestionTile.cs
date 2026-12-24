@@ -957,6 +957,24 @@ namespace QuizEngine.Models
             OnPropertyChanged(nameof(HasPenalty));
         }
 
+        private bool _isEditorFilteredOut;
+
+        [JsonIgnore]
+        public bool IsEditorFilteredOut
+        {
+            get => _isEditorFilteredOut;
+            set
+            {
+                if (_isEditorFilteredOut == value) return;
+                _isEditorFilteredOut = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EditorTileOpacity));
+            }
+        }
+
+        [JsonIgnore]
+        public double EditorTileOpacity => _isEditorFilteredOut ? 0.24 : 1.0;
+
         public event PropertyChangedEventHandler? PropertyChanged;
         protected void OnPropertyChanged([CallerMemberName] string? name = null) =>
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

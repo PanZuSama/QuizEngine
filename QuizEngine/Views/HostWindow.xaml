@@ -12,6 +12,9 @@
         WindowStartupLocation="CenterScreen">
 
     <Grid TextElement.FontFamily="{Binding Design.FontFamilyName, Converter={StaticResource StringToFontFamily}}">
+        <Grid.LayoutTransform>
+            <ScaleTransform ScaleX="{Binding Shell.UiScaleFactor}" ScaleY="{Binding Shell.UiScaleFactor}" />
+        </Grid.LayoutTransform>
         <!-- Dynamischer Show-Hintergrund (identisch zum Stream-Fenster: Einfarbig, Verlauf, Radial oder Bild!) -->
         <Grid.Background>
             <MultiBinding Converter="{StaticResource DesignBgBrush}">
@@ -361,11 +364,20 @@
                             </Button>
 
                             <TextBlock Text="{loc:Loc Drawer.File.SecCsv}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,14,0,7" />
+                            <Button Command="{Binding FileIo.ImportXlsxCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1E513F">
+                                <TextBlock Text="{loc:Loc Menu.ImportXlsx}" FontWeight="SemiBold" Foreground="{StaticResource Brush.SuccessLight}" />
+                            </Button>
+                            <Button Command="{Binding FileIo.ExportXlsxCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                                <TextBlock Text="{loc:Loc Menu.ExportXlsx}" FontWeight="SemiBold" />
+                            </Button>
                             <Button Command="{Binding ImportCsvCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.ImportCsv}" FontWeight="SemiBold" />
                             </Button>
                             <Button Command="{Binding ExportCsvCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.ExportCsv}" FontWeight="SemiBold" />
+                            </Button>
+                            <Button Command="{Binding FileIo.ExportJsonSchemaCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                                <TextBlock Text="{loc:Loc Menu.ExportSchema}" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSecondary}" />
                             </Button>
 
                             <TextBlock Text="{loc:Loc Drawer.File.SecDemos}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,14,0,7" />
@@ -420,6 +432,38 @@
                             </Button>
                             <Button Command="{Binding ToggleLanguageCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.LanguageToggle}" FontWeight="SemiBold" Foreground="#A5F3FC" />
+                            </Button>
+
+                            <!-- U9: Globale UI-Skalierung (90 / 100 / 110 / 125 %) -->
+                            <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="9" Padding="9,7" Margin="0,4,0,6">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="{loc:Loc Menu.UiScale}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" />
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Shell.UiScaleLabel}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <UniformGrid Columns="4">
+                                        <Button Content="90%" Command="{Binding Shell.SetUiScaleCommand}" CommandParameter="90"
+                                                Background="{Binding Shell.UiScalePercent, Converter={StaticResource SelBg}, ConverterParameter=90}"
+                                                BorderBrush="{Binding Shell.UiScalePercent, Converter={StaticResource SelBorder}, ConverterParameter=90}"
+                                                Style="{StaticResource SegmentTabButton}" Padding="4,4" FontSize="10.5" Margin="0,0,3,0" />
+                                        <Button Content="100%" Command="{Binding Shell.SetUiScaleCommand}" CommandParameter="100"
+                                                Background="{Binding Shell.UiScalePercent, Converter={StaticResource SelBg}, ConverterParameter=100}"
+                                                BorderBrush="{Binding Shell.UiScalePercent, Converter={StaticResource SelBorder}, ConverterParameter=100}"
+                                                Style="{StaticResource SegmentTabButton}" Padding="4,4" FontSize="10.5" Margin="1.5,0" />
+                                        <Button Content="110%" Command="{Binding Shell.SetUiScaleCommand}" CommandParameter="110"
+                                                Background="{Binding Shell.UiScalePercent, Converter={StaticResource SelBg}, ConverterParameter=110}"
+                                                BorderBrush="{Binding Shell.UiScalePercent, Converter={StaticResource SelBorder}, ConverterParameter=110}"
+                                                Style="{StaticResource SegmentTabButton}" Padding="4,4" FontSize="10.5" Margin="1.5,0" />
+                                        <Button Content="125%" Command="{Binding Shell.SetUiScaleCommand}" CommandParameter="125"
+                                                Background="{Binding Shell.UiScalePercent, Converter={StaticResource SelBg}, ConverterParameter=125}"
+                                                BorderBrush="{Binding Shell.UiScalePercent, Converter={StaticResource SelBorder}, ConverterParameter=125}"
+                                                Style="{StaticResource SegmentTabButton}" Padding="4,4" FontSize="10.5" Margin="3,0,0,0" />
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Button Command="{Binding Shell.ReopenOnboardingCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                                <TextBlock Text="{loc:Loc Menu.Onboarding}" FontWeight="SemiBold" Foreground="{StaticResource Brush.WarningLight}" />
                             </Button>
                             <Button Command="{Binding ShowAboutDialogCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <DockPanel>
@@ -777,7 +821,26 @@
                                               IsChecked="{Binding EnableKeyboardBuzzer}" FontSize="11.5" Margin="0,0,0,6" />
                                     <CheckBox Content="{loc:Loc Drawer.Audio.GamepadBuzzer}"
                                               IsChecked="{Binding Platform.EnableGamepadBuzzer}" FontSize="11.5" Foreground="#A5F3FC" Margin="0,0,0,2" />
-                                    <TextBlock Text="{Binding Platform.GamepadStatusLabel}" FontSize="10" Foreground="{StaticResource Brush.TextMuted}" Margin="20,0,0,12" />
+                                    <TextBlock Text="{Binding Platform.GamepadStatusLabel}" FontSize="10" Foreground="{StaticResource Brush.TextMuted}" Margin="20,0,0,10" />
+
+                                    <!-- E3: Serieller Hardware-Buzzer (Arduino / ESP32 / COM-Port) -->
+                                    <CheckBox Content="{loc:Loc Drawer.Audio.SerialBuzzer}"
+                                              IsChecked="{Binding Platform.EnableSerialBuzzer}" FontSize="11.5" Foreground="#FDE68A" Margin="0,0,0,4" />
+                                    <DockPanel Margin="20,0,0,4">
+                                        <Button DockPanel.Dock="Right" Content="↻" Command="{Binding Platform.RefreshSerialPortsCommand}"
+                                                Style="{StaticResource MiniActionButton}" Padding="7,3" Margin="5,0,0,0" />
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                                            <TextBlock Text="{loc:Loc Drawer.Audio.SerialBaud}" FontSize="10" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                            <TextBox Text="{Binding Platform.SerialBuzzerBaudRate, UpdateSourceTrigger=PropertyChanged}" Width="56" Padding="5,3" FontSize="10.5" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{loc:Loc Drawer.Audio.SerialPort}" FontSize="10" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                            <ComboBox ItemsSource="{Binding Platform.AvailableSerialPorts}"
+                                                      Text="{Binding Platform.SerialBuzzerPort, UpdateSourceTrigger=PropertyChanged}"
+                                                      IsEditable="True" Width="88" Padding="6,3" FontSize="10.5" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Platform.SerialStatusLabel}" FontSize="10" Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap" Margin="20,0,0,12" />
 
                                     <!-- Web-Buzzer Studio Server + QR + Discord-Link -->
                                     <Border Background="#0E1629" BorderBrush="#26395E" BorderThickness="1" CornerRadius="10" Padding="11,10">
@@ -871,8 +934,14 @@
                                         </StackPanel>
                                     </UniformGrid>
 
-                                    <TextBlock Text="{Binding Platform.ActiveVideoBackendLabel, StringFormat=🎬 Video-Backend: {0}}"
-                                               FontSize="10" Foreground="{StaticResource Brush.TextDim}" />
+                                    <!-- B4 / E8: Video-Playback-Backend & Multi-Device Audio-Routing -->
+                                    <TextBlock Text="{loc:Loc Drawer.Audio.VideoBackend}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.AccentSoft}" Margin="0,4,0,4" />
+                                    <ComboBox ItemsSource="{Binding Platform.AvailableVideoBackends}"
+                                              DisplayMemberPath="DisplayName"
+                                              SelectedValuePath="Id"
+                                              SelectedValue="{Binding Platform.SelectedVideoBackendId, Mode=TwoWay}"
+                                              Padding="8,5" FontSize="11" Margin="0,0,0,4" />
+                                    <TextBlock Text="{Binding Platform.ActiveVideoBackendNotes}" FontSize="10" Foreground="{StaticResource Brush.TextDim}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -1209,6 +1278,84 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ===== U6: ERSTSTART-ASSISTENT (3-SCHRITTE-OVERLAY · JEDERZEIT ÜBERSPRINGBAR) ===== -->
+        <Grid Panel.ZIndex="150" Visibility="{Binding Shell.IsOnboardingVisible, Converter={StaticResource BoolToVis}}">
+            <Border Background="#B804070E" />
+            <Border Width="540" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    CornerRadius="18" BorderThickness="1.5" ClipToBounds="True">
+                <Border.Background>
+                    <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="drawer">
+                        <Binding Path="Design.CardSurfaceHex" />
+                        <Binding Path="Design.CardOpacity" />
+                    </MultiBinding>
+                </Border.Background>
+                <Border.BorderBrush>
+                    <MultiBinding Converter="{StaticResource DesignPanelBorder}" ConverterParameter="bright">
+                        <Binding Path="Design.PrimaryAccentHex" />
+                        <Binding Path="Design.CardSurfaceHex" />
+                    </MultiBinding>
+                </Border.BorderBrush>
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="36" ShadowDepth="10" Opacity="0.7" Color="#000000" />
+                </Border.Effect>
+                <StackPanel>
+                    <Border Height="4">
+                        <Border.Background>
+                            <MultiBinding Converter="{StaticResource DesignAccentGrad}">
+                                <Binding Path="Design.PrimaryAccentHex" />
+                                <Binding Path="Design.SecondaryAccentHex" />
+                            </MultiBinding>
+                        </Border.Background>
+                    </Border>
+                    <StackPanel Margin="26,22,26,20">
+                        <DockPanel Margin="0,0,0,14">
+                            <TextBlock Text="{loc:Loc Onboarding.Badge}" FontSize="11" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" VerticalAlignment="Center" />
+                            <Button DockPanel.Dock="Right" Content="{loc:Loc Onboarding.Skip}" Command="{Binding Shell.FinishOnboardingCommand}"
+                                    Style="{StaticResource GhostIconButton}" Padding="8,4" FontSize="11.5" />
+                        </DockPanel>
+
+                        <!-- Schritt 1 -->
+                        <StackPanel Visibility="{Binding Shell.IsOnboardingStep0, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{loc:Loc Onboarding.Step1.Title}" FontSize="18" FontWeight="Black" Foreground="{StaticResource Brush.TextPrimary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <TextBlock Text="{loc:Loc Onboarding.Step1.Body}" FontSize="13" Foreground="{StaticResource Brush.TextSecondary}" TextWrapping="Wrap" LineHeight="20" Margin="0,0,0,16" />
+                            <Button Content="{loc:Loc Onboarding.Step1.Action}" Command="{Binding Shell.OnboardingLoadDemoCommand}"
+                                    Style="{StaticResource PrimaryButton}" Padding="14,9" FontSize="12.5" FontWeight="Bold" HorizontalAlignment="Left" Margin="0,0,0,14" />
+                        </StackPanel>
+
+                        <!-- Schritt 2 -->
+                        <StackPanel Visibility="{Binding Shell.IsOnboardingStep1, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{loc:Loc Onboarding.Step2.Title}" FontSize="18" FontWeight="Black" Foreground="{StaticResource Brush.TextPrimary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <TextBlock Text="{loc:Loc Onboarding.Step2.Body}" FontSize="13" Foreground="{StaticResource Brush.TextSecondary}" TextWrapping="Wrap" LineHeight="20" Margin="0,0,0,16" />
+                            <Button Content="{loc:Loc Onboarding.Step2.Action}" Command="{Binding Shell.OnboardingOpenAudioCommand}"
+                                    Style="{StaticResource PrimaryButton}" Padding="14,9" FontSize="12.5" FontWeight="Bold" HorizontalAlignment="Left" Margin="0,0,0,14" />
+                        </StackPanel>
+
+                        <!-- Schritt 3 -->
+                        <StackPanel Visibility="{Binding Shell.IsOnboardingStep2, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{loc:Loc Onboarding.Step3.Title}" FontSize="18" FontWeight="Black" Foreground="{StaticResource Brush.TextPrimary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <TextBlock Text="{loc:Loc Onboarding.Step3.Body}" FontSize="13" Foreground="{StaticResource Brush.TextSecondary}" TextWrapping="Wrap" LineHeight="20" Margin="0,0,0,16" />
+                            <Button Content="{loc:Loc Onboarding.Step3.Action}" Command="{Binding Shell.OnboardingStartBuzzerCommand}"
+                                    Style="{StaticResource StreamLaunchButton}" Padding="14,9" FontSize="12.5" FontWeight="Bold" HorizontalAlignment="Left" Margin="0,0,0,14" />
+                        </StackPanel>
+
+                        <!-- Navigation -->
+                        <DockPanel Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Left" Content="{loc:Loc Onboarding.Back}" Command="{Binding Shell.PrevOnboardingStepCommand}"
+                                    Style="{StaticResource CleanButton}" Padding="12,7" FontSize="12"
+                                    Visibility="{Binding Shell.CanGoOnboardingPrev, Converter={StaticResource BoolToVis}}" />
+                            <Button DockPanel.Dock="Right" Content="{loc:Loc Onboarding.Next}" Command="{Binding Shell.NextOnboardingStepCommand}"
+                                    Style="{StaticResource PrimaryButton}" Padding="16,7" FontSize="12.5" FontWeight="Bold"
+                                    Visibility="{Binding Shell.IsOnboardingLastStep, Converter={StaticResource InverseBoolToVis}}" />
+                            <Button DockPanel.Dock="Right" Content="{loc:Loc Onboarding.Finish}" Command="{Binding Shell.FinishOnboardingCommand}"
+                                    Style="{StaticResource SuccessButton}" Padding="16,7" FontSize="12.5" FontWeight="Bold"
+                                    Visibility="{Binding Shell.IsOnboardingLastStep, Converter={StaticResource BoolToVis}}" />
+                            <Border />
+                        </DockPanel>
+                    </StackPanel>
+                </StackPanel>
             </Border>
         </Grid>
 

@@ -11,10 +11,13 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
 using QuizEngine.Models.Formats;
 using QuizEngine.Services;
+using QuizEngine.Services.Video;
+using ToolkitObservableObject = CommunityToolkit.Mvvm.ComponentModel.ObservableObject;
 
 namespace QuizEngine.ViewModels
 {
@@ -85,22 +88,22 @@ namespace QuizEngine.ViewModels
         }
     }
 
-    public class StreamViewModel : ObservableObject
+    public partial class StreamViewModel : ToolkitObservableObject
     {
-        private string _quizTitle = string.Empty;
-        private QuizFormat _format = QuizFormat.AudioVideo;
-        private QuizDesignSettings _design = new();
+        [ObservableProperty] private string _quizTitle = string.Empty;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(LobbySubtitle), nameof(LobbyBadgeText))] private QuizFormat _format = QuizFormat.AudioVideo;
+        [ObservableProperty] private QuizDesignSettings _design = new();
         private GamePhase _phase = GamePhase.Setup;
-        private Team? _currentTeam;
-        private int _activeQuestionPoints;
-        private int _activeQuestionPenalty;
-        private string _activeCategoryTitle = string.Empty;
-        private string _activeCategoryAccentHex = "#06B6D4";
-        private bool _activeIsSpecialQuestion;
-        private bool _activeIsDoublePoints;
-        private bool _activeIsAllTeamsBuzzer;
-        private bool _activeIsOneShotAudio;
-        private string _activeSpecialNote = string.Empty;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(CurrentTeamNameOrPending))] private Team? _currentTeam;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(ActiveQuestionPointsBadge), nameof(ActiveQuestionPointsShortParen), nameof(ActiveQuestionPointsLongParen))] private int _activeQuestionPoints;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasActivePenalty), nameof(ActiveQuestionPenaltyBadge))] private int _activeQuestionPenalty;
+        [ObservableProperty] private string _activeCategoryTitle = string.Empty;
+        [ObservableProperty] private string _activeCategoryAccentHex = "#06B6D4";
+        [ObservableProperty] private bool _activeIsSpecialQuestion;
+        [ObservableProperty] private bool _activeIsDoublePoints;
+        [ObservableProperty] private bool _activeIsAllTeamsBuzzer;
+        [ObservableProperty] private bool _activeIsOneShotAudio;
+        [ObservableProperty] private string _activeSpecialNote = string.Empty;
         private string _activeQuestionPrompt = string.Empty;
         private string _activeQuestionImagePath = string.Empty;
         private double _activeImageBlurRadius;
@@ -112,78 +115,89 @@ namespace QuizEngine.ViewModels
         // Frage-Video (sichtbares Video in der Rate-Phase!)
         private string _activeQuestionVideoFilePath = string.Empty;
         private string _activeQuestionVideoKey = string.Empty;
-        private string _questionVideoErrorText = string.Empty;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasQuestionVideoError))] private string _questionVideoErrorText = string.Empty;
         private double _activeQuestionVideoVolume = 0.85;
-        private bool _activeQuestionVideoMuted;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(AudioStatusHint))] private bool _activeQuestionVideoMuted;
         private bool _isQuestionVideoPlaying;
-        private bool _hasQuestionVideoStartedOnce;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(ShowQuestionVideoCurtain))] private bool _hasQuestionVideoStartedOnce;
 
         // Multiple Choice (inkl. TV-Einlogg-Highlight & Steal-Eliminierung)
         private bool _activeHasMultipleChoice;
-        private string _activeOptionA = string.Empty;
-        private string _activeOptionB = string.Empty;
-        private string _activeOptionC = string.Empty;
-        private string _activeOptionD = string.Empty;
-        private int _activeCorrectOptionIndex = -1;
-        private int _selectedMultipleChoiceIndex = -1;
-        private bool _isOptionAEliminated;
-        private bool _isOptionBEliminated;
-        private bool _isOptionCEliminated;
-        private bool _isOptionDEliminated;
+        [ObservableProperty] private string _activeOptionA = string.Empty;
+        [ObservableProperty] private string _activeOptionB = string.Empty;
+        [ObservableProperty] private string _activeOptionC = string.Empty;
+        [ObservableProperty] private string _activeOptionD = string.Empty;
+        [ObservableProperty] private int _activeCorrectOptionIndex = -1;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasSelectedMultipleChoice))] private int _selectedMultipleChoiceIndex = -1;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(IsOptionAAvailable))] private bool _isOptionAEliminated;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(IsOptionBAvailable))] private bool _isOptionBEliminated;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(IsOptionCAvailable))] private bool _isOptionCEliminated;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(IsOptionDAvailable))] private bool _isOptionDEliminated;
 
         // Antwort-Timer
         private int _answerTimerTotalSeconds;
         private int _answerTimerRemainingSeconds;
 
         // Auflösung
-        private string _revealAnswerTitle = string.Empty;
-        private string _revealAnswerSubtitle = string.Empty;
+        [ObservableProperty] private string _revealAnswerTitle = string.Empty;
+        [ObservableProperty] private string _revealAnswerSubtitle = string.Empty;
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasRevealVideo), nameof(HasRevealVideoVisual), nameof(HasRevealAudio), nameof(HasRevealImage), nameof(HasTextOnlyReveal), nameof(RevealBadgeText))]
         private string _revealVideoFilePath = string.Empty;
-        private string _revealVideoErrorText = string.Empty;
-        private string _revealImagePath = string.Empty;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasRevealVideoError))] private string _revealVideoErrorText = string.Empty;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasRevealImage), nameof(HasTextOnlyReveal))] private string _revealImagePath = string.Empty;
         private string _activeRevealPlaybackKey = string.Empty;
         private double _revealVideoVolume = 0.85;
-        private string _lastAnswerResultText = string.Empty;
-        private bool? _lastAnswerWasCorrect;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasLastAnswerResult))] private string _lastAnswerResultText = string.Empty;
+        [ObservableProperty] private bool? _lastAnswerWasCorrect;
 
         // Finale Podium
-        private RankedTeamItem? _podiumFirst;
-        private RankedTeamItem? _podiumSecond;
-        private RankedTeamItem? _podiumThird;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasPodium))] private RankedTeamItem? _podiumFirst;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasSecondPlace))] private RankedTeamItem? _podiumSecond;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasThirdPlace))] private RankedTeamItem? _podiumThird;
 
         // Audio & Lobby States
-        private bool _isAudioPlaying;
-        private bool _isAudioTestRunning;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(AudioStatusHint))] private bool _isAudioPlaying;
+        [ObservableProperty] private bool _isAudioTestRunning;
         private int _countdownSecondsRemaining;
-        private bool _isRollingStartingTeam;
-        private bool _hasRolledStartingTeam;
-        private string _rolledTeamName = string.Empty;
-        private string _rolledTeamColorHex = "#38BDF8";
-        private string _progressText = "Bereit";
-        private bool _isAlwaysOnTop;
-        private bool _isBorderlessFullscreen;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(ShowTeamRollBanner), nameof(TeamRollHeadline))] private bool _isRollingStartingTeam;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(ShowTeamRollBanner), nameof(TeamRollHeadline))] private bool _hasRolledStartingTeam;
+        [ObservableProperty] private string _rolledTeamName = string.Empty;
+        [ObservableProperty] private string _rolledTeamColorHex = "#38BDF8";
+        [ObservableProperty] private string _progressText = "Bereit";
+        [ObservableProperty] private bool _isAlwaysOnTop;
+        [ObservableProperty] private bool _isBorderlessFullscreen;
 
         // Live Buzzer, Spoilerfreie Abstauber-Runde & Stream QR-Overlay
-        private bool _hasActiveBuzzerWinner;
-        private string _buzzerWinnerTeamName = string.Empty;
-        private string _buzzerWinnerPlayerName = string.Empty;
-        private string _buzzerWinnerColorHex = "#38BDF8";
-        private bool _isStealRoundActive;
-        private string _stealRoundSubtitle = string.Empty;
-        private bool _showBuzzerQrOverlay;
-        private string _buzzerJoinUrl = string.Empty;
-        private BitmapImage? _buzzerQrBitmap;
-        private int _connectedBuzzerPlayersCount;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(BuzzerWinnerBannerTitle))] private bool _hasActiveBuzzerWinner;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(BuzzerWinnerBannerTitle))] private string _buzzerWinnerTeamName = string.Empty;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(BuzzerWinnerBannerTitle), nameof(HasBuzzerWinnerPlayerName))] private string _buzzerWinnerPlayerName = string.Empty;
+        [ObservableProperty] private string _buzzerWinnerColorHex = "#38BDF8";
+        [ObservableProperty] private bool _isStealRoundActive;
+        [ObservableProperty] private string _stealRoundSubtitle = string.Empty;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(IsBuzzerQrVisibleInStream))] private bool _showBuzzerQrOverlay;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(IsBuzzerQrVisibleInStream))] private string _buzzerJoinUrl = string.Empty;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(IsBuzzerQrVisibleInStream))] private BitmapImage? _buzzerQrBitmap;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(ConnectedBuzzerPlayersBadge))] private int _connectedBuzzerPlayersCount;
 
         // U7: Stream-Extras (Pause/Intermission, Logo, Sponsor, Chroma-Key, Safe-Area)
-        private bool _isIntermissionActive;
-        private string _streamLogoPath = string.Empty;
-        private string _streamSponsorText = string.Empty;
+        [ObservableProperty] private bool _isIntermissionActive;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasStreamLogo), nameof(HasStreamBrandOverlay))] private string _streamLogoPath = string.Empty;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasStreamSponsor), nameof(HasStreamBrandOverlay))] private string _streamSponsorText = string.Empty;
+
+        // B4 / E8: Multi-Device Video-Audio-Routing
+        public int StreamAudioOutputDeviceNumber { get; set; } = -1;
+        public bool UseRoutedVideoAudio => VideoBackendRegistry.ActiveBackend.SupportsCustomAudioOutputDevice;
+
+        public void RefreshVideoBackendRouting()
+        {
+            OnPropertyChanged(nameof(UseRoutedVideoAudio));
+        }
 
         // E2: Fragetyp-Plugin-Anzeige im Stream
-        private string _activeQuestionKindBadge = string.Empty;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasActiveQuestionKindBadge))] private string _activeQuestionKindBadge = string.Empty;
         private string _activeQuestionKindInstruction = string.Empty;
-        private string _revealQuestionKindSummary = string.Empty;
+        [ObservableProperty][NotifyPropertyChangedFor(nameof(HasRevealQuestionKindSummary))] private string _revealQuestionKindSummary = string.Empty;
 
         public event Action<string, double, double, double, bool>? QuestionVideoLoadPausedRequested;
         public event Action? QuestionVideoPlayRequested;
@@ -206,31 +220,6 @@ namespace QuizEngine.ViewModels
         public event Action<double, double>? RevealVideoProgressReported;
         public event Action<GamePhase>? PhaseChanged;
         public event Action<string, int>? ScoreDeltaNotified; // TeamName, Delta
-
-        public string QuizTitle
-        {
-            get => _quizTitle;
-            private set { if (_quizTitle != value) { _quizTitle = value; OnPropertyChanged(); } }
-        }
-
-        public QuizFormat Format
-        {
-            get => _format;
-            private set
-            {
-                if (_format == value) return;
-                _format = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(LobbySubtitle));
-                OnPropertyChanged(nameof(LobbyBadgeText));
-            }
-        }
-
-        public QuizDesignSettings Design
-        {
-            get => _design;
-            private set { if (!ReferenceEquals(_design, value)) { _design = value; OnPropertyChanged(); } }
-        }
 
         public string LobbyBadgeText => QuizFormatRegistry.Get(Format).LobbyBadgeText;
         public string LobbySubtitle => QuizFormatRegistry.Get(Format).LobbySubtitle;
@@ -264,56 +253,12 @@ namespace QuizEngine.ViewModels
         public ObservableCollection<RankedTeamItem> RemainingRanking { get; } = new();
         public ObservableCollection<VisualizerBarItem> VisualizerBars { get; } = new();
 
-        public RankedTeamItem? PodiumFirst { get => _podiumFirst; private set { _podiumFirst = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasPodium)); } }
-        public RankedTeamItem? PodiumSecond { get => _podiumSecond; private set { _podiumSecond = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSecondPlace)); } }
-        public RankedTeamItem? PodiumThird { get => _podiumThird; private set { _podiumThird = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasThirdPlace)); } }
         public bool HasPodium => PodiumFirst != null;
         public bool HasSecondPlace => PodiumSecond != null;
         public bool HasThirdPlace => PodiumThird != null;
         public bool HasRemainingRanking => RemainingRanking.Count > 0;
 
-        public Team? CurrentTeam
-        {
-            get => _currentTeam;
-            private set
-            {
-                if (!ReferenceEquals(_currentTeam, value))
-                {
-                    _currentTeam = value;
-                    OnPropertyChanged();
-                    OnPropertyChanged(nameof(CurrentTeamNameOrPending));
-                }
-            }
-        }
-
         public string CurrentTeamNameOrPending => CurrentTeam?.Name ?? LocalizationService.T("Wird ausgelost...", "Rolling...");
-
-        public int ActiveQuestionPoints
-        {
-            get => _activeQuestionPoints;
-            private set
-            {
-                if (_activeQuestionPoints == value) return;
-                _activeQuestionPoints = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(ActiveQuestionPointsBadge));
-                OnPropertyChanged(nameof(ActiveQuestionPointsShortParen));
-                OnPropertyChanged(nameof(ActiveQuestionPointsLongParen));
-            }
-        }
-
-        public int ActiveQuestionPenalty
-        {
-            get => _activeQuestionPenalty;
-            private set
-            {
-                if (_activeQuestionPenalty == value) return;
-                _activeQuestionPenalty = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(HasActivePenalty));
-                OnPropertyChanged(nameof(ActiveQuestionPenaltyBadge));
-            }
-        }
 
         public bool HasActivePenalty => ActiveQuestionPenalty > 0;
         public string ActiveQuestionPenaltyBadge => LocalizationService.T(
@@ -328,14 +273,6 @@ namespace QuizEngine.ViewModels
         public string ActiveQuestionPointsLongParen => LocalizationService.T(
             $" ({ActiveQuestionPoints} Punkte)",
             $" ({ActiveQuestionPoints} Points)");
-
-        public string ActiveCategoryTitle { get => _activeCategoryTitle; private set { if (_activeCategoryTitle != value) { _activeCategoryTitle = value; OnPropertyChanged(); } } }
-        public string ActiveCategoryAccentHex { get => _activeCategoryAccentHex; private set { if (_activeCategoryAccentHex != value) { _activeCategoryAccentHex = value; OnPropertyChanged(); } } }
-        public bool ActiveIsSpecialQuestion { get => _activeIsSpecialQuestion; private set { _activeIsSpecialQuestion = value; OnPropertyChanged(); } }
-        public bool ActiveIsDoublePoints { get => _activeIsDoublePoints; private set { _activeIsDoublePoints = value; OnPropertyChanged(); } }
-        public bool ActiveIsAllTeamsBuzzer { get => _activeIsAllTeamsBuzzer; private set { _activeIsAllTeamsBuzzer = value; OnPropertyChanged(); } }
-        public bool ActiveIsOneShotAudio { get => _activeIsOneShotAudio; private set { _activeIsOneShotAudio = value; OnPropertyChanged(); } }
-        public string ActiveSpecialNote { get => _activeSpecialNote; private set { _activeSpecialNote = value; OnPropertyChanged(); } }
 
         public string ActiveQuestionPrompt
         {
@@ -383,12 +320,6 @@ namespace QuizEngine.ViewModels
         public double ActiveQuestionVideoEndSeconds { get; private set; }
         public double ActiveQuestionVideoVolume => _activeQuestionVideoVolume;
 
-        public bool ActiveQuestionVideoMuted
-        {
-            get => _activeQuestionVideoMuted;
-            private set { if (_activeQuestionVideoMuted != value) { _activeQuestionVideoMuted = value; OnPropertyChanged(); OnPropertyChanged(nameof(AudioStatusHint)); } }
-        }
-
         public bool IsQuestionVideoPlaying
         {
             get => _isQuestionVideoPlaying;
@@ -404,25 +335,7 @@ namespace QuizEngine.ViewModels
             }
         }
 
-        public bool HasQuestionVideoStartedOnce
-        {
-            get => _hasQuestionVideoStartedOnce;
-            private set
-            {
-                if (_hasQuestionVideoStartedOnce == value) return;
-                _hasQuestionVideoStartedOnce = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(ShowQuestionVideoCurtain));
-            }
-        }
-
         public bool ShowQuestionVideoCurtain => HasActiveQuestionVideo && !HasQuestionVideoStartedOnce && !IsQuestionVideoPlaying;
-
-        public string QuestionVideoErrorText
-        {
-            get => _questionVideoErrorText;
-            private set { _questionVideoErrorText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasQuestionVideoError)); }
-        }
         public bool HasQuestionVideoError => !string.IsNullOrWhiteSpace(QuestionVideoErrorText);
 
         public double ActiveImageBlurRadius
@@ -460,17 +373,6 @@ namespace QuizEngine.ViewModels
         public bool ShowTextOrMcOnlyView => !HasActiveQuestionVideo && !HasActiveQuestionImage && !ShowLargeAudioVisualizer;
 
         // E2: Fragetyp-Plugin Eigenschaften
-        public string ActiveQuestionKindBadge
-        {
-            get => _activeQuestionKindBadge;
-            private set
-            {
-                if (_activeQuestionKindBadge == value) return;
-                _activeQuestionKindBadge = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(HasActiveQuestionKindBadge));
-            }
-        }
         public bool HasActiveQuestionKindBadge => !string.IsNullOrWhiteSpace(ActiveQuestionKindBadge);
 
         public string ActiveQuestionKindInstruction
@@ -486,27 +388,9 @@ namespace QuizEngine.ViewModels
             }
         }
         public bool HasActiveQuestionKindInstruction => !string.IsNullOrWhiteSpace(ActiveQuestionKindInstruction);
-
-        public string RevealQuestionKindSummary
-        {
-            get => _revealQuestionKindSummary;
-            private set
-            {
-                if (_revealQuestionKindSummary == value) return;
-                _revealQuestionKindSummary = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(HasRevealQuestionKindSummary));
-            }
-        }
         public bool HasRevealQuestionKindSummary => !string.IsNullOrWhiteSpace(RevealQuestionKindSummary);
 
         // U7: Stream-Extras (Pause/Intermission, Logo/Sponsor-Overlay, OBS Chroma-Key, Safe-Area)
-        public bool IsIntermissionActive
-        {
-            get => _isIntermissionActive;
-            set { if (_isIntermissionActive != value) { _isIntermissionActive = value; OnPropertyChanged(); } }
-        }
-
         public string IntermissionHeadline =>
             string.Equals(Design.IntermissionHeadline, "GLEICH GEHT'S WEITER", StringComparison.Ordinal)
                 ? LocalizationService.T("GLEICH GEHT'S WEITER", "WE'LL BE RIGHT BACK")
@@ -518,32 +402,7 @@ namespace QuizEngine.ViewModels
         public bool UseChromaKeyBackground => Design.UseChromaKeyBackground;
         public bool ShowSafeAreaGuides => Design.ShowSafeAreaGuides;
 
-        public string StreamLogoPath
-        {
-            get => _streamLogoPath;
-            private set
-            {
-                if (_streamLogoPath == value) return;
-                _streamLogoPath = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(HasStreamLogo));
-                OnPropertyChanged(nameof(HasStreamBrandOverlay));
-            }
-        }
         public bool HasStreamLogo => !string.IsNullOrWhiteSpace(StreamLogoPath);
-
-        public string StreamSponsorText
-        {
-            get => _streamSponsorText;
-            private set
-            {
-                if (_streamSponsorText == value) return;
-                _streamSponsorText = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(HasStreamSponsor));
-                OnPropertyChanged(nameof(HasStreamBrandOverlay));
-            }
-        }
         public bool HasStreamSponsor => !string.IsNullOrWhiteSpace(StreamSponsorText);
         public bool HasStreamBrandOverlay => HasStreamLogo || HasStreamSponsor;
 
@@ -580,11 +439,6 @@ namespace QuizEngine.ViewModels
                 NotifyQuestionViewLayoutChanged();
             }
         }
-        public string ActiveOptionA { get => _activeOptionA; private set { if (_activeOptionA != value) { _activeOptionA = value; OnPropertyChanged(); } } }
-        public string ActiveOptionB { get => _activeOptionB; private set { if (_activeOptionB != value) { _activeOptionB = value; OnPropertyChanged(); } } }
-        public string ActiveOptionC { get => _activeOptionC; private set { if (_activeOptionC != value) { _activeOptionC = value; OnPropertyChanged(); } } }
-        public string ActiveOptionD { get => _activeOptionD; private set { if (_activeOptionD != value) { _activeOptionD = value; OnPropertyChanged(); } } }
-        public int ActiveCorrectOptionIndex { get => _activeCorrectOptionIndex; private set { if (_activeCorrectOptionIndex != value) { _activeCorrectOptionIndex = value; OnPropertyChanged(); } } }
 
         // Antwort-Timer
         public int AnswerTimerTotalSeconds
@@ -693,24 +547,6 @@ namespace QuizEngine.ViewModels
         }
 
         // Auflösung
-        public string RevealAnswerTitle { get => _revealAnswerTitle; private set { if (_revealAnswerTitle != value) { _revealAnswerTitle = value; OnPropertyChanged(); } } }
-        public string RevealAnswerSubtitle { get => _revealAnswerSubtitle; private set { if (_revealAnswerSubtitle != value) { _revealAnswerSubtitle = value; OnPropertyChanged(); } } }
-        public string RevealVideoFilePath
-        {
-            get => _revealVideoFilePath;
-            private set
-            {
-                if (_revealVideoFilePath == value) return;
-                _revealVideoFilePath = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(HasRevealVideo));
-                OnPropertyChanged(nameof(HasRevealVideoVisual));
-                OnPropertyChanged(nameof(HasRevealAudio));
-                OnPropertyChanged(nameof(HasRevealImage));
-                OnPropertyChanged(nameof(HasTextOnlyReveal));
-                OnPropertyChanged(nameof(RevealBadgeText));
-            }
-        }
         public bool HasRevealVideoVisual => !string.IsNullOrWhiteSpace(RevealVideoFilePath) && QuestionTile.IsVideoExtension(RevealVideoFilePath);
         public bool HasRevealVideo => HasRevealVideoVisual;
         public bool HasRevealAudio => !string.IsNullOrWhiteSpace(RevealVideoFilePath) && !QuestionTile.IsVideoExtension(RevealVideoFilePath);
@@ -718,25 +554,7 @@ namespace QuizEngine.ViewModels
             ? LocalizationService.T("🎵 AUDIO-AUFLÖSUNG  ·  ", "🎵 AUDIO REVEAL  ·  ")
             : LocalizationService.T("✦  AUFLÖSUNG  ·  ", "✦  REVEAL  ·  ");
 
-        public string RevealVideoErrorText
-        {
-            get => _revealVideoErrorText;
-            private set { _revealVideoErrorText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasRevealVideoError)); }
-        }
         public bool HasRevealVideoError => !string.IsNullOrWhiteSpace(RevealVideoErrorText);
-
-        public string RevealImagePath
-        {
-            get => _revealImagePath;
-            private set
-            {
-                if (_revealImagePath == value) return;
-                _revealImagePath = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(HasRevealImage));
-                OnPropertyChanged(nameof(HasTextOnlyReveal));
-            }
-        }
         public bool HasRevealImage => !HasRevealVideoVisual && !string.IsNullOrWhiteSpace(RevealImagePath);
         public bool HasTextOnlyReveal => !HasRevealVideoVisual && !HasRevealImage;
 
@@ -764,35 +582,12 @@ namespace QuizEngine.ViewModels
             ScoreDeltaNotified?.Invoke(teamName, delta);
         }
 
-        public string LastAnswerResultText
-        {
-            get => _lastAnswerResultText;
-            private set { _lastAnswerResultText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasLastAnswerResult)); }
-        }
         public bool HasLastAnswerResult => !string.IsNullOrWhiteSpace(LastAnswerResultText);
-        public bool? LastAnswerWasCorrect { get => _lastAnswerWasCorrect; private set { _lastAnswerWasCorrect = value; OnPropertyChanged(); } }
-
-        public bool IsAudioPlaying { get => _isAudioPlaying; set { _isAudioPlaying = value; OnPropertyChanged(); OnPropertyChanged(nameof(AudioStatusHint)); } }
-        public bool IsAudioTestRunning { get => _isAudioTestRunning; set { if (_isAudioTestRunning != value) { _isAudioTestRunning = value; OnPropertyChanged(); } } }
-
-        public bool IsRollingStartingTeam
-        {
-            get => _isRollingStartingTeam;
-            private set { _isRollingStartingTeam = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowTeamRollBanner)); OnPropertyChanged(nameof(TeamRollHeadline)); }
-        }
-
-        public bool HasRolledStartingTeam
-        {
-            get => _hasRolledStartingTeam;
-            private set { _hasRolledStartingTeam = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowTeamRollBanner)); OnPropertyChanged(nameof(TeamRollHeadline)); }
-        }
 
         public bool ShowTeamRollBanner => IsRollingStartingTeam || HasRolledStartingTeam;
         public string TeamRollHeadline => IsRollingStartingTeam
             ? LocalizationService.T("🎲 START-TEAM WIRD AUSGEWÜRFELT...", "🎲 ROLLING STARTING TEAM...")
             : LocalizationService.T("🎲 AUSGELOST – ES BEGINNT:", "🎲 SELECTED – STARTING FIRST:");
-        public string RolledTeamName { get => _rolledTeamName; private set { _rolledTeamName = value; OnPropertyChanged(); } }
-        public string RolledTeamColorHex { get => _rolledTeamColorHex; private set { _rolledTeamColorHex = value; OnPropertyChanged(); } }
 
         public void SetTeamRollState(bool isRolling, bool isRolled, Team? highlightedTeam)
         {
@@ -853,10 +648,6 @@ namespace QuizEngine.ViewModels
             }
         }
 
-        public string ProgressText { get => _progressText; private set { if (_progressText != value) { _progressText = value; OnPropertyChanged(); } } }
-        public bool IsAlwaysOnTop { get => _isAlwaysOnTop; set { if (_isAlwaysOnTop != value) { _isAlwaysOnTop = value; OnPropertyChanged(); } } }
-        public bool IsBorderlessFullscreen { get => _isBorderlessFullscreen; set { if (_isBorderlessFullscreen != value) { _isBorderlessFullscreen = value; OnPropertyChanged(); } } }
-
         public StreamViewModel()
         {
             for (int i = 0; i < AudioEngine.SpectrumBandCount; i++)
@@ -901,31 +692,7 @@ namespace QuizEngine.ViewModels
         }
 
         // ===== LIVE BUZZER, SPOILERFREIER STEAL & QR-OVERLAY =====
-        public bool HasActiveBuzzerWinner
-        {
-            get => _hasActiveBuzzerWinner;
-            private set { if (_hasActiveBuzzerWinner != value) { _hasActiveBuzzerWinner = value; OnPropertyChanged(); OnPropertyChanged(nameof(BuzzerWinnerBannerTitle)); } }
-        }
-
-        public string BuzzerWinnerTeamName
-        {
-            get => _buzzerWinnerTeamName;
-            private set { if (_buzzerWinnerTeamName != value) { _buzzerWinnerTeamName = value; OnPropertyChanged(); OnPropertyChanged(nameof(BuzzerWinnerBannerTitle)); } }
-        }
-
-        public string BuzzerWinnerPlayerName
-        {
-            get => _buzzerWinnerPlayerName;
-            private set { if (_buzzerWinnerPlayerName != value) { _buzzerWinnerPlayerName = value; OnPropertyChanged(); OnPropertyChanged(nameof(BuzzerWinnerBannerTitle)); OnPropertyChanged(nameof(HasBuzzerWinnerPlayerName)); } }
-        }
-
         public bool HasBuzzerWinnerPlayerName => !string.IsNullOrWhiteSpace(BuzzerWinnerPlayerName);
-
-        public string BuzzerWinnerColorHex
-        {
-            get => _buzzerWinnerColorHex;
-            private set { if (_buzzerWinnerColorHex != value) { _buzzerWinnerColorHex = value; OnPropertyChanged(); } }
-        }
 
         public string BuzzerWinnerBannerTitle => HasBuzzerWinnerPlayerName
             ? LocalizationService.T(
@@ -934,42 +701,6 @@ namespace QuizEngine.ViewModels
             : LocalizationService.T(
                 $"⚡ {BuzzerWinnerTeamName.ToUpperInvariant()} HAT GEBUZZERT!",
                 $"⚡ {BuzzerWinnerTeamName.ToUpperInvariant()} BUZZED IN!");
-
-        public bool IsStealRoundActive
-        {
-            get => _isStealRoundActive;
-            private set { if (_isStealRoundActive != value) { _isStealRoundActive = value; OnPropertyChanged(); } }
-        }
-
-        public string StealRoundSubtitle
-        {
-            get => _stealRoundSubtitle;
-            private set { if (_stealRoundSubtitle != value) { _stealRoundSubtitle = value; OnPropertyChanged(); } }
-        }
-
-        public bool ShowBuzzerQrOverlay
-        {
-            get => _showBuzzerQrOverlay;
-            set { if (_showBuzzerQrOverlay != value) { _showBuzzerQrOverlay = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsBuzzerQrVisibleInStream)); } }
-        }
-
-        public string BuzzerJoinUrl
-        {
-            get => _buzzerJoinUrl;
-            set { if (_buzzerJoinUrl != value) { _buzzerJoinUrl = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsBuzzerQrVisibleInStream)); } }
-        }
-
-        public BitmapImage? BuzzerQrBitmap
-        {
-            get => _buzzerQrBitmap;
-            set { if (!ReferenceEquals(_buzzerQrBitmap, value)) { _buzzerQrBitmap = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsBuzzerQrVisibleInStream)); } }
-        }
-
-        public int ConnectedBuzzerPlayersCount
-        {
-            get => _connectedBuzzerPlayersCount;
-            set { if (_connectedBuzzerPlayersCount != value) { _connectedBuzzerPlayersCount = value; OnPropertyChanged(); OnPropertyChanged(nameof(ConnectedBuzzerPlayersBadge)); } }
-        }
 
         public string ConnectedBuzzerPlayersBadge => ConnectedBuzzerPlayersCount == 1
             ? LocalizationService.T("🟢 1 Buzzer verbunden", "🟢 1 buzzer connected")
@@ -1026,18 +757,7 @@ namespace QuizEngine.ViewModels
         }
 
         // ===== MULTIPLE-CHOICE LIVE-HIGHLIGHT & ELIMINIERUNG =====
-        public int SelectedMultipleChoiceIndex
-        {
-            get => _selectedMultipleChoiceIndex;
-            private set { if (_selectedMultipleChoiceIndex != value) { _selectedMultipleChoiceIndex = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSelectedMultipleChoice)); } }
-        }
-
         public bool HasSelectedMultipleChoice => SelectedMultipleChoiceIndex >= 0;
-
-        public bool IsOptionAEliminated { get => _isOptionAEliminated; private set { if (_isOptionAEliminated != value) { _isOptionAEliminated = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsOptionAAvailable)); } } }
-        public bool IsOptionBEliminated { get => _isOptionBEliminated; private set { if (_isOptionBEliminated != value) { _isOptionBEliminated = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsOptionBAvailable)); } } }
-        public bool IsOptionCEliminated { get => _isOptionCEliminated; private set { if (_isOptionCEliminated != value) { _isOptionCEliminated = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsOptionCAvailable)); } } }
-        public bool IsOptionDEliminated { get => _isOptionDEliminated; private set { if (_isOptionDEliminated != value) { _isOptionDEliminated = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsOptionDAvailable)); } } }
 
         public bool IsOptionAAvailable => !IsOptionAEliminated;
         public bool IsOptionBAvailable => !IsOptionBEliminated;

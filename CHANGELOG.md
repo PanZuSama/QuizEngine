@@ -2,6 +2,19 @@
 
 Alle nennenswerten Änderungen an **QuizEngine** werden in dieser Datei dokumentiert.
 
+## [3.1.0] – Architektur-Konsolidierung, Komfort & Ökosystem
+- **MainHost-Split & MVVM-Toolkit (`W1` / `W2` / `W3`):** `MainHostViewModel` von 3.840 auf ~760 Zeilen reduziert (ausgelagert in `FileIoViewModel`, `BoardEditorViewModel`, `LiveShowViewModel`, `ShellExperienceViewModel`, `QuizSessionStore`, `CommandPaletteCatalog`), `IUiDispatcher` & `IWindowService` eingeführt, `0` `Application.Current`/`CommandManager`/`Clipboard`-Aufrufe in `ViewModels\`, breite `[ObservableProperty]`-Nutzung via `CommunityToolkit.Mvvm`.
+- **Multi-Device Video-Audio-Routing (`B4` / `E8`):** Neues `RoutedVideoAudioBackend` (`MediaElement + NAudio Routing`) routet Video-Tonspuren synchron auf das gewählte Stream-Ausgabegerät (z. B. Virtual Audio Cable / Discord) ohne externe VLC-Runtime.
+- **Serieller Hardware-Buzzer (`E3`):** `SerialBuzzerSource` für Arduino/ESP32/USB-TTL über COM-Port (Protokolle `BUZZ:1`, `TEAM:2:Name`, `B1`, `1..12`) direkt im Audio-/Buzzer-Drawer konfigurierbar.
+- **Native Excel-Dateien & JSON-Schema (`E7`):** Abhängigkeitsfreier OpenXML-`.xlsx`-Import/Export (`XlsxQuizService`), offizielles JSON Schema Draft 2020-12 (`QuizSchemaExporter` + `docs/quiz.schema.json`).
+- **Community-Themes (`E6`):** 4 fertige `.qetheme`-Vorlagen in `themes/` (`Esports Arena`, `Golden Oscars Gala`, `Retro Arcade 80s`, `Clean Broadcast Slate`).
+- **Editor-Komfort (`U4`):** Live-Board-Filter (Suche + Status-/Sonderfragen-/MC-Chips mit Kachel-Dimmung), Tabellen-Quick-Editor mit Mehrfachauswahl & Bulk-Aktionen (Timer, Sonderfrage, Leeren inkl. Undo) sowie deduplizierte Projekt-Medien-Bibliothek.
+- **Erststart-Assistent & UI-Skalierung (`U6` / `U9`):** 3-Schritte-Schnellstart-Overlay (jederzeit überspring- und wiederöffenbar) sowie globale UI-Skalierung (`90 % / 100 % / 110 % / 125 %` inkl. `Strg++`/`Strg+-`/`Strg+0`).
+- **XAML-Modularisierung, Sicherheit & CI (`W4` / `W5` / `S3` / `L5` / `L7` / `W8`):** `BoardStageView.xaml` in `TileInspectorPanel`, `LiveActionDockPanel` & `EditorTableAndMediaView` zerlegt, `App.xaml` in 4 ResourceDictionaries gesplittet, GPU-`ScaleTransform`-Visualizer, `PublishReadyToRun=true`, Web-Buzzer Session-Token/Rate-Limit/SSE-Cap, Cobertura-Coverage & Format-Prüfung in CI.
+
+## [3.0.1] – Vollständige DE/EN-Lokalisierung
+- Alle 7 XAML-Views, Media-Trimmer und Web-Buzzer-Client live zwischen Deutsch und Englisch umschaltbar (`LocExtension`, 410+ Schlüssel).
+
 ## [3.0.0] – Plattform-Release
 - **Fragetyp-Plugins (`E2`):** Erweiterbare `IQuestionKindPlugin`-Registry inkl. Standard, Multiple Choice, **Schätzfrage** (mit automatischem Nächster-Tipp-Gewinner), **Sortierfrage** (mit gemischter Stream-Anzeige & geordneter Auflösung) und **Hot-Seat**.
 - **Hardware- & Gamepad-Buzzer (`E3`):** `IBuzzerSource`-Abstraktion, `BuzzerSourceManager` und eingebaute Windows-XInput-Gamepad-Unterstützung (Controller 1–4 ohne Zusatz-Abhängigkeiten).

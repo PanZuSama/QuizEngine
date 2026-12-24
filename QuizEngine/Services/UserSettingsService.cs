@@ -40,13 +40,19 @@ namespace QuizEngine.Services
         public WindowPlacementSettings? StreamWindowPlacement { get; set; }
         public List<string> RecentQuizFiles { get; set; } = new();
 
-        // v3.0 Plattform-Einstellungen (Sprache, Hardware-Buzzer, Stream-Deck Remote-API, OBS WebSocket)
+        // v3.0 / v3.1 Plattform-, Hardware-, Video-Routing-, Onboarding- & UI-Scale-Einstellungen
         public string UiLanguage { get; set; } = "de-DE";
         public bool EnableGamepadBuzzer { get; set; }
+        public bool EnableSerialBuzzer { get; set; }
+        public string SerialBuzzerPort { get; set; } = "COM3";
+        public int SerialBuzzerBaudRate { get; set; } = 9600;
+        public string ActiveVideoBackendId { get; set; } = "wpf-mediaelement";
         public bool EnableRemoteApi { get; set; }
         public int RemoteApiPort { get; set; } = Helpers.AppDefaults.DefaultRemoteApiPort;
         public string RemoteApiToken { get; set; } = string.Empty;
         public ObsSettings Obs { get; set; } = new();
+        public bool HasCompletedOnboarding { get; set; }
+        public int UiScalePercent { get; set; } = 100;
     }
 
     public sealed class UserSettingsService

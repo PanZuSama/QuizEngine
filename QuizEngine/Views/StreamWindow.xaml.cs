@@ -14,15 +14,18 @@ using System.Windows.Threading;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
 using QuizEngine.Services;
+using QuizEngine.Services.Video;
 using QuizEngine.ViewModels;
 
 namespace QuizEngine.Views
 {
-    public partial class StreamWindow : Window
+    public sealed partial class StreamWindow : Window, IDisposable
     {
         private readonly DispatcherTimer _questionVideoTimer;
         private readonly DispatcherTimer _revealVideoTimer;
         private readonly DispatcherTimer _confettiTimer;
+        private readonly RoutedVideoAudioBackend _questionAudioRoute = new();
+        private readonly RoutedVideoAudioBackend _revealAudioRoute = new();
         private readonly List<ConfettiPiece> _confetti = [];
         private readonly Random _rng = new();
 
@@ -32,12 +35,14 @@ namespace QuizEngine.Views
         private double _questionTotalDuration;
         private double _questionVolume = 0.85;
         private bool _questionMuted;
+        private bool _questionAudioRouted;
         private bool _isQuestionVideoPlaying;
 
         private double _revealStartSeconds;
         private double _revealEndSeconds;
         private double _revealTotalDuration;
         private double _revealVolume = 0.85;
+        private bool _revealAudioRouted;
         private bool _isRevealVideoPlaying;
         private bool _isBorderlessActive;
 
@@ -395,10 +400,18 @@ namespace QuizEngine.Views
                     _questionTotalDuration = 0;
                     _questionVolume = Math.Clamp(volume, 0.0, 1.0);
                     _questionMuted = muted;
+                    _questionAudioRouted = false;
+
+                    if (!muted && _boundVm?.UseRoutedVideoAudio == true)
+                    {
+                        _questionAudioRoute.Load(filePath, _questionStartSeconds, _questionEndSeconds, _questionVolume, muted: false, _boundVm.StreamAudioOutputDeviceNumber);
+                        _questionAudioRouted = _questionAudioRoute.HasLoadedAudioTrack;
+                    }
 
                     QuestionVideoPlayer.Source = new Uri(filePath);
-                    QuestionVideoPlayer.IsMuted = muted;
-                    QuestionVideoPlayer.Volume = muted ? 0.0 : _questionVolume;
+                    bool muteMediaElement = muted || _questionAudioRouted;
+                    QuestionVideoPlayer.IsMuted = muteMediaElement;
+                    QuestionVideoPlayer.Volume = muteMediaElement ? 0.0 : _questionVolume;
                     QuestionVideoPlayer.Play();
                     QuestionVideoPlayer.Pause();
                     _isQuestionVideoPlaying = false;
@@ -422,10 +435,18 @@ namespace QuizEngine.Views
                     QuestionVideoPlayer.Position.TotalSeconds >= _questionEndSeconds - 0.05)
                 {
                     QuestionVideoPlayer.Position = TimeSpan.FromSeconds(_questionStartSeconds);
+                    if (_questionAudioRouted) _questionAudioRoute.Seek(_questionStartSeconds);
                 }
-                QuestionVideoPlayer.IsMuted = _questionMuted;
-                QuestionVideoPlayer.Volume = _questionMuted ? 0.0 : _questionVolume;
+                bool muteMediaElement = _questionMuted || _questionAudioRouted;
+                QuestionVideoPlayer.IsMuted = muteMediaElement;
+                QuestionVideoPlayer.Volume = muteMediaElement ? 0.0 : _questionVolume;
                 QuestionVideoPlayer.Play();
+                if (_questionAudioRouted)
+                {
+                    _questionAudioRoute.Seek(QuestionVideoPlayer.Position.TotalSeconds);
+                    _questionAudioRoute.SetVolume(_questionVolume);
+                    _questionAudioRoute.Play();
+                }
                 _isQuestionVideoPlaying = true;
                 _questionVideoTimer.Start();
                 _boundVm?.ReportQuestionVideoPlayingState(true);
@@ -438,6 +459,7 @@ namespace QuizEngine.Views
             {
                 if (QuestionVideoPlayer.Source == null) return;
                 QuestionVideoPlayer.Pause();
+                if (_questionAudioRouted) _questionAudioRoute.Pause();
                 _isQuestionVideoPlaying = false;
                 _questionVideoTimer.Stop();
                 _boundVm?.ReportQuestionVideoPlayingState(false);
@@ -457,10 +479,17 @@ namespace QuizEngine.Views
             Dispatcher.Invoke(() =>
             {
                 if (QuestionVideoPlayer.Source == null) return;
-                QuestionVideoPlayer.IsMuted = _questionMuted;
-                QuestionVideoPlayer.Volume = _questionMuted ? 0.0 : _questionVolume;
+                bool muteMediaElement = _questionMuted || _questionAudioRouted;
+                QuestionVideoPlayer.IsMuted = muteMediaElement;
+                QuestionVideoPlayer.Volume = muteMediaElement ? 0.0 : _questionVolume;
                 QuestionVideoPlayer.Position = TimeSpan.FromSeconds(_questionStartSeconds);
                 QuestionVideoPlayer.Play();
+                if (_questionAudioRouted)
+                {
+                    _questionAudioRoute.Seek(_questionStartSeconds);
+                    _questionAudioRoute.SetVolume(_questionVolume);
+                    _questionAudioRoute.Play();
+                }
                 _isQuestionVideoPlaying = true;
                 _questionVideoTimer.Start();
                 _boundVm?.ReportQuestionVideoPlayingState(true);
@@ -473,7 +502,9 @@ namespace QuizEngine.Views
             {
                 if (QuestionVideoPlayer.Source == null) return;
                 double max = _questionTotalDuration > 0 ? _questionTotalDuration : Math.Max(seconds, 1);
-                QuestionVideoPlayer.Position = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, max));
+                double target = Math.Clamp(seconds, 0, max);
+                QuestionVideoPlayer.Position = TimeSpan.FromSeconds(target);
+                if (_questionAudioRouted) _questionAudioRoute.Seek(target);
                 _boundVm?.ReportQuestionVideoProgress(QuestionVideoPlayer.Position.TotalSeconds, _questionTotalDuration);
             });
         }
@@ -483,7 +514,10 @@ namespace QuizEngine.Views
             Dispatcher.Invoke(() =>
             {
                 _questionVolume = Math.Clamp(volume, 0.0, 1.0);
-                QuestionVideoPlayer.Volume = _questionMuted ? 0.0 : _questionVolume;
+                if (_questionAudioRouted)
+                    _questionAudioRoute.SetVolume(_questionVolume);
+                else
+                    QuestionVideoPlayer.Volume = _questionMuted ? 0.0 : _questionVolume;
             });
         }
 
@@ -527,6 +561,7 @@ namespace QuizEngine.Views
 
             double pos = QuestionVideoPlayer.Position.TotalSeconds;
             _boundVm?.ReportQuestionVideoProgress(pos, _questionTotalDuration);
+            if (_questionAudioRouted) _questionAudioRoute.SyncToVideoPosition(pos);
 
             if (_questionEndSeconds > _questionStartSeconds)
             {
@@ -534,6 +569,7 @@ namespace QuizEngine.Views
                 if (remaining <= 0)
                 {
                     QuestionVideoPlayer.Pause();
+                    if (_questionAudioRouted) _questionAudioRoute.Pause();
                     _isQuestionVideoPlaying = false;
                     _questionVideoTimer.Stop();
                     _boundVm?.ReportQuestionVideoPlayingState(false);
@@ -541,17 +577,21 @@ namespace QuizEngine.Views
                 }
                 else if (!_questionMuted && remaining < 0.45)
                 {
-                    QuestionVideoPlayer.Volume = _questionVolume * Math.Clamp(remaining / 0.45, 0.0, 1.0);
+                    double faded = _questionVolume * Math.Clamp(remaining / 0.45, 0.0, 1.0);
+                    if (_questionAudioRouted) _questionAudioRoute.SetVolume(faded);
+                    else QuestionVideoPlayer.Volume = faded;
                 }
                 else if (!_questionMuted)
                 {
-                    QuestionVideoPlayer.Volume = _questionVolume;
+                    if (_questionAudioRouted) _questionAudioRoute.SetVolume(_questionVolume);
+                    else QuestionVideoPlayer.Volume = _questionVolume;
                 }
             }
         }
 
         private void QuestionVideoPlayer_MediaEnded(object sender, RoutedEventArgs e)
         {
+            if (_questionAudioRouted) _questionAudioRoute.Pause();
             _isQuestionVideoPlaying = false;
             _questionVideoTimer.Stop();
             _boundVm?.ReportQuestionVideoPlayingState(false);
@@ -568,6 +608,8 @@ namespace QuizEngine.Views
             }
 
             _questionVideoTimer.Stop();
+            _questionAudioRoute.Stop();
+            _questionAudioRouted = false;
             _isQuestionVideoPlaying = false;
             _questionStartSeconds = 0;
             _questionEndSeconds = 0;
@@ -593,9 +635,19 @@ namespace QuizEngine.Views
                     _revealStartSeconds = Math.Max(0, startSeconds);
                     _revealEndSeconds = endSeconds;
                     _revealTotalDuration = 0;
+                    _revealAudioRouted = false;
+
+                    if (_boundVm?.UseRoutedVideoAudio == true)
+                    {
+                        _revealAudioRoute.Load(filePath, _revealStartSeconds, _revealEndSeconds, _revealVolume, muted: false, _boundVm.StreamAudioOutputDeviceNumber);
+                        _revealAudioRouted = _revealAudioRoute.HasLoadedAudioTrack;
+                    }
+
                     RevealVideoPlayer.Source = new Uri(filePath);
-                    RevealVideoPlayer.Volume = _revealVolume;
+                    RevealVideoPlayer.IsMuted = _revealAudioRouted;
+                    RevealVideoPlayer.Volume = _revealAudioRouted ? 0.0 : _revealVolume;
                     RevealVideoPlayer.Play();
+                    if (_revealAudioRouted) _revealAudioRoute.Play();
                     _isRevealVideoPlaying = true;
                     _revealVideoTimer.Start();
                 }
@@ -616,13 +668,21 @@ namespace QuizEngine.Views
                 if (_isRevealVideoPlaying)
                 {
                     RevealVideoPlayer.Pause();
+                    if (_revealAudioRouted) _revealAudioRoute.Pause();
                     _isRevealVideoPlaying = false;
                     _revealVideoTimer.Stop();
                 }
                 else
                 {
-                    RevealVideoPlayer.Volume = _revealVolume;
+                    RevealVideoPlayer.IsMuted = _revealAudioRouted;
+                    RevealVideoPlayer.Volume = _revealAudioRouted ? 0.0 : _revealVolume;
                     RevealVideoPlayer.Play();
+                    if (_revealAudioRouted)
+                    {
+                        _revealAudioRoute.Seek(RevealVideoPlayer.Position.TotalSeconds);
+                        _revealAudioRoute.SetVolume(_revealVolume);
+                        _revealAudioRoute.Play();
+                    }
                     _isRevealVideoPlaying = true;
                     _revealVideoTimer.Start();
                 }
@@ -634,9 +694,16 @@ namespace QuizEngine.Views
             Dispatcher.Invoke(() =>
             {
                 if (RevealVideoPlayer.Source == null) return;
-                RevealVideoPlayer.Volume = _revealVolume;
+                RevealVideoPlayer.IsMuted = _revealAudioRouted;
+                RevealVideoPlayer.Volume = _revealAudioRouted ? 0.0 : _revealVolume;
                 RevealVideoPlayer.Position = TimeSpan.FromSeconds(_revealStartSeconds);
                 RevealVideoPlayer.Play();
+                if (_revealAudioRouted)
+                {
+                    _revealAudioRoute.Seek(_revealStartSeconds);
+                    _revealAudioRoute.SetVolume(_revealVolume);
+                    _revealAudioRoute.Play();
+                }
                 _isRevealVideoPlaying = true;
                 _revealVideoTimer.Start();
             });
@@ -648,7 +715,9 @@ namespace QuizEngine.Views
             {
                 if (RevealVideoPlayer.Source == null) return;
                 double max = _revealTotalDuration > 0 ? _revealTotalDuration : Math.Max(seconds, 1);
-                RevealVideoPlayer.Position = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, max));
+                double target = Math.Clamp(seconds, 0, max);
+                RevealVideoPlayer.Position = TimeSpan.FromSeconds(target);
+                if (_revealAudioRouted) _revealAudioRoute.Seek(target);
             });
         }
 
@@ -657,7 +726,10 @@ namespace QuizEngine.Views
             Dispatcher.Invoke(() =>
             {
                 _revealVolume = Math.Clamp(volume, 0.0, 1.0);
-                RevealVideoPlayer.Volume = _revealVolume;
+                if (_revealAudioRouted)
+                    _revealAudioRoute.SetVolume(_revealVolume);
+                else
+                    RevealVideoPlayer.Volume = _revealVolume;
             });
         }
 
@@ -696,6 +768,7 @@ namespace QuizEngine.Views
 
             double pos = RevealVideoPlayer.Position.TotalSeconds;
             _boundVm?.ReportRevealVideoProgress(pos, _revealTotalDuration);
+            if (_revealAudioRouted) _revealAudioRoute.SyncToVideoPosition(pos);
 
             if (_revealEndSeconds > _revealStartSeconds)
             {
@@ -703,22 +776,27 @@ namespace QuizEngine.Views
                 if (remaining <= 0)
                 {
                     RevealVideoPlayer.Pause();
+                    if (_revealAudioRouted) _revealAudioRoute.Pause();
                     _isRevealVideoPlaying = false;
                     _revealVideoTimer.Stop();
                 }
                 else if (remaining < 0.45)
                 {
-                    RevealVideoPlayer.Volume = _revealVolume * Math.Clamp(remaining / 0.45, 0.0, 1.0);
+                    double faded = _revealVolume * Math.Clamp(remaining / 0.45, 0.0, 1.0);
+                    if (_revealAudioRouted) _revealAudioRoute.SetVolume(faded);
+                    else RevealVideoPlayer.Volume = faded;
                 }
                 else
                 {
-                    RevealVideoPlayer.Volume = _revealVolume;
+                    if (_revealAudioRouted) _revealAudioRoute.SetVolume(_revealVolume);
+                    else RevealVideoPlayer.Volume = _revealVolume;
                 }
             }
         }
 
         private void RevealVideoPlayer_MediaEnded(object sender, RoutedEventArgs e)
         {
+            if (_revealAudioRouted) _revealAudioRoute.Pause();
             _isRevealVideoPlaying = false;
             _revealVideoTimer.Stop();
             _boundVm?.ReportRevealVideoProgress(_revealTotalDuration, _revealTotalDuration);
@@ -733,6 +811,8 @@ namespace QuizEngine.Views
             }
 
             _revealVideoTimer.Stop();
+            _revealAudioRoute.Stop();
+            _revealAudioRouted = false;
             _isRevealVideoPlaying = false;
             _revealStartSeconds = 0;
             _revealEndSeconds = 0;
@@ -750,6 +830,7 @@ namespace QuizEngine.Views
         {
             StopQuestionVideo();
             StopRevealVideo();
+            Dispose();
             StopConfetti();
             if (_boundVm != null)
             {
@@ -773,6 +854,12 @@ namespace QuizEngine.Views
                 _boundVm.PropertyChanged -= OnVmPropertyChanged;
             }
             base.OnClosed(e);
+        }
+
+        public void Dispose()
+        {
+            _questionAudioRoute.Dispose();
+            _revealAudioRoute.Dispose();
         }
     }
 }

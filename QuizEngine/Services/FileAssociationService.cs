@@ -45,7 +45,7 @@ namespace QuizEngine.Services
         {
             if (string.IsNullOrWhiteSpace(filePath)) return false;
             string ext = Path.GetExtension(filePath).ToLowerInvariant();
-            return ext is ".quiz" or ".json" or ".qez" or ".zip" or ".csv" or ".tsv";
+            return ext is ".quiz" or ".json" or ".qez" or ".zip" or ".csv" or ".tsv" or ".xlsx";
         }
 
         public static bool IsArchiveExtension(string? filePath)
@@ -60,6 +60,13 @@ namespace QuizEngine.Services
             if (string.IsNullOrWhiteSpace(filePath)) return false;
             string ext = Path.GetExtension(filePath).ToLowerInvariant();
             return ext is ".csv" or ".tsv";
+        }
+
+        public static bool IsXlsxExtension(string? filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath)) return false;
+            string ext = Path.GetExtension(filePath).ToLowerInvariant();
+            return ext is ".xlsx";
         }
 
         public static bool AreFileAssociationsRegistered()

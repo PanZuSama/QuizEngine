@@ -1,0 +1,473 @@
+<UserControl x:Class="QuizEngine.Views.Controls.LiveActionDockPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:QuizEngine.Helpers">
+    <!-- ===== SCHWEBENDES UNTERES LIVE-REGIE-DOCK (OHNE SCROLLEN · BEI AKTIVER FRAGE) ===== -->
+    <Border BorderThickness="1.5" CornerRadius="15" ClipToBounds="True">
+        <Border.Background>
+            <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="drawer">
+                <Binding Path="Design.CardSurfaceHex" />
+                <Binding Path="Design.CardOpacity" />
+            </MultiBinding>
+        </Border.Background>
+        <Border.BorderBrush>
+            <MultiBinding Converter="{StaticResource DesignPanelBorder}" ConverterParameter="bright">
+                <Binding Path="Design.PrimaryAccentHex" />
+                <Binding Path="Design.CardSurfaceHex" />
+            </MultiBinding>
+        </Border.BorderBrush>
+        <Grid>
+            <Border Height="3" VerticalAlignment="Top">
+                <Border.Background>
+                    <MultiBinding Converter="{StaticResource DesignAccentGrad}">
+                        <Binding Path="Design.PrimaryAccentHex" />
+                        <Binding Path="Design.SecondaryAccentHex" />
+                    </MultiBinding>
+                </Border.Background>
+            </Border>
+
+            <Grid Margin="14,12,14,11">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="0.95*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- SPALTE 1: AKTIVE FRAGE & SPOILERFREIE HOST-LÖSUNG -->
+                <StackPanel Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                    <DockPanel Margin="0,0,0,6">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{loc:Loc Live.Title}" FontSize="11" FontWeight="ExtraBold"
+                                       Foreground="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToReadableBrush}}"
+                                       VerticalAlignment="Center" />
+                            <Border Background="#2B1F47" BorderBrush="{StaticResource Brush.AccentSecondary}" BorderThickness="1" CornerRadius="6" Padding="7,1.5" Margin="8,0,0,0"
+                                    Visibility="{Binding ActiveQuestion.IsSpecialQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                <TextBlock Text="{Binding ActiveQuestion.SpecialSummary, StringFormat=★ {0}}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource Brush.WarningBright}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding ActiveQuestion.EffectivePointsBadge, FallbackValue=–}"
+                                   FontSize="13.5" FontWeight="Black" Foreground="#FACC15" VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <Border Background="#0D192E" BorderBrush="#233E6B" BorderThickness="1" CornerRadius="8" Padding="9,5" Margin="0,0,0,6"
+                            Visibility="{Binding ActiveQuestion.HasQuestionPrompt, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                        <TextBlock Text="{Binding ActiveQuestion.QuestionPromptText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSoft}"
+                                   TextWrapping="Wrap" MaxHeight="44" TextTrimming="CharacterEllipsis" />
+                    </Border>
+
+                    <Border Background="#21180A" BorderBrush="#B45309" BorderThickness="1.2" CornerRadius="10" ClipToBounds="True">
+                        <Grid>
+                            <Border Width="4" HorizontalAlignment="Left" Background="{StaticResource Brush.Warning}" />
+                            <StackPanel Margin="12,7,10,7">
+                                <DockPanel>
+                                    <TextBlock Text="{loc:Loc Live.HostAnswer}" FontSize="9.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.Warning}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ActiveQuestion.CorrectOptionLetter, StringFormat=✔ Option {0}}"
+                                               FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.SuccessLight}"
+                                               Visibility="{Binding ActiveQuestion.HasMultipleChoiceOptions, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding ActiveQuestion.AnswerTitle, FallbackValue=–}" FontSize="15.5" FontWeight="Black"
+                                           Foreground="#FEF3C7" TextWrapping="Wrap" Margin="0,1,0,0" />
+                                <TextBlock Text="{Binding ActiveQuestion.AnswerSubtitle}" FontSize="11.5" Foreground="{StaticResource Brush.TextSecondary}"
+                                           TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding ActiveQuestion.AnswerSubtitle, Converter={StaticResource StringNotEmptyToVis}}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <!-- SPALTE 2: KONTEXT-STEUERUNG (MEDIA-PLAYER / BILD-TIPPS / TIMER / ONE-SHOT) -->
+                <StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
+                    <!-- Live-Timer-Bar -->
+                    <Border Background="#0B1628" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1" CornerRadius="8" Padding="9,5" Margin="0,0,0,6"
+                            Visibility="{Binding StreamVM.IsAnswerTimerVisible, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="{Binding StreamVM.AnswerTimerFormatted, StringFormat=⏱ {0}}"
+                                       FontSize="15" FontWeight="Black" Foreground="{StaticResource Brush.AccentLight}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="{Binding AnswerTimerToggleLabel}" Command="{Binding ToggleAnswerTimerCommand}"
+                                        Style="{StaticResource MiniActionButton}" Padding="9,4" Margin="0,0,4,0" ToolTip="Shortcut: T" />
+                                <Button Content="↺" Command="{Binding ResetAnswerTimerCommand}"
+                                        Style="{StaticResource MiniActionButton}" Padding="8,4" ToolTip="{loc:Loc Board.Live.TimerResetTip}" />
+                            </StackPanel>
+                            <Border />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Countdown / One-Shot Hinweis -->
+                    <Border Background="#2D1F0A" BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1" CornerRadius="7" Padding="8,4" Margin="0,0,0,6"
+                            Visibility="{Binding IsAudioCountdownActive, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding CountdownStatusText}" FontSize="11.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.WarningBright}" TextAlignment="Center" />
+                    </Border>
+                    <Border Background="#2D190C" BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1" CornerRadius="7" Padding="8,4" Margin="0,0,0,6"
+                            Visibility="{Binding IsOneShotReplayBlocked, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="{loc:Loc Live.UnlockOneShot}" Command="{Binding ForceUnlockOneShotCommand}"
+                                    Style="{StaticResource MiniActionButton}" Padding="7,2" Margin="6,0,0,0" />
+                            <TextBlock Text="{loc:Loc Live.OneShotLocked}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.WarningLight}" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Interaktive Multiple-Choice Einlogg-Karten (1. Klick = TV-Gold Highlight · Falsch bei Steal = Ausgrauen) -->
+                    <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#2A4473" BorderThickness="1.1" CornerRadius="10" Padding="9,7" Margin="0,0,0,6"
+                            Visibility="{Binding ShowLiveMultipleChoicePanel, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="{loc:Loc Live.McHeader}" FontSize="9.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentSoft}" VerticalAlignment="Center" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedMcHostHint}" FontSize="10" FontWeight="ExtraBold" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource Brush.TextSubtle}" />
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding HasSelectedMultipleChoice}" Value="True" />
+                                                        <Condition Binding="{Binding IsSelectedMcCorrect}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Foreground" Value="{StaticResource Brush.SuccessLight}" />
+                                                </MultiDataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding HasSelectedMultipleChoice}" Value="True" />
+                                                        <Condition Binding="{Binding IsSelectedMcCorrect}" Value="False" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Foreground" Value="{StaticResource Brush.DangerLight}" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DockPanel>
+
+                            <UniformGrid Columns="2">
+                                <!-- Option A -->
+                                <Button Command="{Binding SelectMultipleChoiceOptionCommand}" CommandParameter="0"
+                                        IsEnabled="{Binding StreamVM.IsOptionAAvailable}"
+                                        Visibility="{Binding StreamVM.ActiveOptionA, Converter={StaticResource StringNotEmptyToVis}}"
+                                        Style="{StaticResource DrawerMenuItemButton}" Padding="7,5" Margin="0,0,4,4"
+                                        ToolTip="{loc:Loc Board.Live.McLockATip}">
+                                    <Button.Background>
+                                        <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="0:bg">
+                                            <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                            <Binding Path="IsRevealPhase" />
+                                            <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                            <Binding Path="StreamVM.IsOptionAEliminated" />
+                                        </MultiBinding>
+                                    </Button.Background>
+                                    <Button.BorderBrush>
+                                        <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="0:border">
+                                            <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                            <Binding Path="IsRevealPhase" />
+                                            <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                            <Binding Path="StreamVM.IsOptionAEliminated" />
+                                        </MultiBinding>
+                                    </Button.BorderBrush>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Left" Background="#1D4ED8" CornerRadius="5" Width="20" Height="20" Margin="0,0,7,0">
+                                            <TextBlock Text="A" FontSize="11" FontWeight="Black" Foreground="{StaticResource Brush.White}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <TextBlock Text="{Binding StreamVM.ActiveOptionA}" FontSize="11.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                            <TextBlock.Foreground>
+                                                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="0:fg">
+                                                    <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                                    <Binding Path="IsRevealPhase" />
+                                                    <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                                    <Binding Path="StreamVM.IsOptionAEliminated" />
+                                                </MultiBinding>
+                                            </TextBlock.Foreground>
+                                        </TextBlock>
+                                    </DockPanel>
+                                </Button>
+
+                                <!-- Option B -->
+                                <Button Command="{Binding SelectMultipleChoiceOptionCommand}" CommandParameter="1"
+                                        IsEnabled="{Binding StreamVM.IsOptionBAvailable}"
+                                        Visibility="{Binding StreamVM.ActiveOptionB, Converter={StaticResource StringNotEmptyToVis}}"
+                                        Style="{StaticResource DrawerMenuItemButton}" Padding="7,5" Margin="4,0,0,4"
+                                        ToolTip="{loc:Loc Board.Live.McLockBTip}">
+                                    <Button.Background>
+                                        <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="1:bg">
+                                            <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                            <Binding Path="IsRevealPhase" />
+                                            <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                            <Binding Path="StreamVM.IsOptionBEliminated" />
+                                        </MultiBinding>
+                                    </Button.Background>
+                                    <Button.BorderBrush>
+                                        <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="1:border">
+                                            <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                            <Binding Path="IsRevealPhase" />
+                                            <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                            <Binding Path="StreamVM.IsOptionBEliminated" />
+                                        </MultiBinding>
+                                    </Button.BorderBrush>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Left" Background="#7C3AED" CornerRadius="5" Width="20" Height="20" Margin="0,0,7,0">
+                                            <TextBlock Text="B" FontSize="11" FontWeight="Black" Foreground="{StaticResource Brush.White}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <TextBlock Text="{Binding StreamVM.ActiveOptionB}" FontSize="11.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                            <TextBlock.Foreground>
+                                                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="1:fg">
+                                                    <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                                    <Binding Path="IsRevealPhase" />
+                                                    <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                                    <Binding Path="StreamVM.IsOptionBEliminated" />
+                                                </MultiBinding>
+                                            </TextBlock.Foreground>
+                                        </TextBlock>
+                                    </DockPanel>
+                                </Button>
+
+                                <!-- Option C -->
+                                <Button Command="{Binding SelectMultipleChoiceOptionCommand}" CommandParameter="2"
+                                        IsEnabled="{Binding StreamVM.IsOptionCAvailable}"
+                                        Visibility="{Binding StreamVM.ActiveOptionC, Converter={StaticResource StringNotEmptyToVis}}"
+                                        Style="{StaticResource DrawerMenuItemButton}" Padding="7,5" Margin="0,0,4,0"
+                                        ToolTip="{loc:Loc Board.Live.McLockCTip}">
+                                    <Button.Background>
+                                        <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="2:bg">
+                                            <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                            <Binding Path="IsRevealPhase" />
+                                            <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                            <Binding Path="StreamVM.IsOptionCEliminated" />
+                                        </MultiBinding>
+                                    </Button.Background>
+                                    <Button.BorderBrush>
+                                        <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="2:border">
+                                            <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                            <Binding Path="IsRevealPhase" />
+                                            <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                            <Binding Path="StreamVM.IsOptionCEliminated" />
+                                        </MultiBinding>
+                                    </Button.BorderBrush>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Left" Background="#0E7490" CornerRadius="5" Width="20" Height="20" Margin="0,0,7,0">
+                                            <TextBlock Text="C" FontSize="11" FontWeight="Black" Foreground="{StaticResource Brush.White}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <TextBlock Text="{Binding StreamVM.ActiveOptionC}" FontSize="11.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                            <TextBlock.Foreground>
+                                                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="2:fg">
+                                                    <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                                    <Binding Path="IsRevealPhase" />
+                                                    <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                                    <Binding Path="StreamVM.IsOptionCEliminated" />
+                                                </MultiBinding>
+                                            </TextBlock.Foreground>
+                                        </TextBlock>
+                                    </DockPanel>
+                                </Button>
+
+                                <!-- Option D -->
+                                <Button Command="{Binding SelectMultipleChoiceOptionCommand}" CommandParameter="3"
+                                        IsEnabled="{Binding StreamVM.IsOptionDAvailable}"
+                                        Visibility="{Binding StreamVM.ActiveOptionD, Converter={StaticResource StringNotEmptyToVis}}"
+                                        Style="{StaticResource DrawerMenuItemButton}" Padding="7,5" Margin="4,0,0,0"
+                                        ToolTip="{loc:Loc Board.Live.McLockDTip}">
+                                    <Button.Background>
+                                        <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="3:bg">
+                                            <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                            <Binding Path="IsRevealPhase" />
+                                            <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                            <Binding Path="StreamVM.IsOptionDEliminated" />
+                                        </MultiBinding>
+                                    </Button.Background>
+                                    <Button.BorderBrush>
+                                        <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="3:border">
+                                            <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                            <Binding Path="IsRevealPhase" />
+                                            <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                            <Binding Path="StreamVM.IsOptionDEliminated" />
+                                        </MultiBinding>
+                                    </Button.BorderBrush>
+                                    <DockPanel>
+                                        <Border DockPanel.Dock="Left" Background="#B45309" CornerRadius="5" Width="20" Height="20" Margin="0,0,7,0">
+                                            <TextBlock Text="D" FontSize="11" FontWeight="Black" Foreground="{StaticResource Brush.White}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <TextBlock Text="{Binding StreamVM.ActiveOptionD}" FontSize="11.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                            <TextBlock.Foreground>
+                                                <MultiBinding Converter="{StaticResource McOptionBrush}" ConverterParameter="3:fg">
+                                                    <Binding Path="StreamVM.ActiveCorrectOptionIndex" />
+                                                    <Binding Path="IsRevealPhase" />
+                                                    <Binding Path="StreamVM.SelectedMultipleChoiceIndex" />
+                                                    <Binding Path="StreamVM.IsOptionDEliminated" />
+                                                </MultiBinding>
+                                            </TextBlock.Foreground>
+                                        </TextBlock>
+                                    </DockPanel>
+                                </Button>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Live Bild-Tipps + WYSIWYG Miniatur -->
+                    <Border Background="#0B1C1B" BorderBrush="{StaticResource Brush.SuccessEmerald}" BorderThickness="1" CornerRadius="10" Padding="9,7" Margin="0,0,0,6"
+                            Visibility="{Binding ShowLiveImageHintControls, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="108" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Height="64" Background="#050811" CornerRadius="7" Margin="0,0,9,0" ClipToBounds="True">
+                                <Border x:Name="LiveHintImageHost" HorizontalAlignment="Center" VerticalAlignment="Stretch" ClipToBounds="True">
+                                    <Image Source="{Binding StreamVM.ActiveQuestionImagePath, Converter={StaticResource PathToImage}, ConverterParameter=320}"
+                                           Stretch="Uniform" RenderTransformOrigin="0.5,0.5">
+                                        <Image.RenderTransform>
+                                            <TransformGroup>
+                                                <ScaleTransform ScaleX="{Binding StreamVM.ActiveImageZoom}" ScaleY="{Binding StreamVM.ActiveImageZoom}" />
+                                                <TranslateTransform>
+                                                    <TranslateTransform.X>
+                                                        <MultiBinding Converter="{StaticResource RelOffsetToPixels}">
+                                                            <Binding Path="StreamVM.ActiveImageOffsetX" />
+                                                            <Binding ElementName="LiveHintImageHost" Path="ActualWidth" />
+                                                            <Binding Path="StreamVM.ActiveImageZoom" />
+                                                        </MultiBinding>
+                                                    </TranslateTransform.X>
+                                                    <TranslateTransform.Y>
+                                                        <MultiBinding Converter="{StaticResource RelOffsetToPixels}">
+                                                            <Binding Path="StreamVM.ActiveImageOffsetY" />
+                                                            <Binding ElementName="LiveHintImageHost" Path="ActualHeight" />
+                                                            <Binding Path="StreamVM.ActiveImageZoom" />
+                                                        </MultiBinding>
+                                                    </TranslateTransform.Y>
+                                                </TranslateTransform>
+                                            </TransformGroup>
+                                        </Image.RenderTransform>
+                                        <Image.Effect>
+                                            <BlurEffect>
+                                                <BlurEffect.Radius>
+                                                    <MultiBinding Converter="{StaticResource RelBlurRadius}">
+                                                        <Binding Path="StreamVM.ActiveImageBlurRadius" />
+                                                        <Binding ElementName="LiveHintImageHost" Path="ActualWidth" />
+                                                    </MultiBinding>
+                                                </BlurEffect.Radius>
+                                            </BlurEffect>
+                                        </Image.Effect>
+                                    </Image>
+                                </Border>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding StreamVM.LiveImageStatusText}" FontSize="10.5" FontWeight="Bold" Foreground="#A7F3D0" Margin="0,0,0,6" />
+                                <UniformGrid Columns="2">
+                                    <Button Content="{loc:Loc Live.Sharpen}" Command="{Binding LiveReduceImageBlurCommand}" Style="{StaticResource MiniActionButton}" Padding="5,6" Margin="0,0,3,0" />
+                                    <Button Content="{loc:Loc Live.ZoomOut}" Command="{Binding LiveZoomOutImageCommand}" Style="{StaticResource MiniActionButton}" Padding="5,6" Margin="3,0,0,0" />
+                                </UniformGrid>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Kompakter Media-Player (Frage-Audio / Frage-Video / Auflösungs-Audio / Auflösungs-Video) -->
+                    <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="10" Padding="10,7"
+                            Visibility="{Binding ShowLiveMediaPlayer, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,2">
+                                <TextBlock Text="MEDIA (AUDIO / VIDEO)" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource Brush.TextMuted}" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding AudioTimeFormatted}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" />
+                            </DockPanel>
+                            <Slider Minimum="0" Maximum="{Binding AudioDurationSeconds}" Value="{Binding AudioPositionSeconds}" Margin="0,0,0,4" />
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding AudioPeakPercent, Mode=OneWay}" Height="4" Margin="0,0,0,7">
+                                <ProgressBar.Template>
+                                    <ControlTemplate TargetType="ProgressBar">
+                                        <Grid>
+                                            <Border x:Name="PART_Track" Background="#172033" CornerRadius="2" />
+                                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="2" Background="{StaticResource BrandTitleGradient}" />
+                                        </Grid>
+                                    </ControlTemplate>
+                                </ProgressBar.Template>
+                            </ProgressBar>
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                    <Button Content="{Binding PlayPauseLabel}" Command="{Binding PlayPauseAudioCommand}" Style="{StaticResource MiniActionButton}" Padding="10,5" Margin="0,0,4,0" />
+                                    <Button Content="↻ (R)" Command="{Binding ReplayAudioCommand}" Style="{StaticResource MiniActionButton}" Padding="9,5" Margin="0,0,4,0" />
+                                    <Button Content="⏹" Command="{Binding StopAudioCommand}" Style="{StaticResource MiniActionButton}" Padding="9,5" Margin="0,0,10,0" />
+                                </StackPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding AudioVolumePercent, StringFormat={}{0}%}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" Width="32" TextAlignment="Right" VerticalAlignment="Center" Margin="5,0,0,0" />
+                                <Slider Minimum="0" Maximum="1" Value="{Binding AudioVolume}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- SPALTE 3: WERTUNG, ECHTER BUZZER/STEAL & SHOW-FLOW -->
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <UniformGrid Columns="2" Margin="0,0,0,6">
+                        <Button Content="{Binding AnswerCorrectButtonLabel}" Command="{Binding AnswerCorrectCommand}" Style="{StaticResource SuccessButton}" Padding="8,9" FontWeight="Bold" Margin="0,0,4,0" />
+                        <Button Content="{Binding AnswerWrongButtonLabel}" Command="{Binding AnswerWrongCommand}" Style="{StaticResource DangerButton}" Padding="8,9" FontWeight="Bold" Margin="4,0,0,0" />
+                    </UniformGrid>
+
+                    <!-- Buzzer / Spoilerfreier Steal (WIRD STRIKT NUR ANGEZEIGT, WENN AKTIVIERT / AKTIV!) -->
+                    <Border Background="#131B32" BorderBrush="#8B5CF6" BorderThickness="1.2" CornerRadius="9" Padding="8,6" Margin="0,0,0,6"
+                            Visibility="{Binding ShowStealOrBuzzerPanel, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,5">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="{loc:Loc Live.BuzzerFree}" Command="{Binding ResetBuzzerCommand}"
+                                            Style="{StaticResource MiniActionButton}" Padding="6,2" Margin="0,0,4,0" />
+                                    <Button Content="{Binding BuzzerArmToggleLabel}" Command="{Binding ToggleBuzzerArmCommand}"
+                                            Style="{StaticResource MiniActionButton}" Padding="6,2" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding BuzzerDockHeadline}" FontSize="9.5" FontWeight="ExtraBold" Foreground="#DDD6FE" VerticalAlignment="Center" />
+                            </DockPanel>
+
+                            <!-- Ausgelöster Buzzer-Gewinner + Millisekunden-Warteschlange -->
+                            <Border Background="#1E1438" BorderBrush="{Binding ActiveBuzzerWinner.TeamColorHex, Converter={StaticResource HexToBrush}, FallbackValue=#38BDF8}"
+                                    BorderThickness="1.3" CornerRadius="7" Padding="8,5" Margin="0,0,0,5"
+                                    Visibility="{Binding HasBuzzerWinner, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding BuzzerWinnerSummary}" FontSize="12" FontWeight="Black" Foreground="{StaticResource Brush.TextPrimary}" />
+                                    <ItemsControl ItemsSource="{Binding BuzzerQueue}" Margin="0,3,0,0">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#0C1324" BorderBrush="#334569" BorderThickness="1" CornerRadius="5" Padding="5,1" Margin="0,2,4,0">
+                                                    <TextBlock Text="{Binding DisplayLabel}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSecondary}" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Direkt-Vergabe / Manuelle Team-Auswahl (nur berechtigte Teams!) -->
+                            <ItemsControl ItemsSource="{Binding EligibleStealTeams}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding DataContext.AwardTeamDirectlyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding}"
+                                                Background="{Binding ColorHex, Converter={StaticResource HexToTintBrush}, ConverterParameter=0.22}"
+                                                BorderBrush="{Binding ColorHex, Converter={StaticResource HexToBrush}}"
+                                                Style="{StaticResource MiniActionButton}" Padding="8,4" Margin="0,0,4,3"
+                                                ToolTip="{loc:Loc Board.Live.StealAwardTip}">
+                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" Content="{loc:Loc Live.Cancel}" Command="{Binding CancelQuestionCommand}" Style="{StaticResource CleanButton}" Padding="8,8" FontSize="11.5" Margin="0,0,4,0" AutomationProperties.Name="Aktive Frage abbrechen" />
+                        <Button Grid.Column="1" Content="{loc:Loc Live.RevealBtn}" Command="{Binding RevealWithoutWinnerCommand}" Style="{StaticResource AmberButton}" Padding="8,8" FontSize="11.5" FontWeight="Bold" Margin="4,0,0,0"
+                                AutomationProperties.Name="Ohne Gewinner auflösen"
+                                Visibility="{Binding ShowStealOrBuzzerPanel, Converter={StaticResource BoolToVis}}" />
+                        <Button Grid.Column="1" Content="{loc:Loc Live.NextBtn}" Command="{Binding ReturnToBoardCommand}" Style="{StaticResource PrimaryButton}" Padding="8,8" FontSize="11.5" FontWeight="Bold" Margin="4,0,0,0"
+                                AutomationProperties.Name="Zurück zum Spielfeld"
+                                Visibility="{Binding ShowStealOrBuzzerPanel, Converter={StaticResource InverseBoolToVis}}" />
+                    </Grid>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

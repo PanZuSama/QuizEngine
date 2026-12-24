@@ -143,6 +143,7 @@ namespace QuizEngine.ViewModels
                 int dev = value?.DeviceNumber ?? -1;
                 _audio.OutputDeviceNumber = dev;
                 _sfx.OutputDeviceNumber = dev;
+                StreamVM.StreamAudioOutputDeviceNumber = dev;
                 _userSettings.StreamOutputDeviceNumber = dev;
                 _settingsService.Save(_userSettings);
                 OnPropertyChanged();
@@ -495,6 +496,7 @@ namespace QuizEngine.ViewModels
                                          ?? AvailableOutputDevices.FirstOrDefault();
             _audio.OutputDeviceNumber = _selectedStreamOutputDevice?.DeviceNumber ?? -1;
             _sfx.OutputDeviceNumber = _audio.OutputDeviceNumber;
+            StreamVM.StreamAudioOutputDeviceNumber = _audio.OutputDeviceNumber;
 
             LiveShow = new LiveShowController(
                 _engine,

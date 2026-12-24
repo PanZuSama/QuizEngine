@@ -48,9 +48,18 @@ namespace QuizEngine.ViewModels
         [ObservableProperty]
         private bool _isQuizCheckPreStartMode;
 
+        // U4: Editor Board-Filter, Tabellen-Quick-Editor & Medien-Bibliothek
+        private EditorWorkspaceViewMode _workspaceViewMode = EditorWorkspaceViewMode.Board;
+        private EditorTileFilterMode _editorFilterMode = EditorTileFilterMode.All;
+        private string _editorFilterQuery = string.Empty;
+        private int _bulkTimerSeconds = 30;
+        private EditableTileRow? _selectedTableRow;
+
         public EditorHistoryService EditorHistory { get; } = new();
         public TileEditorViewModel TileEditor { get; }
         public ObservableCollection<QuizCheckIssue> QuizCheckIssues { get; } = [];
+        public ObservableCollection<EditableTileRow> FilteredTableRows { get; } = [];
+        public ObservableCollection<MediaLibraryEntry> MediaLibraryItems { get; } = [];
         public IReadOnlyList<IQuestionKindPlugin> AvailableQuestionKinds => QuestionKindRegistry.All;
 
         private QuizPackage Package => _store.Package;
@@ -62,6 +71,92 @@ namespace QuizEngine.ViewModels
         public bool IsInspectorTabMedia => TileInspectorTab == 0;
         public bool IsInspectorTabRules => TileInspectorTab == 1;
         public bool CanMoveCategories => !IsQuestionOrRevealPhase;
+
+        // ===== U4: EDITOR-ANSICHTEN (BOARD / TABELLE / MEDIEN), FILTER & BULK-AKTIONEN =====
+        public EditorWorkspaceViewMode WorkspaceViewMode
+        {
+            get => _workspaceViewMode;
+            set
+            {
+                if (_workspaceViewMode == value) return;
+                _workspaceViewMode = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsBoardViewActive));
+                OnPropertyChanged(nameof(IsTableViewActive));
+                OnPropertyChanged(nameof(IsMediaLibraryViewActive));
+                RefreshEditorWorkspace();
+            }
+        }
+
+        public bool IsBoardViewActive => !_store.IsEditorMode || WorkspaceViewMode == EditorWorkspaceViewMode.Board;
+        public bool IsTableViewActive => _store.IsEditorMode && WorkspaceViewMode == EditorWorkspaceViewMode.Table;
+        public bool IsMediaLibraryViewActive => _store.IsEditorMode && WorkspaceViewMode == EditorWorkspaceViewMode.MediaLibrary;
+
+        public EditorTileFilterMode EditorFilterMode
+        {
+            get => _editorFilterMode;
+            set
+            {
+                if (_editorFilterMode == value) return;
+                _editorFilterMode = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasActiveEditorFilter));
+                RefreshEditorWorkspace();
+            }
+        }
+
+        public string EditorFilterQuery
+        {
+            get => _editorFilterQuery;
+            set
+            {
+                string next = value ?? string.Empty;
+                if (_editorFilterQuery == next) return;
+                _editorFilterQuery = next;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasActiveEditorFilter));
+                RefreshEditorWorkspace();
+            }
+        }
+
+        public bool HasActiveEditorFilter => !string.IsNullOrWhiteSpace(EditorFilterQuery) || EditorFilterMode != EditorTileFilterMode.All;
+
+        public int BulkTimerSeconds
+        {
+            get => _bulkTimerSeconds;
+            set { _bulkTimerSeconds = Math.Clamp(value, 0, 300); OnPropertyChanged(); }
+        }
+
+        public EditableTileRow? SelectedTableRow
+        {
+            get => _selectedTableRow;
+            set
+            {
+                if (ReferenceEquals(_selectedTableRow, value)) return;
+                _selectedTableRow = value;
+                OnPropertyChanged();
+                if (value?.Tile != null)
+                {
+                    SelectedTile = value.Tile;
+                    IsTileInspectorOpen = true;
+                }
+            }
+        }
+
+        public int BulkSelectedCount => FilteredTableRows.Count(r => r.IsSelectedForBulk);
+        public bool HasBulkSelection => BulkSelectedCount > 0;
+        public string BulkSelectionSummary => BulkSelectedCount == 0
+            ? LocalizationService.T("Keine Zeilen markiert", "No rows selected")
+            : LocalizationService.T($"{BulkSelectedCount} Kacheln markiert", $"{BulkSelectedCount} tiles selected");
+
+        public string EditorFilterSummary => LocalizationService.T(
+            $"{FilteredTableRows.Count} / {TotalTilesCount} Kacheln",
+            $"{FilteredTableRows.Count} / {TotalTilesCount} tiles");
+
+        public bool HasMediaLibraryItems => MediaLibraryItems.Count > 0;
+        public string MediaLibrarySummary => LocalizationService.T(
+            $"{MediaLibraryItems.Count} eindeutige Medien im Quiz · Klick weist der gewählten Kachel zu",
+            $"{MediaLibraryItems.Count} unique media files in quiz · Click to assign to selected tile");
 
         public QuizFormat SelectedFormat
         {
@@ -346,6 +441,17 @@ namespace QuizEngine.ViewModels
         public ICommand RedoCommand { get; }
         public ICommand BrowseStreamLogoCommand { get; }
         public ICommand ClearStreamLogoCommand { get; }
+        public ICommand SetWorkspaceViewModeCommand { get; }
+        public ICommand SetEditorFilterModeCommand { get; }
+        public ICommand ClearEditorFilterCommand { get; }
+        public ICommand SelectAllTableRowsCommand { get; }
+        public ICommand ClearBulkSelectionCommand { get; }
+        public ICommand BulkSetTimerCommand { get; }
+        public ICommand BulkToggleSpecialCommand { get; }
+        public ICommand BulkClearTilesCommand { get; }
+        public ICommand RefreshMediaLibraryCommand { get; }
+        public ICommand AssignMediaFromLibraryCommand { get; }
+        public ICommand AssignMediaAsRevealFromLibraryCommand { get; }
 
         public BoardEditorViewModel(
             QuizSessionStore store,
@@ -467,6 +573,43 @@ namespace QuizEngine.ViewModels
             BrowseStreamLogoCommand = new RelayCommand(_ => BrowseStreamLogo());
             ClearStreamLogoCommand = new RelayCommand(_ => ClearStreamLogo(), _ => Package.Design.HasStreamLogo);
 
+            // U4: Board-Filter, Tabellen-Quick-Editor & Medien-Bibliothek
+            SetWorkspaceViewModeCommand = new RelayCommand(p =>
+            {
+                if (p != null && Enum.TryParse<EditorWorkspaceViewMode>(p.ToString(), true, out var mode))
+                    WorkspaceViewMode = mode;
+            });
+            SetEditorFilterModeCommand = new RelayCommand(p =>
+            {
+                if (p != null && Enum.TryParse<EditorTileFilterMode>(p.ToString(), true, out var filter))
+                    EditorFilterMode = filter;
+            });
+            ClearEditorFilterCommand = new RelayCommand(_ =>
+            {
+                _editorFilterQuery = string.Empty;
+                _editorFilterMode = EditorTileFilterMode.All;
+                OnPropertyChanged(nameof(EditorFilterQuery));
+                OnPropertyChanged(nameof(EditorFilterMode));
+                OnPropertyChanged(nameof(HasActiveEditorFilter));
+                RefreshEditorWorkspace();
+            }, _ => HasActiveEditorFilter);
+            SelectAllTableRowsCommand = new RelayCommand(_ =>
+            {
+                foreach (var row in FilteredTableRows) row.IsSelectedForBulk = true;
+                NotifyBulkSelectionChanged();
+            }, _ => FilteredTableRows.Count > 0);
+            ClearBulkSelectionCommand = new RelayCommand(_ =>
+            {
+                foreach (var row in FilteredTableRows) row.IsSelectedForBulk = false;
+                NotifyBulkSelectionChanged();
+            }, _ => HasBulkSelection);
+            BulkSetTimerCommand = new RelayCommand(_ => ApplyBulkTimer(), _ => HasBulkSelection);
+            BulkToggleSpecialCommand = new RelayCommand(_ => ApplyBulkToggleSpecial(), _ => HasBulkSelection);
+            BulkClearTilesCommand = new RelayCommand(_ => ApplyBulkClearTiles(), _ => HasBulkSelection);
+            RefreshMediaLibraryCommand = new RelayCommand(_ => RebuildMediaLibrary());
+            AssignMediaFromLibraryCommand = new RelayCommand(p => AssignMediaFromLibrary(p as MediaLibraryEntry, asReveal: false), p => p is MediaLibraryEntry && SelectedTile != null);
+            AssignMediaAsRevealFromLibraryCommand = new RelayCommand(p => AssignMediaFromLibrary(p as MediaLibraryEntry, asReveal: true), p => p is MediaLibraryEntry && SelectedTile != null);
+
             _store.PropertyChanged += OnStorePropertyChanged;
 
             _messenger.Register<BoardEditorViewModel, PackageLoadedMessage>(this, static (r, _) => r.OnPackageLoaded());
@@ -494,7 +637,18 @@ namespace QuizEngine.ViewModels
         {
             if (e.PropertyName == nameof(QuizSessionStore.IsEditorMode))
             {
+                if (!_store.IsEditorMode)
+                {
+                    foreach (var t in Package.AllTiles) t.IsEditorFilteredOut = false;
+                }
+                else
+                {
+                    RefreshEditorWorkspace();
+                }
                 OnPropertyChanged(nameof(ShowDockedTileInspector));
+                OnPropertyChanged(nameof(IsBoardViewActive));
+                OnPropertyChanged(nameof(IsTableViewActive));
+                OnPropertyChanged(nameof(IsMediaLibraryViewActive));
                 OnPropertyChanged(nameof(PreviewAudioButtonLabel));
                 NotifyUndoRedoStateChanged();
             }
@@ -502,6 +656,7 @@ namespace QuizEngine.ViewModels
             {
                 OnPropertyChanged(nameof(SelectedFormat));
                 NotifyPackageMetadataChanged();
+                RefreshEditorWorkspace();
             }
         }
 
@@ -510,6 +665,7 @@ namespace QuizEngine.ViewModels
             EditorHistory.Clear();
             SelectedTile = Package.AllTiles.FirstOrDefault();
             NotifyPackageMetadataChanged();
+            RefreshEditorWorkspace();
             NotifyUndoRedoStateChanged();
         }
 
@@ -827,6 +983,200 @@ namespace QuizEngine.ViewModels
             NotifyStatus("Stream-Logo entfernt.");
         }
 
+        // ===== U4: FILTER, TABELLEN-BULK-AKTIONEN & MEDIEN-BIBLIOTHEK =====
+        public bool MatchesEditorFilter(QuizCategory category, QuestionTile tile)
+        {
+            bool modeOk = EditorFilterMode switch
+            {
+                EditorTileFilterMode.Incomplete => !tile.EvaluateReadiness(SelectedFormat).IsReady,
+                EditorTileFilterMode.Special => tile.IsSpecialQuestion,
+                EditorTileFilterMode.MultipleChoice => tile.HasMultipleChoiceOptions,
+                _ => true
+            };
+            if (!modeOk) return false;
+
+            string q = EditorFilterQuery?.Trim() ?? string.Empty;
+            if (string.IsNullOrEmpty(q)) return true;
+
+            return category.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || tile.QuestionPromptText.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || tile.AnswerTitle.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || tile.AnswerSubtitle.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || tile.OptionA.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || tile.OptionB.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || tile.OptionC.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || tile.OptionD.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || tile.AudioFileName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || tile.RevealVideoFileName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || tile.QuestionImageFileName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || tile.Points.ToString(System.Globalization.CultureInfo.InvariantCulture).Contains(q, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public void RefreshEditorWorkspace()
+        {
+            var previouslyChecked = new HashSet<QuestionTile>(
+                FilteredTableRows.Where(r => r.IsSelectedForBulk).Select(r => r.Tile));
+
+            FilteredTableRows.Clear();
+            bool applyDim = _store.IsEditorMode && HasActiveEditorFilter;
+
+            foreach (var cat in Package.Categories)
+            {
+                foreach (var tile in cat.Questions)
+                {
+                    bool matches = MatchesEditorFilter(cat, tile);
+                    tile.IsEditorFilteredOut = applyDim && !matches;
+
+                    if (matches)
+                    {
+                        bool isReady = tile.EvaluateReadiness(SelectedFormat).IsReady;
+                        var row = new EditableTileRow(cat, tile, isReady, NotifyBulkSelectionChanged);
+                        if (previouslyChecked.Contains(tile)) row.IsSelectedForBulk = true;
+                        FilteredTableRows.Add(row);
+                    }
+                }
+            }
+
+            RebuildMediaLibrary();
+            OnPropertyChanged(nameof(EditorFilterSummary));
+            NotifyBulkSelectionChanged();
+        }
+
+        public void RebuildMediaLibrary()
+        {
+            var counts = new Dictionary<string, (string Path, string Kind, int Count)>(StringComparer.OrdinalIgnoreCase);
+
+            void Register(string? path, string kind)
+            {
+                if (string.IsNullOrWhiteSpace(path)) return;
+                string normalized = path.Trim();
+                if (counts.TryGetValue(normalized, out var existing))
+                    counts[normalized] = (existing.Path, existing.Kind, existing.Count + 1);
+                else
+                    counts[normalized] = (normalized, kind, 1);
+            }
+
+            foreach (var tile in Package.AllTiles)
+            {
+                if (tile.HasAudio)
+                    Register(tile.AudioFilePath, QuestionTile.IsVideoExtension(tile.AudioFilePath) ? "Video" : "Audio");
+                if (tile.HasRevealVideo)
+                    Register(tile.RevealVideoFilePath, QuestionTile.IsVideoExtension(tile.RevealVideoFilePath) ? "Video" : "Audio");
+                if (tile.HasQuestionImage)
+                    Register(tile.QuestionImagePath, "Image");
+                if (tile.HasRevealImage)
+                    Register(tile.RevealImagePath, "Image");
+            }
+
+            MediaLibraryItems.Clear();
+            foreach (var entry in counts.Values.OrderBy(v => v.Kind).ThenBy(v => Path.GetFileName(v.Path), StringComparer.OrdinalIgnoreCase))
+            {
+                MediaLibraryItems.Add(new MediaLibraryEntry
+                {
+                    FilePath = entry.Path,
+                    MediaKind = entry.Kind,
+                    UsageCount = entry.Count,
+                    Exists = MediaIndex.Exists(entry.Path)
+                });
+            }
+
+            OnPropertyChanged(nameof(HasMediaLibraryItems));
+            OnPropertyChanged(nameof(MediaLibrarySummary));
+        }
+
+        private void NotifyBulkSelectionChanged()
+        {
+            OnPropertyChanged(nameof(BulkSelectedCount));
+            OnPropertyChanged(nameof(HasBulkSelection));
+            OnPropertyChanged(nameof(BulkSelectionSummary));
+            _dispatcher.InvalidateCommands();
+        }
+
+        public int ApplyBulkTimer()
+        {
+            var targets = FilteredTableRows.Where(r => r.IsSelectedForBulk).Select(r => r.Tile).ToList();
+            if (targets.Count == 0) return 0;
+
+            RecordEditorUndo($"Bulk-Timer ({BulkTimerSeconds}s) für {targets.Count} Kacheln");
+            foreach (var tile in targets) tile.AnswerTimerSeconds = BulkTimerSeconds;
+            _store.MarkDirty();
+            SyncEditorAndMediaUi();
+            NotifyToast(
+                LocalizationService.T($"⏱ Timer ({BulkTimerSeconds}s) auf {targets.Count} Kacheln gesetzt.", $"⏱ Timer ({BulkTimerSeconds}s) applied to {targets.Count} tiles."),
+                ToastKind.Success);
+            return targets.Count;
+        }
+
+        public int ApplyBulkToggleSpecial()
+        {
+            var targets = FilteredTableRows.Where(r => r.IsSelectedForBulk).Select(r => r.Tile).ToList();
+            if (targets.Count == 0) return 0;
+
+            bool targetState = !targets.All(t => t.IsSpecialQuestion);
+            RecordEditorUndo(targetState ? $"Bulk-Sonderfrage an ({targets.Count})" : $"Bulk-Sonderfrage aus ({targets.Count})");
+            foreach (var tile in targets) tile.IsSpecialQuestion = targetState;
+            _store.MarkDirty();
+            SyncEditorAndMediaUi();
+            RefreshEditorWorkspace();
+            NotifyToast(
+                LocalizationService.T(
+                    targetState ? $"★ {targets.Count} Kacheln als Sonderfrage markiert." : $"★ Sonderfrage für {targets.Count} Kacheln entfernt.",
+                    targetState ? $"★ Marked {targets.Count} tiles as special." : $"★ Cleared special flag on {targets.Count} tiles."),
+                ToastKind.Info);
+            return targets.Count;
+        }
+
+        public int ApplyBulkClearTiles()
+        {
+            var targets = FilteredTableRows.Where(r => r.IsSelectedForBulk).Select(r => r.Tile).ToList();
+            if (targets.Count == 0) return 0;
+
+            RecordEditorUndo($"Bulk-Leeren ({targets.Count} Kacheln)");
+            foreach (var tile in targets) tile.ClearContent();
+            Package.ApplyRightmostBonusRule(forceUpdateRightmost: false);
+            _store.MarkDirty();
+            SyncEditorAndMediaUi();
+            RefreshEditorWorkspace();
+            NotifyToast(
+                LocalizationService.T($"🗑 {targets.Count} Kacheln geleert (Punkte behalten).", $"🗑 Cleared {targets.Count} tiles (points preserved)."),
+                ToastKind.Info);
+            return targets.Count;
+        }
+
+        public bool AssignMediaFromLibrary(MediaLibraryEntry? entry, bool asReveal)
+        {
+            if (entry == null || SelectedTile == null || string.IsNullOrWhiteSpace(entry.FilePath)) return false;
+
+            RecordEditorUndo($"Medium „{entry.FileName}“ zuweisen");
+            if (entry.MediaKind == "Image")
+            {
+                if (asReveal) SelectedTile.RevealImagePath = entry.FilePath;
+                else SelectedTile.QuestionImagePath = entry.FilePath;
+            }
+            else
+            {
+                if (asReveal)
+                {
+                    SelectedTile.RevealVideoFilePath = entry.FilePath;
+                }
+                else
+                {
+                    SelectedTile.AudioFilePath = entry.FilePath;
+                    SelectedTile.ShowQuestionVideoVisual = entry.MediaKind == "Video";
+                }
+            }
+
+            _store.MarkDirty();
+            SyncEditorAndMediaUi();
+            RebuildMediaLibrary();
+            NotifyToast(
+                LocalizationService.T(
+                    $"✔ „{entry.FileName}“ der gewählten Kachel ({SelectedTileContextHeader}) zugewiesen.",
+                    $"✔ Assigned \"{entry.FileName}\" to selected tile ({SelectedTileContextHeader})."),
+                ToastKind.Success);
+            return true;
+        }
+
         // ===== GEZIELTE EDITOR-SYNC-METHODEN (L2 / W1) =====
         public void SyncDesignAndBoardPreviewUi()
         {
@@ -914,6 +1264,10 @@ namespace QuizEngine.ViewModels
             OnPropertyChanged(nameof(EditorUndoTooltip));
             OnPropertyChanged(nameof(RedoTooltip));
             OnPropertyChanged(nameof(AvailableQuestionKinds));
+            OnPropertyChanged(nameof(EditorFilterSummary));
+            OnPropertyChanged(nameof(BulkSelectionSummary));
+            OnPropertyChanged(nameof(MediaLibrarySummary));
+            RebuildMediaLibrary();
         }
 
         public void Dispose()

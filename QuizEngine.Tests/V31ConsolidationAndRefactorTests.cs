@@ -38,7 +38,7 @@ namespace QuizEngine.Tests
             int mainHostLines = File.ReadAllLines(mainHostPath).Length;
             Assert.True(mainHostLines < 800, $"MainHostViewModel.cs hat {mainHostLines} Zeilen (Ziel: < 800).");
 
-            var forbidden = new Regex(@"\b(Application\.Current|StudioDialogWindow\.Show|DispatcherTimer|new\s+OpenFileDialog|new\s+SaveFileDialog|new\s+StreamWindow|new\s+MediaTrimmerWindow)\b");
+            var forbidden = new Regex(@"\b(Application\.Current|StudioDialogWindow\.Show|DispatcherTimer|CommandManager\.InvalidateRequerySuggested|Clipboard\.SetText|new\s+OpenFileDialog|new\s+SaveFileDialog|new\s+StreamWindow|new\s+MediaTrimmerWindow)\b");
             var violations = new List<string>();
             foreach (string csFile in Directory.GetFiles(vmDir, "*.cs"))
             {

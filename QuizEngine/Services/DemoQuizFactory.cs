@@ -180,19 +180,19 @@ namespace QuizEngine.Services
             string subtitle,
             int timer = 0,
             bool isDouble = false) => new()
-        {
-            Points = pts,
-            QuestionPromptText = prompt,
-            IsMultipleChoice = true,
-            OptionA = a,
-            OptionB = b,
-            OptionC = c,
-            OptionD = d,
-            CorrectOptionIndex = correctIdx,
-            AnswerTitle = answer,
-            AnswerSubtitle = subtitle,
-            AnswerTimerSeconds = timer,
-            IsDoublePoints = isDouble
-        };
+            {
+                Points = pts,
+                QuestionPromptText = prompt,
+                IsMultipleChoice = true,
+                OptionA = a,
+                OptionB = b,
+                OptionC = c,
+                OptionD = d,
+                CorrectOptionIndex = correctIdx,
+                AnswerTitle = answer,
+                AnswerSubtitle = subtitle,
+                AnswerTimerSeconds = timer,
+                IsDoublePoints = isDouble
+            };
     }
 }

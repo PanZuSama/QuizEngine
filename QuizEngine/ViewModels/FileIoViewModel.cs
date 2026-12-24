@@ -70,6 +70,9 @@ namespace QuizEngine.ViewModels
         public ICommand ImportZipCommand { get; }
         public ICommand ExportCsvCommand { get; }
         public ICommand ImportCsvCommand { get; }
+        public ICommand ExportXlsxCommand { get; }
+        public ICommand ImportXlsxCommand { get; }
+        public ICommand ExportJsonSchemaCommand { get; }
         public ICommand NewQuizCommand { get; }
         public ICommand LoadDemoQuizCommand { get; }
         public ICommand ExportThemePackageCommand { get; }
@@ -117,6 +120,9 @@ namespace QuizEngine.ViewModels
             ImportZipCommand = new RelayCommand(_ => { CloseDrawers(); ImportQuizZip(); });
             ExportCsvCommand = new RelayCommand(_ => { CloseDrawers(); ExportQuizCsv(); });
             ImportCsvCommand = new RelayCommand(_ => { CloseDrawers(); ImportQuizCsv(); });
+            ExportXlsxCommand = new RelayCommand(_ => { CloseDrawers(); ExportQuizXlsx(); });
+            ImportXlsxCommand = new RelayCommand(_ => { CloseDrawers(); ImportQuizXlsx(); });
+            ExportJsonSchemaCommand = new RelayCommand(_ => { CloseDrawers(); ExportJsonSchema(); });
             NewQuizCommand = new RelayCommand(_ => { CloseDrawers(); NewQuiz(); });
             LoadDemoQuizCommand = new RelayCommand(p =>
             {
@@ -603,6 +609,24 @@ namespace QuizEngine.ViewModels
             if (FileAssociationService.IsArchiveExtension(filePath))
                 return ImportArchiveFromPath(filePath);
 
+            if (FileAssociationService.IsXlsxExtension(filePath))
+            {
+                try
+                {
+                    var imported = XlsxQuizService.ImportPackageFromXlsx(filePath, _store.Design);
+                    _store.ReplaceDocument(imported, teams: null, filePath: null, markDirty: true, enterEditorMode: true);
+                    _messenger.Send(new PackageLoadedMessage("XlsxCli", TargetStage: 2, EnterEditorMode: true));
+                    NotifyStatus($"📗 Excel (.xlsx) direkt geöffnet: {Path.GetFileName(filePath)}");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    _store.SuppressDirtyTracking = false;
+                    AppLog.Warn("FileIoVM", $"XLSX-Startdatei '{filePath}' konnte nicht geöffnet werden.", ex);
+                    return false;
+                }
+            }
+
             if (FileAssociationService.IsCsvExtension(filePath))
             {
                 try
@@ -705,6 +729,93 @@ namespace QuizEngine.ViewModels
                 _store.SuppressDirtyTracking = false;
                 AppLog.Warn("FileIoVM", "CSV-Import fehlgeschlagen.", ex);
                 NotifyToast($"CSV-Import fehlgeschlagen: {ex.Message}", ToastKind.Warning, durationSeconds: 6.0);
+            }
+        }
+
+        public void ExportQuizXlsx()
+        {
+            string? target = _dialogService.ShowSaveFileDialog(new FileDialogOptions
+            {
+                Title = LocalizationService.T("Fragen als native Excel-Datei (.xlsx) exportieren", "Export questions as native Excel workbook (.xlsx)"),
+                InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
+                Filter = "Excel-Arbeitsmappe (*.xlsx)|*.xlsx",
+                DefaultExt = ".xlsx",
+                FileName = $"{SanitizeFileName(_store.Package.Title)}.xlsx"
+            });
+            if (string.IsNullOrWhiteSpace(target)) return;
+
+            try
+            {
+                XlsxQuizService.ExportPackageToXlsx(_store.Package, target);
+                NotifyToast(
+                    LocalizationService.T(
+                        $"📗 Excel-Export gespeichert ({_store.Package.AllTiles.Count()} Kacheln): {Path.GetFileName(target)}",
+                        $"📗 Excel workbook saved ({_store.Package.AllTiles.Count()} tiles): {Path.GetFileName(target)}"),
+                    ToastKind.Success,
+                    statusText: $"📗 XLSX-Export gespeichert: {Path.GetFileName(target)}");
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("FileIoVM", "XLSX-Export fehlgeschlagen.", ex);
+                NotifyToast($"Excel-Export fehlgeschlagen: {ex.Message}", ToastKind.Error);
+            }
+        }
+
+        public void ImportQuizXlsx()
+        {
+            if (!ConfirmCanDiscardChanges()) return;
+
+            string? selected = _dialogService.ShowOpenFileDialog(new FileDialogOptions
+            {
+                Title = LocalizationService.T("Fragen aus Excel-Arbeitsmappe (.xlsx) importieren", "Import questions from Excel workbook (.xlsx)"),
+                InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
+                Filter = "Excel-Arbeitsmappe (*.xlsx)|*.xlsx|Alle Dateien (*.*)|*.*"
+            });
+            if (string.IsNullOrWhiteSpace(selected)) return;
+
+            try
+            {
+                _messenger.Send(new StopTransientLiveActivityMessage());
+                var imported = XlsxQuizService.ImportPackageFromXlsx(selected, _store.Design);
+                _store.ReplaceDocument(imported, teams: null, filePath: null, markDirty: true, enterEditorMode: true);
+                _messenger.Send(new PackageLoadedMessage("XlsxImport", TargetStage: 2, EnterEditorMode: true));
+                NotifyToast(
+                    LocalizationService.T(
+                        $"📗 Excel importiert: {_store.Package.Categories.Count} Kategorien, {_store.Package.AllTiles.Count()} Fragen!",
+                        $"📗 Excel imported: {_store.Package.Categories.Count} categories, {_store.Package.AllTiles.Count()} questions!"),
+                    ToastKind.Success);
+            }
+            catch (Exception ex)
+            {
+                _store.SuppressDirtyTracking = false;
+                AppLog.Warn("FileIoVM", "XLSX-Import fehlgeschlagen.", ex);
+                NotifyToast($"Excel-Import fehlgeschlagen: {ex.Message}", ToastKind.Warning, durationSeconds: 6.0);
+            }
+        }
+
+        public void ExportJsonSchema()
+        {
+            string? target = _dialogService.ShowSaveFileDialog(new FileDialogOptions
+            {
+                Title = LocalizationService.T("Offizielles JSON-Schema (v3) exportieren", "Export official JSON Schema (v3)"),
+                InitialDirectory = UserSettingsService.EnsureSavegamesDirectory(),
+                Filter = "JSON Schema (*.json)|*.json",
+                DefaultExt = ".json",
+                FileName = "quiz.schema.json"
+            });
+            if (string.IsNullOrWhiteSpace(target)) return;
+
+            try
+            {
+                QuizSchemaExporter.ExportSchema(target);
+                NotifyToast(
+                    LocalizationService.T($"📐 JSON-Schema gespeichert: {Path.GetFileName(target)}", $"📐 JSON Schema saved: {Path.GetFileName(target)}"),
+                    ToastKind.Success);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("FileIoVM", "JSON-Schema-Export fehlgeschlagen.", ex);
+                NotifyToast($"JSON-Schema-Export fehlgeschlagen: {ex.Message}", ToastKind.Error);
             }
         }
 

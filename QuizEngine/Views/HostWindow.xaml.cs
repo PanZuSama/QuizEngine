@@ -121,6 +121,26 @@ namespace QuizEngine.Views
             bool isShift = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
             bool isAlt = (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt;
 
+            // U9: Globale UI-Skalierung per Strg++ / Strg+- / Strg+0
+            if (isCtrl && e.Key is Key.OemPlus or Key.Add)
+            {
+                vm.Shell.StepUiScale(+1);
+                e.Handled = true;
+                return;
+            }
+            if (isCtrl && e.Key is Key.OemMinus or Key.Subtract)
+            {
+                vm.Shell.StepUiScale(-1);
+                e.Handled = true;
+                return;
+            }
+            if (isCtrl && e.Key is Key.D0 or Key.NumPad0)
+            {
+                vm.Shell.ResetUiScale();
+                e.Handled = true;
+                return;
+            }
+
             // Strg+K öffnet/schließt jederzeit die Befehlspalette (auch aus TextBoxen heraus!)
             if (isCtrl && e.Key == Key.K)
             {

@@ -11,12 +11,14 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
 using QuizEngine.Models.QuestionKinds;
 using QuizEngine.Services;
 using QuizEngine.Services.Abstractions;
+using ToolkitObservableObject = CommunityToolkit.Mvvm.ComponentModel.ObservableObject;
 
 namespace QuizEngine.ViewModels
 {
@@ -31,8 +33,8 @@ namespace QuizEngine.ViewModels
         CommandPalette
     }
 
-    // W1 / W3: Schlanke Shell-Fassade (< 800 Zeilen) ohne WPF-App-Kopplung – orchestriert FileIo, BoardEditor, Live & Sub-VMs
-    public class MainHostViewModel : ObservableObject, IDisposable
+    // W1 / W2 / W3: Schlanke Shell-Fassade (< 800 Zeilen) auf CommunityToolkit.Mvvm – orchestriert FileIo, BoardEditor, Live & Sub-VMs
+    public partial class MainHostViewModel : ToolkitObservableObject, IDisposable
     {
         private readonly UserSettingsService _settingsService = new();
         private readonly UserAppSettings _userSettings;
@@ -45,6 +47,8 @@ namespace QuizEngine.ViewModels
 
         private int _activeStage;
         private StudioOverlayDrawer _activeOverlayDrawer = StudioOverlayDrawer.None;
+
+        [ObservableProperty]
         private string _statusMessage = LocalizationService.T(
             "Bereit – Wähle dein Quiz-Format, gestalte das Design oder lade ein Quiz-Paket.",
             "Ready – choose your quiz format, customize the design, or load a quiz package.");
@@ -63,6 +67,7 @@ namespace QuizEngine.ViewModels
         public EditorHistoryService EditorHistory => BoardEditor.EditorHistory;
         public CommandPaletteViewModel CommandPalette { get; }
         public PlatformIntegrationsViewModel Platform { get; }
+        public ShellExperienceViewModel Shell { get; }
         public LocalizationService L10n => LocalizationService.Instance;
 
         public event Action<StudioOverlayDrawer>? OverlayDrawerChanged;
@@ -115,7 +120,6 @@ namespace QuizEngine.ViewModels
         public bool IsQuizCheckDrawerOpen => ActiveOverlayDrawer == StudioOverlayDrawer.QuizCheck;
         public bool IsCommandPaletteOpen => ActiveOverlayDrawer == StudioOverlayDrawer.CommandPalette;
 
-        public string StatusMessage { get => _statusMessage; set { if (_statusMessage != value) { _statusMessage = value; OnPropertyChanged(); } } }
         public bool CanUndo => IsEditorMode ? BoardEditor.CanEditorUndo : Live.CanLiveUndo;
         public bool CanRedo => BoardEditor.CanRedo;
         public string UndoTooltip => IsEditorMode
@@ -459,7 +463,8 @@ namespace QuizEngine.ViewModels
                 FileIo.ConfirmCanDiscardChanges,
                 () => _store.IsDirty = false,
                 () => ActiveOverlayDrawer = StudioOverlayDrawer.None,
-                _lifecycleCts.Token);
+                _lifecycleCts.Token,
+                _dispatcher);
 
             BuzzerHub = new BuzzerHubViewModel(
                 buzzerServer ?? new BuzzerWebServer(),
@@ -470,7 +475,8 @@ namespace QuizEngine.ViewModels
                 (teamId, playerName, ticks) => Live.LiveShow.TryRegisterBuzz(teamId, playerName, "Web", ticks),
                 a => _dispatcher.BeginInvoke(a),
                 Live.PushBuzzerWebState,
-                _lifecycleCts.Token);
+                _lifecycleCts.Token,
+                _dispatcher);
 
             Live.BuzzerStatePublished += state => { if (BuzzerHub.IsServerRunning) BuzzerHub.PushState(state); };
 
@@ -486,7 +492,17 @@ namespace QuizEngine.ViewModels
                 HandleRemoteApiAction,
                 msg => StatusMessage = msg,
                 (msg, kind) => ShowToast(msg, kind),
-                a => _dispatcher.BeginInvoke(a));
+                a => _dispatcher.BeginInvoke(a),
+                _dialogService,
+                _dispatcher,
+                () => Live.StreamVM.RefreshVideoBackendRouting());
+
+            Shell = new ShellExperienceViewModel(
+                _settingsService, _userSettings, _dialogService, _dispatcher,
+                msg => StatusMessage = msg,
+                () => FileIo.LoadDemoQuiz(DemoQuizPreset.ClassicTriviaShow),
+                () => ActiveOverlayDrawer = StudioOverlayDrawer.AudioShow,
+                () => { if (!BuzzerHub.IsServerRunning) BuzzerHub.ToggleServer(); ActiveOverlayDrawer = StudioOverlayDrawer.AudioShow; });
 
             WirePropertyForwarding();
             WireShellMessages();

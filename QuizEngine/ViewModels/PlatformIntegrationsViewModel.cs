@@ -3,33 +3,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
 using QuizEngine.Services;
+using QuizEngine.Services.Abstractions;
 using QuizEngine.Services.Buzzer;
 using QuizEngine.Services.Video;
+using ToolkitObservableObject = CommunityToolkit.Mvvm.ComponentModel.ObservableObject;
 
 namespace QuizEngine.ViewModels
 {
-    // Bündelt v3.0 Plattform-Integrationen: Hardware/Gamepad-Buzzer (E3), Stream-Deck Remote-API (E4), OBS WebSocket v5 (E5) & Video-Backend (E8)
-    public sealed class PlatformIntegrationsViewModel : ObservableObject, IDisposable
+    // Bündelt v3.0/v3.1 Plattform-Integrationen: Hardware/Gamepad/Serial-Buzzer (E3), Remote-API (E4), OBS WebSocket v5 (E5) & Video-Backend (E8)
+    public sealed partial class PlatformIntegrationsViewModel : ToolkitObservableObject, IDisposable
     {
         private readonly UserSettingsService _settingsService;
         private readonly UserAppSettings _userSettings;
         private readonly Action<string> _setStatus;
         private readonly Action<string, ToastKind> _showToast;
         private readonly Action<Action> _dispatchToUi;
+        private readonly IDialogService _dialogService;
+        private readonly IUiDispatcher _dispatcher;
 
         private readonly BuzzerSourceManager _buzzerSources = new();
         private readonly XInputGamepadBuzzerSource _gamepadSource;
+        private readonly SerialBuzzerSource _serialSource;
         private readonly RemoteControlApiServer _remoteApi = new();
         private readonly ObsWebSocketService _obs = new();
+        private readonly Action? _onVideoBackendChanged;
 
         private bool _enableGamepadBuzzer;
+        private bool _enableSerialBuzzer;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ObsConnectButtonLabel))]
         private bool _isObsConnecting;
 
         public BuzzerSourceManager BuzzerSources => _buzzerSources;
@@ -71,6 +83,100 @@ namespace QuizEngine.ViewModels
         public string GamepadStatusLabel => EnableGamepadBuzzer
             ? LocalizationService.T("🟢 XInput aktiv (Controller 1–4 → Team 1–4)", "🟢 XInput active (Controllers 1–4 → Teams 1–4)")
             : LocalizationService.T("Aus – Xbox/XInput-Controller für lokales Buzzern aktivierbar", "Off – Enable Xbox/XInput controllers for local buzzing");
+
+        // ===== E3: SERIELLER HARDWARE-BUZZER (ARDUINO / ESP32 / COM-PORT) =====
+        public ObservableCollection<string> AvailableSerialPorts { get; } = [];
+        public SerialBuzzerSource SerialBuzzer => _serialSource;
+
+        public string SerialBuzzerPort
+        {
+            get => _userSettings.SerialBuzzerPort;
+            set
+            {
+                string port = string.IsNullOrWhiteSpace(value) ? "COM3" : value.Trim().ToUpperInvariant();
+                if (_userSettings.SerialBuzzerPort == port) return;
+                bool wasActive = EnableSerialBuzzer;
+                if (wasActive) _serialSource.Stop();
+                _userSettings.SerialBuzzerPort = port;
+                _serialSource.PortName = port;
+                _settingsService.Save(_userSettings);
+                if (wasActive && !_serialSource.Start(out string err))
+                {
+                    _enableSerialBuzzer = false;
+                    _userSettings.EnableSerialBuzzer = false;
+                    _settingsService.Save(_userSettings);
+                    _showToast($"Serial-Buzzer auf {port} fehlgeschlagen: {err}", ToastKind.Warning);
+                    OnPropertyChanged(nameof(EnableSerialBuzzer));
+                }
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SerialStatusLabel));
+            }
+        }
+
+        public int SerialBuzzerBaudRate
+        {
+            get => _userSettings.SerialBuzzerBaudRate > 0 ? _userSettings.SerialBuzzerBaudRate : 9600;
+            set
+            {
+                int baud = Math.Clamp(value, 1200, 115200);
+                if (_userSettings.SerialBuzzerBaudRate == baud) return;
+                _userSettings.SerialBuzzerBaudRate = baud;
+                _serialSource.BaudRate = baud;
+                _settingsService.Save(_userSettings);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SerialStatusLabel));
+            }
+        }
+
+        public bool EnableSerialBuzzer
+        {
+            get => _enableSerialBuzzer;
+            set
+            {
+                if (_enableSerialBuzzer == value) return;
+                if (value)
+                {
+                    _serialSource.PortName = SerialBuzzerPort;
+                    _serialSource.BaudRate = SerialBuzzerBaudRate;
+                    if (!_serialSource.Start(out string err))
+                    {
+                        _showToast(err, ToastKind.Warning);
+                        OnPropertyChanged();
+                        return;
+                    }
+                    _enableSerialBuzzer = true;
+                    _showToast($"🔌 Serial-Buzzer aktiv auf {SerialBuzzerPort} ({SerialBuzzerBaudRate} Baud).", ToastKind.Success);
+                }
+                else
+                {
+                    _serialSource.Stop();
+                    _enableSerialBuzzer = false;
+                    _setStatus("Serieller Hardware-Buzzer gestoppt.");
+                }
+
+                _userSettings.EnableSerialBuzzer = _enableSerialBuzzer;
+                _settingsService.Save(_userSettings);
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SerialStatusLabel));
+            }
+        }
+
+        public string SerialStatusLabel => EnableSerialBuzzer
+            ? LocalizationService.T(
+                $"🟢 Aktiv auf {SerialBuzzerPort} ({SerialBuzzerBaudRate} Baud · Protokoll: BUZZ:1..12)",
+                $"🟢 Active on {SerialBuzzerPort} ({SerialBuzzerBaudRate} baud · Protocol: BUZZ:1..12)")
+            : LocalizationService.T(
+                "Aus – Arduino/ESP32 über COM-Port (Zeilen wie BUZZ:1 oder TEAM:2:Name)",
+                "Off – Arduino/ESP32 over COM port (lines like BUZZ:1 or TEAM:2:Name)");
+
+        public void RefreshSerialPorts()
+        {
+            AvailableSerialPorts.Clear();
+            foreach (string port in SerialBuzzerSource.GetAvailablePortNames())
+                AvailableSerialPorts.Add(port);
+            if (!string.IsNullOrWhiteSpace(SerialBuzzerPort) && !AvailableSerialPorts.Contains(SerialBuzzerPort))
+                AvailableSerialPorts.Add(SerialBuzzerPort);
+        }
 
         // ===== E4: STREAM DECK / COMPANION REMOTE-API =====
         public bool IsRemoteApiRunning => _remoteApi.IsRunning;
@@ -154,7 +260,7 @@ namespace QuizEngine.ViewModels
         public string ObsStatusText => string.Equals(_obs.StatusText, "Nicht verbunden", StringComparison.Ordinal)
             ? LocalizationService.T("Nicht verbunden", "Not connected")
             : _obs.StatusText;
-        public string ObsConnectButtonLabel => _isObsConnecting
+        public string ObsConnectButtonLabel => IsObsConnecting
             ? LocalizationService.T("⏳ Verbinde…", "⏳ Connecting…")
             : (IsObsConnected
                 ? LocalizationService.T("⏹ OBS trennen", "⏹ Disconnect OBS")
@@ -163,19 +269,44 @@ namespace QuizEngine.ViewModels
         public void RefreshLocalizedLabels()
         {
             OnPropertyChanged(nameof(GamepadStatusLabel));
+            OnPropertyChanged(nameof(SerialStatusLabel));
             OnPropertyChanged(nameof(RemoteApiButtonLabel));
             OnPropertyChanged(nameof(RemoteApiStatusLabel));
             OnPropertyChanged(nameof(ObsStatusText));
             OnPropertyChanged(nameof(ObsConnectButtonLabel));
+            OnPropertyChanged(nameof(ActiveVideoBackendLabel));
+            OnPropertyChanged(nameof(ActiveVideoBackendNotes));
         }
 
-        // ===== E8: VIDEO-BACKEND =====
+        // ===== B4 / E8: VIDEO-BACKEND & MULTI-DEVICE AUDIO-ROUTING =====
+        public IReadOnlyList<VideoBackendCapabilities> AvailableVideoBackends => VideoBackendRegistry.AvailableBackends;
+
+        public string SelectedVideoBackendId
+        {
+            get => VideoBackendRegistry.ActiveBackendId;
+            set
+            {
+                if (string.IsNullOrWhiteSpace(value) || string.Equals(VideoBackendRegistry.ActiveBackendId, value, StringComparison.OrdinalIgnoreCase))
+                    return;
+                if (!VideoBackendRegistry.SelectBackend(value)) return;
+
+                _userSettings.ActiveVideoBackendId = VideoBackendRegistry.ActiveBackendId;
+                _settingsService.Save(_userSettings);
+                _onVideoBackendChanged?.Invoke();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ActiveVideoBackendLabel));
+                OnPropertyChanged(nameof(ActiveVideoBackendNotes));
+                _setStatus($"🎬 Video-Backend umgestellt auf: {VideoBackendRegistry.ActiveBackend.DisplayName}");
+            }
+        }
+
         public string ActiveVideoBackendLabel => VideoBackendRegistry.ActiveBackend.DisplayName;
         public string ActiveVideoBackendNotes => VideoBackendRegistry.ActiveBackend.Notes;
 
         public ICommand ToggleRemoteApiCommand { get; }
         public ICommand CopyRemoteApiInfoCommand { get; }
         public ICommand ToggleObsConnectionCommand { get; }
+        public ICommand RefreshSerialPortsCommand { get; }
 
         public PlatformIntegrationsViewModel(
             UserSettingsService settingsService,
@@ -186,20 +317,36 @@ namespace QuizEngine.ViewModels
             Func<string, (bool Ok, string Message)> remoteActionHandler,
             Action<string> setStatus,
             Action<string, ToastKind> showToast,
-            Action<Action> dispatchToUi)
+            Action<Action> dispatchToUi,
+            IDialogService? dialogService = null,
+            IUiDispatcher? dispatcher = null,
+            Action? onVideoBackendChanged = null)
         {
             _settingsService = settingsService;
             _userSettings = userSettings;
             _setStatus = setStatus;
             _showToast = showToast;
             _dispatchToUi = dispatchToUi;
+            _dialogService = dialogService ?? new WpfDialogService();
+            _dispatcher = dispatcher ?? ImmediateUiDispatcher.Instance;
+            _onVideoBackendChanged = onVideoBackendChanged;
 
             _userSettings.Obs ??= new ObsSettings();
 
+            if (!string.IsNullOrWhiteSpace(_userSettings.ActiveVideoBackendId))
+                VideoBackendRegistry.SelectBackend(_userSettings.ActiveVideoBackendId);
+
             _gamepadSource = new XInputGamepadBuzzerSource(mapGamepadIndexToTeamId);
+            _serialSource = new SerialBuzzerSource(
+                mapGamepadIndexToTeamId,
+                _userSettings.SerialBuzzerPort,
+                _userSettings.SerialBuzzerBaudRate);
             _buzzerSources.RegisterSource(_gamepadSource);
+            _buzzerSources.RegisterSource(_serialSource);
             _buzzerSources.BuzzReceived += (teamId, label, srcName, ticks) =>
                 _dispatchToUi(() => onHardwareBuzz(teamId, label, srcName, ticks));
+
+            RefreshSerialPorts();
 
             if (string.IsNullOrWhiteSpace(_userSettings.RemoteApiToken))
             {
@@ -213,17 +360,22 @@ namespace QuizEngine.ViewModels
                 OnPropertyChanged(nameof(IsObsConnected));
                 OnPropertyChanged(nameof(ObsStatusText));
                 OnPropertyChanged(nameof(ObsConnectButtonLabel));
-                CommandManager.InvalidateRequerySuggested();
+                _dispatcher.InvalidateCommands();
             });
 
             ToggleRemoteApiCommand = new RelayCommand(_ => ToggleRemoteApi());
             CopyRemoteApiInfoCommand = new RelayCommand(_ => CopyRemoteApiInfo(), _ => IsRemoteApiRunning);
-            ToggleObsConnectionCommand = new RelayCommand(_ => _ = ToggleObsConnectionAsync(), _ => !_isObsConnecting);
+            ToggleObsConnectionCommand = new RelayCommand(_ => _ = ToggleObsConnectionAsync(), _ => !IsObsConnecting);
+            RefreshSerialPortsCommand = new RelayCommand(_ => RefreshSerialPorts());
 
             // Persistierte Einstellungen wiederherstellen (nur bei interaktivem Start; im Test sicher und non-blocking)
             if (_userSettings.EnableGamepadBuzzer && _gamepadSource.Start(out _))
             {
                 _enableGamepadBuzzer = true;
+            }
+            if (_userSettings.EnableSerialBuzzer && _serialSource.Start(out _))
+            {
+                _enableSerialBuzzer = true;
             }
             if (_userSettings.EnableRemoteApi)
             {
@@ -262,31 +414,26 @@ namespace QuizEngine.ViewModels
             OnPropertyChanged(nameof(RemoteApiToken));
             OnPropertyChanged(nameof(RemoteApiButtonLabel));
             OnPropertyChanged(nameof(RemoteApiStatusLabel));
-            CommandManager.InvalidateRequerySuggested();
+            _dispatcher.InvalidateCommands();
         }
 
         public void CopyRemoteApiInfo()
         {
             if (!IsRemoteApiRunning) return;
-            try
-            {
-                string snippet = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "URL: {0}\nToken-Header: X-QuizEngine-Token: {1}\nBeispiel: POST {0}/api/action/correct",
-                    _remoteApi.BaseUrl,
-                    _remoteApi.ApiToken);
-                Clipboard.SetText(snippet);
+            string snippet = string.Format(
+                CultureInfo.InvariantCulture,
+                "URL: {0}\nToken-Header: X-QuizEngine-Token: {1}\nBeispiel: POST {0}/api/action/correct",
+                _remoteApi.BaseUrl,
+                _remoteApi.ApiToken);
+            if (_dialogService.TryCopyToClipboard(snippet, out string err))
                 _showToast("📋 Remote-API URL & Token kopiert (bereit für Stream Deck / Companion).", ToastKind.Info);
-            }
-            catch (Exception ex)
-            {
-                AppLog.Warn("PlatformVM", "Zwischenablage nicht erreichbar.", ex);
-            }
+            else
+                _showToast($"Zwischenablage nicht erreichbar: {err}", ToastKind.Warning);
         }
 
         public async Task ToggleObsConnectionAsync()
         {
-            if (_isObsConnecting) return;
+            if (IsObsConnecting) return;
 
             if (IsObsConnected)
             {
@@ -295,9 +442,8 @@ namespace QuizEngine.ViewModels
                 return;
             }
 
-            _isObsConnecting = true;
-            OnPropertyChanged(nameof(ObsConnectButtonLabel));
-            CommandManager.InvalidateRequerySuggested();
+            IsObsConnecting = true;
+            _dispatcher.InvalidateCommands();
 
             try
             {
@@ -306,11 +452,10 @@ namespace QuizEngine.ViewModels
             }
             finally
             {
-                _isObsConnecting = false;
+                IsObsConnecting = false;
                 OnPropertyChanged(nameof(IsObsConnected));
                 OnPropertyChanged(nameof(ObsStatusText));
-                OnPropertyChanged(nameof(ObsConnectButtonLabel));
-                CommandManager.InvalidateRequerySuggested();
+                _dispatcher.InvalidateCommands();
             }
         }
 
