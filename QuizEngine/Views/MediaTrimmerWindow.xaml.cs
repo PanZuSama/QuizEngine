@@ -14,9 +14,9 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using QuizEngine.Helpers;
 using QuizEngine.Services;
-using Microsoft.Win32;
 
 namespace QuizEngine.Views
 {

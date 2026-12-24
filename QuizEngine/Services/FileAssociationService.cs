@@ -138,18 +138,14 @@ namespace QuizEngine.Services
                 extKey.SetValue(null, progId);
             }
 
-            using (var progKey = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{progId}"))
+            using var progKey = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{progId}");
+            progKey.SetValue(null, friendlyName);
+            using (var iconKey = progKey.CreateSubKey("DefaultIcon"))
             {
-                progKey.SetValue(null, friendlyName);
-                using (var iconKey = progKey.CreateSubKey("DefaultIcon"))
-                {
-                    iconKey.SetValue(null, $"\"{exePath}\",0");
-                }
-                using (var cmdKey = progKey.CreateSubKey(@"shell\open\command"))
-                {
-                    cmdKey.SetValue(null, $"\"{exePath}\" \"%1\"");
-                }
+                iconKey.SetValue(null, $"\"{exePath}\",0");
             }
+            using var cmdKey = progKey.CreateSubKey(@"shell\open\command");
+            cmdKey.SetValue(null, $"\"{exePath}\" \"%1\"");
         }
 
         private static void DeleteSubKeySafe(string subKeyPath)

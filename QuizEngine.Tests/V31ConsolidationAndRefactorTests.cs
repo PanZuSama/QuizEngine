@@ -24,8 +24,10 @@ using Xunit;
 namespace QuizEngine.Tests
 {
     // Tests für Meilenstein v3.1 – Aufräumen, VM-Split (W1/W3), GPU-Visualizer (L5) & Buzzer Anti-Cheat (S3)
-    public class V31ConsolidationAndRefactorTests
+    public partial class V31ConsolidationAndRefactorTests
     {
+        [GeneratedRegex(@"\b(Application\.Current|StudioDialogWindow\.Show|DispatcherTimer|CommandManager\.InvalidateRequerySuggested|Clipboard\.SetText|new\s+OpenFileDialog|new\s+SaveFileDialog|new\s+StreamWindow|new\s+MediaTrimmerWindow)\b")]
+        private static partial Regex ForbiddenVmCouplingRegex();
         // ===== W1 / W3: ARCHITEKTUR-LEITPLANKEN (< 800 ZEILEN & ZERO APPLICATION.CURRENT IN VIEWMODELS) =====
 
         [Fact]
@@ -38,7 +40,7 @@ namespace QuizEngine.Tests
             int mainHostLines = File.ReadAllLines(mainHostPath).Length;
             Assert.True(mainHostLines < 800, $"MainHostViewModel.cs hat {mainHostLines} Zeilen (Ziel: < 800).");
 
-            var forbidden = new Regex(@"\b(Application\.Current|StudioDialogWindow\.Show|DispatcherTimer|CommandManager\.InvalidateRequerySuggested|Clipboard\.SetText|new\s+OpenFileDialog|new\s+SaveFileDialog|new\s+StreamWindow|new\s+MediaTrimmerWindow)\b");
+            var forbidden = ForbiddenVmCouplingRegex();
             var violations = new List<string>();
             foreach (string csFile in Directory.GetFiles(vmDir, "*.cs"))
             {

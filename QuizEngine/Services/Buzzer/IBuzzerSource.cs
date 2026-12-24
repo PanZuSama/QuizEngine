@@ -41,11 +41,11 @@ namespace QuizEngine.Services.Buzzer
             lock (_sync)
             {
                 if (_sources.Contains(source)) return;
-                Action<int, string, long> handler = (teamId, label, ticks) =>
+                void Handler(int teamId, string label, long ticks) =>
                     BuzzReceived?.Invoke(teamId, label, source.Name, ticks);
                 _sources.Add(source);
-                _handlers[source] = handler;
-                source.BuzzTriggered += handler;
+                _handlers[source] = Handler;
+                source.BuzzTriggered += Handler;
             }
         }
 

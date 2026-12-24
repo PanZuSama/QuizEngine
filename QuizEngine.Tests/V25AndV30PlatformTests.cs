@@ -10,6 +10,7 @@ using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using QuizEngine.Helpers;
@@ -24,8 +25,10 @@ using Xunit;
 namespace QuizEngine.Tests
 {
     // Tests für v2.5.0 (Komfort) & v3.0.0 (Plattform: Plugins, Hardware-Buzzer, Remote-API, OBS v5, Themes, WCAG, DE/EN, Video-Backend)
-    public class V25AndV30PlatformTests
+    public partial class V25AndV30PlatformTests
     {
+        [GeneratedRegex(@"\{loc:Loc\s+([^\}\s]+)\}")]
+        private static partial Regex XamlLocKeyRegex();
         // ===== U3: EDITOR-UNDO & REDO =====
 
         [Fact]
@@ -460,7 +463,7 @@ namespace QuizEngine.Tests
             string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "QuizEngine"));
             Assert.True(Directory.Exists(repoRoot), $"QuizEngine-Ordner nicht gefunden: {repoRoot}");
 
-            var regex = new System.Text.RegularExpressions.Regex(@"\{loc:Loc\s+([^\}\s]+)\}");
+            var regex = XamlLocKeyRegex();
             var usedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string xamlFile in Directory.GetFiles(repoRoot, "*.xaml", SearchOption.AllDirectories))
             {

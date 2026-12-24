@@ -29,10 +29,14 @@ dotnet_diagnostic.IDE0017.severity = silent
 dotnet_diagnostic.IDE0028.severity = silent
 dotnet_diagnostic.IDE0031.severity = silent
 dotnet_diagnostic.IDE0042.severity = silent
+dotnet_diagnostic.IDE0290.severity = silent
 dotnet_diagnostic.IDE0300.severity = silent
 dotnet_diagnostic.IDE0301.severity = silent
 dotnet_diagnostic.IDE0305.severity = silent
+# LibraryImport erfordert AllowUnsafeBlocks für wenige Win32-P/Invokes
+dotnet_diagnostic.SYSLIB1054.severity = silent
 
 [QuizEngine.Tests/**.cs]
 # xUnit-Testmethodennamen im Format Subject_Action_Expected nutzen bewusst Unterstriche
 dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.IDE0060.severity = silent

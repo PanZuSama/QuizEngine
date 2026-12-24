@@ -146,8 +146,8 @@ namespace QuizEngine.Tests
         [Fact]
         public void UpdateService_TryParseExpectedSha256_ParsesStandardAndStarredChecksumLines()
         {
-            string hashA = new string('a', 64);
-            string hashB = new string('B', 64);
+            string hashA = new('a', 64);
+            string hashB = new('B', 64);
             string sums = $"""
                 # QuizEngine checksums
                 {hashA}  QuizEngine-Setup.exe
