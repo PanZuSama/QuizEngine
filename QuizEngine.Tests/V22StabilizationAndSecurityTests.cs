@@ -134,7 +134,7 @@ namespace QuizEngine.Tests
             });
             var buzzResp = await http.PostAsync("/api/buzz", new StringContent(payload, Encoding.UTF8, "application/json"));
             Assert.Equal(HttpStatusCode.OK, buzzResp.StatusCode);
-            Assert.True(await Task.WhenAny(buzzTcs.Task, Task.Delay(2000)) == buzzTcs.Task);
+            await buzzTcs.Task.WaitAsync(TimeSpan.FromSeconds(2));
             Assert.Equal(1, receivedTeamId);
             Assert.NotNull(receivedPlayer);
             Assert.Equal(BuzzerWebServer.MaxPlayerNameLength, receivedPlayer!.Length);

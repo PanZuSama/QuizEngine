@@ -12,11 +12,13 @@
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <Window.Resources>
-        <!-- L5 + W4: Wiederverwendbarer GPU-ScaleY Audio-Visualizer-Balken (kein Layout-Pass pro Audio-Frame) -->
+        <!-- L5 + W4: Wiederverwendbarer GPU-ScaleY Audio-Visualizer-Balken (kein Layout-Pass pro Audio-Frame, kein Freezable-Binding-Fehler) -->
         <DataTemplate x:Key="StreamVisualizerBarTemplate">
-            <Border Width="14" Height="162" CornerRadius="7" Margin="5,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+            <Border Width="14" Height="162" CornerRadius="7" Margin="5,0" VerticalAlignment="Center"
+                    RenderTransformOrigin="0.5,0.5"
+                    loc:RenderTransformHelper.ScaleY="{Binding ScaleY}">
                 <Border.RenderTransform>
-                    <ScaleTransform ScaleY="{Binding ScaleY}" />
+                    <ScaleTransform ScaleX="1" ScaleY="0.08" />
                 </Border.RenderTransform>
                 <Border.Background>
                     <MultiBinding Converter="{StaticResource DesignAccentGrad}" ConverterParameter="vertical">
