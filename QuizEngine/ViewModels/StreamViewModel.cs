@@ -47,7 +47,9 @@ namespace QuizEngine.ViewModels
 
     public sealed class VisualizerBarItem : ObservableObject
     {
+        public const double MaxBarHeight = 162.0;
         private double _height = 12.0;
+
         public double Height
         {
             get => _height;
@@ -56,8 +58,12 @@ namespace QuizEngine.ViewModels
                 if (Math.Abs(_height - value) < 0.35) return;
                 _height = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(ScaleY));
             }
         }
+
+        // L5: GPU-freundlicher ScaleY-Faktor (0.06..1.0) für RenderTransform ohne Layout-Pass pro Audio-Frame
+        public double ScaleY => Math.Clamp(_height / MaxBarHeight, 0.06, 1.0);
     }
 
     public class RankedTeamItem : ObservableObject

@@ -3,17 +3,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using QuizEngine.Services.Abstractions;
 using ToolkitObservableObject = CommunityToolkit.Mvvm.ComponentModel.ObservableObject;
 
 namespace QuizEngine.ViewModels
 {
-    // W1 / W2: Eigenständiger Toast-/Snackbar-Koordinator (CommunityToolkit.Mvvm)
+    // W1 / W2 / W3: Eigenständiger Toast-/Snackbar-Koordinator (CommunityToolkit.Mvvm + IUiDispatcher)
     public sealed partial class ToastManager : ToolkitObservableObject, IDisposable
     {
-        private readonly DispatcherTimer _timer;
-        private readonly Action<Action> _dispatchToUi;
+        private readonly IUiDispatcher _dispatcher;
+        private readonly IUiTimer _timer;
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HasActiveToast))]
@@ -21,11 +21,10 @@ namespace QuizEngine.ViewModels
 
         public bool HasActiveToast => ActiveToast != null;
 
-        public ToastManager(Action<Action> dispatchToUi)
+        public ToastManager(IUiDispatcher dispatcher)
         {
-            _dispatchToUi = dispatchToUi;
-            _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.5) };
-            _timer.Tick += (_, _) => Dismiss();
+            _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+            _timer = _dispatcher.CreateTimer(TimeSpan.FromSeconds(4.5), Dismiss);
         }
 
         public void Show(
@@ -37,7 +36,7 @@ namespace QuizEngine.ViewModels
         {
             if (string.IsNullOrWhiteSpace(message)) return;
 
-            _dispatchToUi(() =>
+            _dispatcher.BeginInvoke(() =>
             {
                 _timer.Stop();
                 ActiveToast = new ToastNotification
@@ -68,7 +67,7 @@ namespace QuizEngine.ViewModels
 
         public void Dispose()
         {
-            _timer.Stop();
+            _timer.Dispose();
         }
     }
 }

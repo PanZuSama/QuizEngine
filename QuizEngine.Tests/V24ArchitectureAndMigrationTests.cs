@@ -296,7 +296,7 @@ namespace QuizEngine.Tests
         [Fact]
         public void ToastManager_ShowInvokeAndDismiss_WorkCleanly()
         {
-            using var toasts = new ToastManager(a => a());
+            using var toasts = new ToastManager(ImmediateUiDispatcher.Instance);
             Assert.False(toasts.HasActiveToast);
 
             bool invoked = false;
@@ -354,9 +354,21 @@ namespace QuizEngine.Tests
             public string? LastCopiedText { get; private set; }
             public string? LastOpenedUrl { get; private set; }
             public bool ShutdownCalled { get; set; }
+            public string? NextOpenFilePath { get; set; }
+            public string? NextSaveFilePath { get; set; }
 
             public MessageBoxResult ShowMessage(string message, string title, MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage icon = MessageBoxImage.Information) =>
                 NextDialogResult;
+
+            public string? ShowOpenFileDialog(FileDialogOptions options) => NextOpenFilePath;
+
+            public string? ShowSaveFileDialog(FileDialogOptions options) => NextSaveFilePath;
+
+            public bool TryOpenFolder(string folderPath, out string errorMessage)
+            {
+                errorMessage = string.Empty;
+                return true;
+            }
 
             public bool TryOpenUrl(string url, out string errorMessage)
             {

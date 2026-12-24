@@ -50,30 +50,30 @@
                     <StackPanel Margin="20,18">
                         <DockPanel Margin="0,0,0,10">
                             <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="11" Background="#10253B"
-                                    BorderBrush="#38BDF8" BorderThickness="1.2" Margin="0,0,12,0">
+                                    BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1.2" Margin="0,0,12,0">
                                 <TextBlock Text="🎵" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="#38BDF8" BorderThickness="1"
+                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1"
                                     CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
                                     Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=AudioVideo}">
-                                <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                                <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{loc:Loc Format.AV.Title}" FontSize="17" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="{loc:Loc Format.AV.Sub}" FontSize="11.5" Foreground="#7DD3FC" />
+                                <TextBlock Text="{loc:Loc Format.AV.Title}" FontSize="17" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{loc:Loc Format.AV.Sub}" FontSize="11.5" Foreground="{StaticResource Brush.AccentLight}" />
                             </StackPanel>
                         </DockPanel>
                         <TextBlock Text="{loc:Loc Format.AV.Desc}"
                                    FontSize="12.5" Foreground="#B9C6DC" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,12" />
                         <WrapPanel>
-                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
-                                <TextBlock Text="{loc:Loc Format.AV.Tag1}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            <Border Background="{StaticResource Brush.SurfaceInput}" BorderBrush="{StaticResource Brush.BorderMid}" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="{loc:Loc Format.AV.Tag1}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                             </Border>
-                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
-                                <TextBlock Text="{loc:Loc Format.AV.Tag2}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            <Border Background="{StaticResource Brush.SurfaceInput}" BorderBrush="{StaticResource Brush.BorderMid}" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="{loc:Loc Format.AV.Tag2}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                             </Border>
-                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3">
-                                <TextBlock Text="{loc:Loc Format.AV.Tag3}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            <Border Background="{StaticResource Brush.SurfaceInput}" BorderBrush="{StaticResource Brush.BorderMid}" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                                <TextBlock Text="{loc:Loc Format.AV.Tag3}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                             </Border>
                         </WrapPanel>
                     </StackPanel>
@@ -88,30 +88,30 @@
                     <StackPanel Margin="20,18">
                         <DockPanel Margin="0,0,0,10">
                             <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="11" Background="#0D2B22"
-                                    BorderBrush="#10B981" BorderThickness="1.2" Margin="0,0,12,0">
+                                    BorderBrush="{StaticResource Brush.SuccessEmerald}" BorderThickness="1.2" Margin="0,0,12,0">
                                 <TextBlock Text="🖼️" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="#38BDF8" BorderThickness="1"
+                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1"
                                     CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
                                     Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=ImageQuiz}">
-                                <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                                <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{loc:Loc Format.Img.Title}" FontSize="17" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="{loc:Loc Format.Img.Sub}" FontSize="11.5" Foreground="#6EE7B7" />
+                                <TextBlock Text="{loc:Loc Format.Img.Title}" FontSize="17" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{loc:Loc Format.Img.Sub}" FontSize="11.5" Foreground="{StaticResource Brush.SuccessLight}" />
                             </StackPanel>
                         </DockPanel>
                         <TextBlock Text="{loc:Loc Format.Img.Desc}"
                                    FontSize="12.5" Foreground="#B9C6DC" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,12" />
                         <WrapPanel>
-                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
-                                <TextBlock Text="{loc:Loc Format.Img.Tag1}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            <Border Background="{StaticResource Brush.SurfaceInput}" BorderBrush="{StaticResource Brush.BorderMid}" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="{loc:Loc Format.Img.Tag1}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                             </Border>
-                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
-                                <TextBlock Text="{loc:Loc Format.Img.Tag2}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            <Border Background="{StaticResource Brush.SurfaceInput}" BorderBrush="{StaticResource Brush.BorderMid}" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="{loc:Loc Format.Img.Tag2}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                             </Border>
-                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3">
-                                <TextBlock Text="{loc:Loc Format.Img.Tag3}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            <Border Background="{StaticResource Brush.SurfaceInput}" BorderBrush="{StaticResource Brush.BorderMid}" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                                <TextBlock Text="{loc:Loc Format.Img.Tag3}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                             </Border>
                         </WrapPanel>
                     </StackPanel>
@@ -129,27 +129,27 @@
                                     BorderBrush="#818CF8" BorderThickness="1.2" Margin="0,0,12,0">
                                 <TextBlock Text="❓" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="#38BDF8" BorderThickness="1"
+                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1"
                                     CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
                                     Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=TextClassic}">
-                                <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                                <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{loc:Loc Format.Text.Title}" FontSize="17" FontWeight="ExtraBold" Foreground="#F8FAFC" />
+                                <TextBlock Text="{loc:Loc Format.Text.Title}" FontSize="17" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
                                 <TextBlock Text="{loc:Loc Format.Text.Sub}" FontSize="11.5" Foreground="#C4B5FD" />
                             </StackPanel>
                         </DockPanel>
                         <TextBlock Text="{loc:Loc Format.Text.Desc}"
                                    FontSize="12.5" Foreground="#B9C6DC" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,12" />
                         <WrapPanel>
-                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
-                                <TextBlock Text="{loc:Loc Format.Text.Tag1}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            <Border Background="{StaticResource Brush.SurfaceInput}" BorderBrush="{StaticResource Brush.BorderMid}" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="{loc:Loc Format.Text.Tag1}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                             </Border>
-                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
-                                <TextBlock Text="{loc:Loc Format.Text.Tag2}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            <Border Background="{StaticResource Brush.SurfaceInput}" BorderBrush="{StaticResource Brush.BorderMid}" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="{loc:Loc Format.Text.Tag2}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                             </Border>
-                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3">
-                                <TextBlock Text="{loc:Loc Format.Text.Tag3}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            <Border Background="{StaticResource Brush.SurfaceInput}" BorderBrush="{StaticResource Brush.BorderMid}" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                                <TextBlock Text="{loc:Loc Format.Text.Tag3}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                             </Border>
                         </WrapPanel>
                     </StackPanel>
@@ -167,24 +167,24 @@
                                     BorderBrush="#EC4899" BorderThickness="1.2" Margin="0,0,12,0">
                                 <TextBlock Text="✨" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="#38BDF8" BorderThickness="1"
+                            <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1"
                                     CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
                                     Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=MixedShow}">
-                                <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                                <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{loc:Loc Format.Mix.Title}" FontSize="17" FontWeight="ExtraBold" Foreground="#F8FAFC" />
+                                <TextBlock Text="{loc:Loc Format.Mix.Title}" FontSize="17" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
                                 <TextBlock Text="{loc:Loc Format.Mix.Sub}" FontSize="11.5" Foreground="#F9A8D4" />
                             </StackPanel>
                         </DockPanel>
                         <TextBlock Text="{loc:Loc Format.Mix.Desc}"
                                    FontSize="12.5" Foreground="#B9C6DC" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,12" />
                         <WrapPanel>
-                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
-                                <TextBlock Text="{loc:Loc Format.Mix.Tag1}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            <Border Background="{StaticResource Brush.SurfaceInput}" BorderBrush="{StaticResource Brush.BorderMid}" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,0">
+                                <TextBlock Text="{loc:Loc Format.Mix.Tag1}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                             </Border>
-                            <Border Background="#0C1322" BorderBrush="#233250" BorderThickness="1" CornerRadius="6" Padding="8,3">
-                                <TextBlock Text="{loc:Loc Format.Mix.Tag2}" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            <Border Background="{StaticResource Brush.SurfaceInput}" BorderBrush="{StaticResource Brush.BorderMid}" BorderThickness="1" CornerRadius="6" Padding="8,3">
+                                <TextBlock Text="{loc:Loc Format.Mix.Tag2}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                             </Border>
                         </WrapPanel>
                     </StackPanel>
@@ -212,12 +212,12 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Margin="0,0,22,0">
-                        <TextBlock Text="{loc:Loc Drawer.Board.ShowTitle}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,5" />
+                        <TextBlock Text="{loc:Loc Drawer.Board.ShowTitle}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,5" />
                         <TextBox Text="{Binding Package.Title, UpdateSourceTrigger=PropertyChanged}" FontSize="15" FontWeight="Bold" Padding="11,7" Margin="0,0,0,10" />
                         <StackPanel Orientation="Horizontal">
                             <Button Content="{loc:Loc Format.BoardTeamsBtn}" Command="{Binding OpenDrawerCommand}" CommandParameter="BoardSetup"
                                     Style="{StaticResource DrawerTriggerPill}" Padding="10,4" FontSize="11.5" Margin="0,0,12,0" />
-                            <TextBlock Text="{Binding TotalQuestionsInfo}" FontSize="12" FontWeight="SemiBold" Foreground="#7E90B0" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding TotalQuestionsInfo}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
                         </StackPanel>
                     </StackPanel>
 
@@ -252,7 +252,7 @@
                     </MultiBinding>
                 </Border.BorderBrush>
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Format.QuickDemos}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC"
+                    <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Format.QuickDemos}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}"
                                VerticalAlignment="Center" Margin="0,0,12,0" />
                     <WrapPanel VerticalAlignment="Center">
                         <Button Content="{loc:Loc Format.DemoClassicBtn}" Command="{Binding LoadDemoQuizCommand}" CommandParameter="ClassicTriviaShow"
@@ -282,7 +282,7 @@
                     </MultiBinding>
                 </Border.BorderBrush>
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Format.Recent}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#64748B"
+                    <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Format.Recent}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}"
                                VerticalAlignment="Center" Margin="0,0,12,0" />
                     <ItemsControl ItemsSource="{Binding RecentQuizFiles}">
                         <ItemsControl.ItemsPanel>
@@ -296,8 +296,8 @@
                                         CommandParameter="{Binding}" ToolTip="{Binding}"
                                         Style="{StaticResource DrawerTriggerPill}" Padding="10,5" FontSize="11.5" Margin="0,0,6,4">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="📄 " Foreground="#38BDF8" />
-                                        <TextBlock Text="{Binding Converter={StaticResource FileNameOnly}}" Foreground="#E2E8F0" />
+                                        <TextBlock Text="📄 " Foreground="{StaticResource Brush.Accent}" />
+                                        <TextBlock Text="{Binding Converter={StaticResource FileNameOnly}}" Foreground="{StaticResource Brush.TextSoft}" />
                                     </StackPanel>
                                 </Button>
                             </DataTemplate>

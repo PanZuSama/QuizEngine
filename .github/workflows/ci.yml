@@ -1,4 +1,4 @@
-name: CI – Build & Tests
+name: CI – Build, Tests & Coverage
 
 on:
   push:
@@ -27,8 +27,30 @@ jobs:
       - name: NuGet-Pakete wiederherstellen
         run: dotnet restore QuizEngine.sln
 
-      - name: Projekt bauen (Release)
+      - name: Code-Analyse & Build (Release, 0 Warnungen)
         run: dotnet build QuizEngine.sln -c Release --no-restore
 
-      - name: Unit- & Integrationstests ausführen
-        run: dotnet test QuizEngine.sln -c Release --no-build --verbosity normal
+      - name: Unit- & Integrationstests inkl. Code-Coverage (Cobertura)
+        run: >
+          dotnet test QuizEngine.sln -c Release --no-build --verbosity normal
+          --collect:"Code Coverage;Format=cobertura"
+          --results-directory ./TestResults
+
+      - name: Coverage-Zusammenfassung ausgeben
+        shell: pwsh
+        run: |
+          $covFile = Get-ChildItem -Path ./TestResults -Recurse -Filter '*.cobertura.xml' | Select-Object -First 1
+          if ($covFile) {
+            [xml]$xml = Get-Content $covFile.FullName
+            $pkg = $xml.coverage.packages.package | Where-Object { $_.name -eq 'QuizEngine' } | Select-Object -First 1
+            if ($pkg) {
+              $lr = [math]::Round([double]::Parse($pkg.'line-rate', [Globalization.CultureInfo]::InvariantCulture) * 100, 1)
+              $br = [math]::Round([double]::Parse($pkg.'branch-rate', [Globalization.CultureInfo]::InvariantCulture) * 100, 1)
+              $svc = $pkg.classes.class | Where-Object { $_.name -like 'QuizEngine.Services.*' }
+              $v = 0; $h = 0
+              foreach ($c in $svc) { foreach ($ln in $c.lines.line) { $v++; if ([int]$ln.hits -gt 0) { $h++ } } }
+              $svcPct = if ($v -gt 0) { [math]::Round($h * 100.0 / $v, 1) } else { 0 }
+              Write-Host "=== Coverage QuizEngine: Lines $lr% | Branches $br% | Services $svcPct% ==="
+              "### Code-Coverage (QuizEngine)`n- **Gesamt (Lines):** $lr%`n- **Gesamt (Branches):** $br%`n- **Services:** $svcPct%" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            }
+          }

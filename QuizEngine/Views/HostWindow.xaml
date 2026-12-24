@@ -7,7 +7,7 @@
         Icon="/Assets/app.ico"
         Width="1500" Height="900"
         MinWidth="1024" MinHeight="640"
-        Background="#090C14"
+        Background="{StaticResource Brush.StudioBg}"
         PreviewKeyDown="Window_PreviewKeyDown"
         WindowStartupLocation="CenterScreen">
 
@@ -102,7 +102,7 @@
                                             </MultiBinding>
                                         </TextBlock.Foreground>
                                     </TextBlock>
-                                    <Ellipse Width="7" Height="7" Fill="#F59E0B" Margin="7,0,0,0" VerticalAlignment="Center"
+                                    <Ellipse Width="7" Height="7" Fill="{StaticResource Brush.Warning}" Margin="7,0,0,0" VerticalAlignment="Center"
                                              ToolTip="{loc:Loc Header.DirtyTip}"
                                              Visibility="{Binding IsDirty, Converter={StaticResource BoolToVis}}" />
                                 </StackPanel>
@@ -152,18 +152,21 @@
                                 <Button Command="{Binding SelectStageCommand}" CommandParameter="0"
                                         Background="{Binding ActiveStage, Converter={StaticResource SelBg}, ConverterParameter=0}"
                                         BorderBrush="{Binding ActiveStage, Converter={StaticResource SelBorder}, ConverterParameter=0}"
+                                        AutomationProperties.Name="Ebene 1: Quiz-Format"
                                         Style="{StaticResource SegmentTabButton}" Margin="0,0,3,0">
                                     <TextBlock Text="{Binding L10n[Stage.Format]}" FontWeight="Bold" FontSize="12" Foreground="#F1F5F9" />
                                 </Button>
                                 <Button Command="{Binding SelectStageCommand}" CommandParameter="1"
                                         Background="{Binding ActiveStage, Converter={StaticResource SelBg}, ConverterParameter=1}"
                                         BorderBrush="{Binding ActiveStage, Converter={StaticResource SelBorder}, ConverterParameter=1}"
+                                        AutomationProperties.Name="Ebene 2: Design-Studio"
                                         Style="{StaticResource SegmentTabButton}" Margin="0,0,3,0">
                                     <TextBlock Text="{Binding L10n[Stage.Design]}" FontWeight="Bold" FontSize="12" Foreground="#F1F5F9" />
                                 </Button>
                                 <Button Command="{Binding SelectStageCommand}" CommandParameter="2"
                                         Background="{Binding ActiveStage, Converter={StaticResource SelBg}, ConverterParameter=2}"
                                         BorderBrush="{Binding ActiveStage, Converter={StaticResource SelBorder}, ConverterParameter=2}"
+                                        AutomationProperties.Name="Ebene 3: Spielfeld und Regie"
                                         Style="{StaticResource SegmentTabButton}">
                                     <TextBlock Text="{Binding L10n[Stage.Board]}" FontWeight="Bold" FontSize="12" Foreground="#F1F5F9" />
                                 </Button>
@@ -175,7 +178,7 @@
 
                 <!-- Optionales, jederzeit schließbares Update-Banner (nur sichtbar wenn neue Version verfügbar & nicht übersprungen) -->
                 <Border Margin="0,8,0,0" CornerRadius="11" Padding="13,7" BorderThickness="1.2"
-                        BorderBrush="#10B981" ToolTip="{Binding AvailableUpdateTooltip}"
+                        BorderBrush="{StaticResource Brush.SuccessEmerald}" ToolTip="{Binding AvailableUpdateTooltip}"
                         Visibility="{Binding ShowUpdateBanner, Converter={StaticResource BoolToVis}}">
                     <Border.Background>
                         <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
@@ -198,11 +201,11 @@
 
                         <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding AvailableUpdateVersionLabel}" FontSize="12.5" FontWeight="ExtraBold" Foreground="#6EE7B7" VerticalAlignment="Center" />
-                                <TextBlock Text="{loc:Loc Header.UpdateHint}" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                <TextBlock Text="{Binding AvailableUpdateVersionLabel}" FontSize="12.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.SuccessLight}" VerticalAlignment="Center" />
+                                <TextBlock Text="{loc:Loc Header.UpdateHint}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="4,0,0,0" />
                             </StackPanel>
                             <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateDownloadProgress, Mode=OneWay}" Height="5" Margin="0,5,0,0"
-                                         Foreground="#10B981" Background="#162136" BorderThickness="0"
+                                         Foreground="{StaticResource Brush.SuccessEmerald}" Background="#162136" BorderThickness="0"
                                          Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
                     </DockPanel>
@@ -210,7 +213,7 @@
 
                 <!-- Nicht-blockierender Fortschritts-Streifen für asynchronen .qez-Export inkl. Abbruch-Button (K1) -->
                 <Border Margin="0,8,0,0" CornerRadius="11" Padding="13,7" BorderThickness="1.2"
-                        BorderBrush="#38BDF8"
+                        BorderBrush="{StaticResource Brush.Accent}"
                         Visibility="{Binding IsExportingArchive, Converter={StaticResource BoolToVis}}">
                     <Border.Background>
                         <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
@@ -222,9 +225,9 @@
                         <Button DockPanel.Dock="Right" Content="{loc:Loc Header.CancelExport}" Command="{Binding CancelExportArchiveCommand}"
                                 Style="{StaticResource MiniActionButton}" Padding="10,5" FontSize="11" Margin="12,0,0,0" />
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding ExportArchiveStatusLabel}" FontSize="12" FontWeight="Bold" Foreground="#7DD3FC" />
+                            <TextBlock Text="{Binding ExportArchiveStatusLabel}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Brush.AccentLight}" />
                             <ProgressBar Minimum="0" Maximum="100" Value="{Binding ExportArchiveProgress, Mode=OneWay}" Height="5" Margin="0,5,0,0"
-                                         Foreground="#38BDF8" Background="#162136" BorderThickness="0" />
+                                         Foreground="{StaticResource Brush.Accent}" Background="#162136" BorderThickness="0" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -308,15 +311,15 @@
                             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseDrawersCommand}"
                                     Style="{StaticResource GhostIconButton}" FontSize="14" ToolTip="{loc:Loc Host.CloseEsc.Tip}" />
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{loc:Loc Drawer.File.Title}" FontSize="15.5" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="{loc:Loc Drawer.File.Sub}" FontSize="11" Foreground="#7E90B0" />
+                                <TextBlock Text="{loc:Loc Drawer.File.Title}" FontSize="15.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{loc:Loc Drawer.File.Sub}" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
 
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,14">
                         <StackPanel>
-                            <TextBlock Text="{loc:Loc Drawer.File.SecProject}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,7" />
+                            <TextBlock Text="{loc:Loc Drawer.File.SecProject}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,7" />
                             <Button Command="{Binding NewQuizCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <DockPanel>
                                     <TextBlock Text="{loc:Loc Menu.NewQuiz}" FontWeight="SemiBold" />
@@ -329,13 +332,13 @@
                             </Button>
                             <Button Command="{Binding SaveQuizCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#2A4A73">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{loc:Loc Key.CtrlS}" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
-                                    <TextBlock Text="{loc:Loc Menu.SaveFast}" FontWeight="Bold" Foreground="#7DD3FC" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{loc:Loc Key.CtrlS}" FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Loc Menu.SaveFast}" FontWeight="Bold" Foreground="{StaticResource Brush.AccentLight}" />
                                 </DockPanel>
                             </Button>
                             <Button Command="{Binding SaveQuizAsCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{loc:Loc Key.CtrlShiftS}" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{loc:Loc Key.CtrlShiftS}" FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
                                     <TextBlock Text="{loc:Loc Menu.SaveAs}" FontWeight="SemiBold" />
                                 </DockPanel>
                             </Button>
@@ -346,9 +349,9 @@
                                 </DockPanel>
                             </Button>
 
-                            <TextBlock Text="{loc:Loc Drawer.File.SecQuality}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,14,0,7" />
+                            <TextBlock Text="{loc:Loc Drawer.File.SecQuality}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,14,0,7" />
                             <Button Command="{Binding RunQuizCheckCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1E513F">
-                                <TextBlock Text="{loc:Loc Menu.QuizCheck}" FontWeight="Bold" Foreground="#6EE7B7" />
+                                <TextBlock Text="{loc:Loc Menu.QuizCheck}" FontWeight="Bold" Foreground="{StaticResource Brush.SuccessLight}" />
                             </Button>
                             <Button Command="{Binding ExportZipCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.ExportQez}" FontWeight="SemiBold" />
@@ -357,7 +360,7 @@
                                 <TextBlock Text="{loc:Loc Menu.ImportQez}" FontWeight="SemiBold" />
                             </Button>
 
-                            <TextBlock Text="{loc:Loc Drawer.File.SecCsv}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,14,0,7" />
+                            <TextBlock Text="{loc:Loc Drawer.File.SecCsv}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,14,0,7" />
                             <Button Command="{Binding ImportCsvCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.ImportCsv}" FontWeight="SemiBold" />
                             </Button>
@@ -365,9 +368,9 @@
                                 <TextBlock Text="{loc:Loc Menu.ExportCsv}" FontWeight="SemiBold" />
                             </Button>
 
-                            <TextBlock Text="{loc:Loc Drawer.File.SecDemos}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,14,0,7" />
+                            <TextBlock Text="{loc:Loc Drawer.File.SecDemos}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,14,0,7" />
                             <Button Command="{Binding LoadDemoQuizCommand}" CommandParameter="ClassicTriviaShow" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1D4ED8">
-                                <TextBlock Text="{loc:Loc Menu.DemoClassic}" FontWeight="SemiBold" Foreground="#93C5FD" />
+                                <TextBlock Text="{loc:Loc Menu.DemoClassic}" FontWeight="SemiBold" Foreground="{StaticResource Brush.AccentSoft}" />
                             </Button>
                             <Button Command="{Binding LoadDemoQuizCommand}" CommandParameter="MixedStudioShow" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#6D28D9">
                                 <TextBlock Text="{loc:Loc Menu.DemoMixed}" FontWeight="SemiBold" Foreground="#DDD6FE" />
@@ -381,7 +384,7 @@
 
                             <!-- Zuletzt geöffnete Quizze -->
                             <StackPanel Margin="0,14,0,0" Visibility="{Binding HasRecentQuizzes, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{loc:Loc Drawer.File.SecRecent}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,7" />
+                                <TextBlock Text="{loc:Loc Drawer.File.SecRecent}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,7" />
                                 <ItemsControl ItemsSource="{Binding RecentQuizFiles}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -389,7 +392,7 @@
                                                     CommandParameter="{Binding}" ToolTip="{Binding}"
                                                     Style="{StaticResource DrawerMenuItemButton}" Padding="10,7">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="📄 " Foreground="#38BDF8" />
+                                                    <TextBlock Text="📄 " Foreground="{StaticResource Brush.Accent}" />
                                                     <TextBlock Text="{Binding Converter={StaticResource FileNameOnly}}"
                                                                FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="255" />
                                                 </StackPanel>
@@ -399,28 +402,28 @@
                                 </ItemsControl>
                             </StackPanel>
 
-                            <TextBlock Text="{loc:Loc Drawer.File.SecSystem}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,16,0,7" />
+                            <TextBlock Text="{loc:Loc Drawer.File.SecSystem}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,16,0,7" />
                             <Button Command="{Binding CheckForUpdatesCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1E513F">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AppVersionText}" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding CheckUpdatesMenuLabel}" FontWeight="Bold" Foreground="#6EE7B7" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AppVersionText}" FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding CheckUpdatesMenuLabel}" FontWeight="Bold" Foreground="{StaticResource Brush.SuccessLight}" />
                                 </DockPanel>
                             </Button>
                             <CheckBox Content="{loc:Loc Menu.AutoCheckUpdates}"
-                                      IsChecked="{Binding CheckUpdatesOnStartup}" FontSize="11" Foreground="#94A3B8"
+                                      IsChecked="{Binding CheckUpdatesOnStartup}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}"
                                       Margin="4,2,0,10" />
                             <Button Command="{Binding ToggleFileAssociationsCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{Binding FileAssociationButtonLabel}" FontWeight="SemiBold" Foreground="#C4B5FD" />
                             </Button>
                             <Button Command="{Binding ExportDiagnosticBundleCommand}" Style="{StaticResource DrawerMenuItemButton}">
-                                <TextBlock Text="{loc:Loc Menu.DiagBundle}" FontWeight="SemiBold" Foreground="#93C5FD" />
+                                <TextBlock Text="{loc:Loc Menu.DiagBundle}" FontWeight="SemiBold" Foreground="{StaticResource Brush.AccentSoft}" />
                             </Button>
                             <Button Command="{Binding ToggleLanguageCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.LanguageToggle}" FontWeight="SemiBold" Foreground="#A5F3FC" />
                             </Button>
                             <Button Command="{Binding ShowAboutDialogCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AppVersionText}" FontSize="10.5" Foreground="#64748B" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AppVersionText}" FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
                                     <TextBlock Text="{loc:Loc Menu.About}" FontWeight="SemiBold" />
                                 </DockPanel>
                             </Button>
@@ -466,8 +469,8 @@
                             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseDrawersCommand}"
                                     Style="{StaticResource GhostIconButton}" FontSize="14" ToolTip="{loc:Loc Host.CloseEsc.Tip}" />
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{loc:Loc Drawer.Board.Title}" FontSize="15.5" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="{loc:Loc Drawer.Board.Sub}" FontSize="11" Foreground="#7E90B0" />
+                                <TextBlock Text="{loc:Loc Drawer.Board.Title}" FontSize="15.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{loc:Loc Drawer.Board.Sub}" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -475,25 +478,25 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18,14">
                         <StackPanel>
                             <!-- Show-Titel -->
-                            <TextBlock Text="{loc:Loc Drawer.Board.ShowTitle}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,5" />
+                            <TextBlock Text="{loc:Loc Drawer.Board.ShowTitle}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,5" />
                             <TextBox Text="{Binding Package.Title, UpdateSourceTrigger=PropertyChanged}"
                                      FontSize="14" FontWeight="Bold" Padding="10,7" Margin="0,0,0,16" />
 
                             <!-- Dynamisches Spielfeld -->
-                            <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,14">
+                            <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,14">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,10">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border Width="3.5" Height="15" CornerRadius="2" Background="#818CF8" Margin="0,0,8,0" />
-                                            <TextBlock Text="{loc:Loc Drawer.Board.Dimensions}" FontWeight="Bold" FontSize="13.5" Foreground="#F8FAFC" />
+                                            <TextBlock Text="{loc:Loc Drawer.Board.Dimensions}" FontWeight="Bold" FontSize="13.5" Foreground="{StaticResource Brush.TextPrimary}" />
                                         </StackPanel>
                                         <TextBlock DockPanel.Dock="Right" Text="{Binding TotalQuestionsInfo}"
-                                                   FontSize="10.5" FontWeight="SemiBold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                                                   FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
                                     </DockPanel>
 
                                     <UniformGrid Columns="2" Margin="0,0,0,10">
                                         <StackPanel Margin="0,0,8,8">
-                                            <TextBlock Text="{loc:Loc Drawer.Board.Categories}" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                            <TextBlock Text="{loc:Loc Drawer.Board.Categories}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Left" Content="▼" Command="{Binding DecrementCategoryCountCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
                                                 <Button DockPanel.Dock="Right" Content="▲" Command="{Binding IncrementCategoryCountCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
@@ -502,7 +505,7 @@
                                         </StackPanel>
 
                                         <StackPanel Margin="8,0,0,8">
-                                            <TextBlock Text="{loc:Loc Drawer.Board.QuestionsPerCat}" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                            <TextBlock Text="{loc:Loc Drawer.Board.QuestionsPerCat}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Left" Content="▼" Command="{Binding DecrementQuestionsPerCategoryCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
                                                 <Button DockPanel.Dock="Right" Content="▲" Command="{Binding IncrementQuestionsPerCategoryCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
@@ -511,7 +514,7 @@
                                         </StackPanel>
 
                                         <StackPanel Margin="0,0,8,0">
-                                            <TextBlock Text="{loc:Loc Drawer.Board.PointStep}" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                            <TextBlock Text="{loc:Loc Drawer.Board.PointStep}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Left" Content="▼" Command="{Binding DecrementPointStepCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
                                                 <Button DockPanel.Dock="Right" Content="▲" Command="{Binding IncrementPointStepCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
@@ -520,7 +523,7 @@
                                         </StackPanel>
 
                                         <StackPanel Margin="8,0,0,0">
-                                            <TextBlock Text="{loc:Loc Drawer.Board.MinusVal}" FontSize="11" FontWeight="SemiBold" Foreground="#FDA4AF" Margin="0,0,0,4" />
+                                            <TextBlock Text="{loc:Loc Drawer.Board.MinusVal}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.DangerLight}" Margin="0,0,0,4" />
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Left" Content="▼" Command="{Binding DecrementMinusValueCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
                                                 <Button DockPanel.Dock="Right" Content="▲" Command="{Binding IncrementMinusValueCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
@@ -531,17 +534,17 @@
                                     </UniformGrid>
 
                                     <CheckBox Content="{loc:Loc Drawer.Board.BonusCheck}"
-                                              IsChecked="{Binding HasBonusCategory}" Foreground="#FDA4AF" FontSize="11.5" />
+                                              IsChecked="{Binding HasBonusCategory}" Foreground="{StaticResource Brush.DangerLight}" FontSize="11.5" />
                                 </StackPanel>
                             </Border>
 
                             <!-- Teams -->
-                            <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="12" Padding="14">
+                            <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="12" Padding="14">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,10">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Border Width="3.5" Height="15" CornerRadius="2" Background="#EC4899" Margin="0,0,8,0" />
-                                            <TextBlock Text="{loc:Loc Drawer.Board.TeamsHeader}" FontWeight="Bold" FontSize="13.5" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                            <TextBlock Text="{loc:Loc Drawer.Board.TeamsHeader}" FontWeight="Bold" FontSize="13.5" Foreground="{StaticResource Brush.TextPrimary}" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <Button DockPanel.Dock="Right" Content="{loc:Loc Drawer.Board.AddTeam}" Command="{Binding AddTeamCommand}"
                                                 Style="{StaticResource MiniActionButton}" Padding="10,4" />
@@ -559,7 +562,7 @@
                                                             <ControlTemplate TargetType="Button">
                                                                 <Border Width="20" Height="20" CornerRadius="10"
                                                                         Background="{Binding ColorHex, Converter={StaticResource HexToBrush}}"
-                                                                        BorderBrush="#CBD5E1" BorderThickness="1.2" />
+                                                                        BorderBrush="{StaticResource Brush.TextSecondary}" BorderThickness="1.2" />
                                                             </ControlTemplate>
                                                         </Button.Template>
                                                     </Button>
@@ -571,7 +574,7 @@
 
                                                     <TextBox DockPanel.Dock="Right" Text="{Binding BuzzerKey, UpdateSourceTrigger=PropertyChanged}"
                                                              Width="38" Padding="4,4" Margin="6,0,0,0" FontSize="11.5" FontWeight="ExtraBold"
-                                                             TextAlignment="Center" Foreground="#7DD3FC"
+                                                             TextAlignment="Center" Foreground="{StaticResource Brush.AccentLight}"
                                                              ToolTip="{loc:Loc Host.TeamBuzzerKey.Tip}" />
 
                                                     <TextBox DockPanel.Dock="Right" Text="{Binding ColorHex, UpdateSourceTrigger=PropertyChanged}"
@@ -580,7 +583,7 @@
                                                             <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding IsValidColorHex}" Value="False">
-                                                                        <Setter Property="BorderBrush" Value="#F43F5E" />
+                                                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
                                                                         <Setter Property="Background" Value="#2E1019" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
@@ -595,7 +598,7 @@
                                     </ItemsControl>
 
                                     <TextBlock Text="{loc:Loc Drawer.Board.TeamTip}"
-                                               FontSize="10.5" Foreground="#64748B" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                               FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" TextWrapping="Wrap" Margin="0,8,0,0" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -640,8 +643,8 @@
                             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseDrawersCommand}"
                                     Style="{StaticResource GhostIconButton}" FontSize="14" ToolTip="{loc:Loc Host.CloseEsc.Tip}" />
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{loc:Loc Drawer.Audio.Title}" FontSize="15.5" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="{loc:Loc Drawer.Audio.Sub}" FontSize="11" Foreground="#7E90B0" />
+                                <TextBlock Text="{loc:Loc Drawer.Audio.Title}" FontSize="15.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{loc:Loc Drawer.Audio.Sub}" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -649,9 +652,9 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18,14">
                         <StackPanel>
                             <!-- Stream-Fenster -->
-                            <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,12">
+                            <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,12">
                                 <StackPanel>
-                                    <TextBlock Text="{loc:Loc Drawer.Audio.StreamCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" Margin="0,0,0,10" />
+                                    <TextBlock Text="{loc:Loc Drawer.Audio.StreamCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" Margin="0,0,0,10" />
                                     <UniformGrid Columns="2" Margin="0,0,0,10">
                                         <Button Content="{Binding StreamButtonLabel}" Command="{Binding OpenStreamWindowCommand}"
                                                 Style="{StaticResource StreamLaunchButton}" Padding="10,8" Margin="0,0,4,0" />
@@ -668,18 +671,18 @@
                                                     Style="{StaticResource AmberButton}" Padding="10,7" FontSize="11.5" FontWeight="Bold" Margin="0,0,0,8" />
                                             <UniformGrid Columns="2" Margin="0,0,0,8">
                                                 <CheckBox Content="{loc:Loc Drawer.Audio.ChromaKey}" IsChecked="{Binding Design.UseChromaKeyBackground}" FontSize="11.5" Foreground="#86EFAC" />
-                                                <CheckBox Content="{loc:Loc Drawer.Audio.SafeArea}" IsChecked="{Binding Design.ShowSafeAreaGuides}" FontSize="11.5" Foreground="#FDE68A" />
+                                                <CheckBox Content="{loc:Loc Drawer.Audio.SafeArea}" IsChecked="{Binding Design.ShowSafeAreaGuides}" FontSize="11.5" Foreground="{StaticResource Brush.WarningLight}" />
                                             </UniformGrid>
-                                            <TextBlock Text="{loc:Loc Drawer.Audio.IntermissionHeadline}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3" />
+                                            <TextBlock Text="{loc:Loc Drawer.Audio.IntermissionHeadline}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
                                             <TextBox Text="{Binding Design.IntermissionHeadline, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="11.5" Margin="0,0,0,7" />
-                                            <TextBlock Text="{loc:Loc Drawer.Audio.SponsorText}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3" />
+                                            <TextBlock Text="{loc:Loc Drawer.Audio.SponsorText}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
                                             <TextBox Text="{Binding Design.StreamSponsorText, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="11.5" Margin="0,0,0,7" />
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ClearStreamLogoCommand}"
                                                         Style="{StaticResource MiniActionButton}" Padding="8,4" Margin="4,0,0,0" />
                                                 <Button DockPanel.Dock="Right" Content="{loc:Loc Drawer.Audio.LogoChoose}" Command="{Binding BrowseStreamLogoCommand}"
                                                         Style="{StaticResource MiniActionButton}" Padding="8,4" Margin="6,0,0,0" />
-                                                <TextBlock Text="{Binding Design.StreamLogoFileName}" FontSize="11" Foreground="#CBD5E1"
+                                                <TextBlock Text="{Binding Design.StreamLogoFileName}" FontSize="11" Foreground="{StaticResource Brush.TextSecondary}"
                                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                             </DockPanel>
                                         </StackPanel>
@@ -688,37 +691,37 @@
                             </Border>
 
                             <!-- Audio-Routing & Soundcheck -->
-                            <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,12">
+                            <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,12">
                                 <StackPanel>
-                                    <TextBlock Text="{loc:Loc Drawer.Audio.RoutingCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" Margin="0,0,0,10" />
+                                    <TextBlock Text="{loc:Loc Drawer.Audio.RoutingCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" Margin="0,0,0,10" />
 
-                                    <TextBlock Text="{loc:Loc Drawer.Audio.StreamOut}" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                    <TextBlock Text="{loc:Loc Drawer.Audio.StreamOut}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                     <ComboBox ItemsSource="{Binding AvailableOutputDevices}" SelectedItem="{Binding SelectedStreamOutputDevice}"
                                               Padding="8,5" FontSize="11.5" Margin="0,0,0,6" />
                                     <Border Background="#101A2E" BorderBrush="#253A5E" BorderThickness="1" CornerRadius="8" Padding="9,6" Margin="0,0,0,10">
                                         <TextBlock Text="{loc:Loc Drawer.Audio.VideoOutHint}"
-                                                   FontSize="10.5" Foreground="#93C5FD" TextWrapping="Wrap" />
+                                                   FontSize="10.5" Foreground="{StaticResource Brush.AccentSoft}" TextWrapping="Wrap" />
                                     </Border>
 
                                     <StackPanel Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
-                                        <TextBlock Text="{loc:Loc Drawer.Audio.HostMon}" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                        <TextBlock Text="{loc:Loc Drawer.Audio.HostMon}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                         <ComboBox ItemsSource="{Binding AvailableOutputDevices}" SelectedItem="{Binding SelectedHostMonitorDevice}"
                                                   Padding="8,5" FontSize="11.5" Margin="0,0,0,12" />
 
                                         <Button Content="{Binding AudioTestButtonLabel}" Command="{Binding ToggleAudioTestCommand}"
                                                 Style="{StaticResource PrimaryButton}" Padding="10,9" Margin="0,0,0,10" />
                                         <CheckBox Content="{loc:Loc Drawer.Audio.Countdown5s}"
-                                                  IsChecked="{Binding UseAudioCountdown}" Foreground="#FDE68A" FontSize="12" />
+                                                  IsChecked="{Binding UseAudioCountdown}" Foreground="{StaticResource Brush.WarningLight}" FontSize="12" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
 
                             <!-- Show-SFX & Standard-Timer -->
-                            <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="12" Padding="14">
+                            <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="12" Padding="14">
                                 <StackPanel>
                                     <TextBlock Text="{loc:Loc Drawer.Audio.TimerSfxCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#A78BFA" Margin="0,0,0,10" />
 
-                                    <TextBlock Text="{loc:Loc Drawer.Audio.DefaultTimer}" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                    <TextBlock Text="{loc:Loc Drawer.Audio.DefaultTimer}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                     <ComboBox ItemsSource="{Binding TimerPresetOptions}" SelectedItem="{Binding DefaultQuestionTimerSeconds}"
                                               Padding="8,5" FontSize="12" Margin="0,0,0,14">
                                         <ComboBox.ItemTemplate>
@@ -743,21 +746,21 @@
                                               IsChecked="{Binding EnableSoundEffects}" FontSize="12" Margin="0,0,0,8" />
 
                                     <DockPanel>
-                                        <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Drawer.Audio.SfxVolume}" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Drawer.Audio.SfxVolume}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="0,0,10,0" />
                                         <TextBlock DockPanel.Dock="Right" Text="{Binding SoundEffectsVolumePercent, StringFormat={}{0}%}"
-                                                   FontSize="11.5" FontWeight="Bold" Foreground="#38BDF8" Width="36" TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                   FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" Width="36" TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,0,0" />
                                         <Slider Minimum="0" Maximum="1" Value="{Binding SoundEffectsVolume}" IsEnabled="{Binding EnableSoundEffects}" />
                                     </DockPanel>
                                 </StackPanel>
                             </Border>
 
                             <!-- Buzzer & Spoilerfreies Antwort-Klauen (Steal) -->
-                            <Border Background="#0B101B" BorderBrush="#39286B" BorderThickness="1.2" CornerRadius="12" Padding="14" Margin="0,12,0,0">
+                            <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#39286B" BorderThickness="1.2" CornerRadius="12" Padding="14" Margin="0,12,0,0">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock Text="{loc:Loc Drawer.Audio.BuzzerCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#C4B5FD" VerticalAlignment="Center" />
                                         <TextBlock DockPanel.Dock="Right" Text="{Binding ConnectedBuzzerPlayersBadge}"
-                                                   FontSize="10.5" FontWeight="Bold" Foreground="#6EE7B7" VerticalAlignment="Center" />
+                                                   FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.SuccessLight}" VerticalAlignment="Center" />
                                     </DockPanel>
 
                                     <CheckBox Content="{loc:Loc Drawer.Audio.EnableSteal}"
@@ -774,23 +777,23 @@
                                               IsChecked="{Binding EnableKeyboardBuzzer}" FontSize="11.5" Margin="0,0,0,6" />
                                     <CheckBox Content="{loc:Loc Drawer.Audio.GamepadBuzzer}"
                                               IsChecked="{Binding Platform.EnableGamepadBuzzer}" FontSize="11.5" Foreground="#A5F3FC" Margin="0,0,0,2" />
-                                    <TextBlock Text="{Binding Platform.GamepadStatusLabel}" FontSize="10" Foreground="#7E90B0" Margin="20,0,0,12" />
+                                    <TextBlock Text="{Binding Platform.GamepadStatusLabel}" FontSize="10" Foreground="{StaticResource Brush.TextMuted}" Margin="20,0,0,12" />
 
                                     <!-- Web-Buzzer Studio Server + QR + Discord-Link -->
                                     <Border Background="#0E1629" BorderBrush="#26395E" BorderThickness="1" CornerRadius="10" Padding="11,10">
                                         <StackPanel>
-                                            <TextBlock Text="{loc:Loc Drawer.Audio.WebBuzzerTitle}" FontSize="10" FontWeight="ExtraBold" Foreground="#7DD3FC" Margin="0,0,0,8" />
+                                            <TextBlock Text="{loc:Loc Drawer.Audio.WebBuzzerTitle}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" Margin="0,0,0,8" />
 
                                             <Button Content="{Binding BuzzerServerButtonLabel}" Command="{Binding ToggleBuzzerServerCommand}"
                                                     Style="{StaticResource PrimaryButton}" Padding="10,8" FontWeight="Bold" />
 
                                             <StackPanel Margin="0,10,0,0" Visibility="{Binding IsBuzzerServerRunning, Converter={StaticResource BoolToVis}}">
-                                                <TextBlock Text="{loc:Loc Drawer.Audio.ActiveJoinLink}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                                <TextBlock Text="{loc:Loc Drawer.Audio.ActiveJoinLink}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                                 <DockPanel Margin="0,0,0,8">
                                                     <Button DockPanel.Dock="Right" Content="{loc:Loc Drawer.Audio.Copy}" Command="{Binding CopyBuzzerUrlCommand}"
                                                             Style="{StaticResource MiniActionButton}" Padding="9,5" Margin="6,0,0,0" />
                                                     <TextBox Text="{Binding BuzzerActiveJoinUrl, Mode=OneWay}" IsReadOnly="True"
-                                                             Padding="7,5" FontSize="11.5" FontWeight="SemiBold" Foreground="#7DD3FC" />
+                                                             Padding="7,5" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.AccentLight}" />
                                                 </DockPanel>
 
                                                 <UniformGrid Columns="2" Margin="0,0,0,6">
@@ -800,14 +803,14 @@
                                                               VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="11.5" FontWeight="SemiBold" />
                                                 </UniformGrid>
 
-                                                <TextBlock Text="{Binding BuzzerTunnelStatus}" FontSize="10.5" Foreground="#94A3B8"
+                                                <TextBlock Text="{Binding BuzzerTunnelStatus}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}"
                                                            TextWrapping="Wrap" Margin="0,0,0,7" />
 
                                                 <Button Content="{Binding CloudflaredInstallButtonLabel}" Command="{Binding DownloadCloudflaredCommand}"
                                                         Style="{StaticResource MiniActionButton}" Padding="9,6" FontSize="10.5" Margin="0,0,0,9"
                                                         Visibility="{Binding ShowCloudflaredInstallHint, Converter={StaticResource BoolToVis}}" />
 
-                                                <Border Background="#F8FAFC" CornerRadius="10" Padding="7" HorizontalAlignment="Center"
+                                                <Border Background="{StaticResource Brush.TextPrimary}" CornerRadius="10" Padding="7" HorizontalAlignment="Center"
                                                         Visibility="{Binding HasBuzzerJoinUrl, Converter={StaticResource BoolToVis}}">
                                                     <Image Source="{Binding BuzzerQrBitmap}" Width="124" Height="124" Stretch="Uniform" />
                                                 </Border>
@@ -818,9 +821,9 @@
                             </Border>
 
                             <!-- E4 / E5 / E8: STREAM DECK REMOTE-API, OBS STUDIO WEBSOCKET & VIDEO-BACKEND -->
-                            <Border Background="#0B101B" BorderBrush="#1F3B5C" BorderThickness="1.2" CornerRadius="12" Padding="14" Margin="0,12,0,0">
+                            <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#1F3B5C" BorderThickness="1.2" CornerRadius="12" Padding="14" Margin="0,12,0,0">
                                 <StackPanel>
-                                    <TextBlock Text="{loc:Loc Drawer.Audio.PlatformCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" Margin="0,0,0,10" />
+                                    <TextBlock Text="{loc:Loc Drawer.Audio.PlatformCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" Margin="0,0,0,10" />
 
                                     <!-- E4: Remote Control HTTP API -->
                                     <UniformGrid Columns="2" Margin="0,0,0,6">
@@ -829,47 +832,47 @@
                                         <Button Content="{loc:Loc Drawer.Audio.CopyUrlToken}" Command="{Binding Platform.CopyRemoteApiInfoCommand}"
                                                 Style="{StaticResource MiniActionButton}" Padding="8,7" FontSize="11" Margin="4,0,0,0" />
                                     </UniformGrid>
-                                    <TextBlock Text="{Binding Platform.RemoteApiStatusLabel}" FontSize="10" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,0,0,12" />
+                                    <TextBlock Text="{Binding Platform.RemoteApiStatusLabel}" FontSize="10" Foreground="{StaticResource Brush.TextSubtle}" TextWrapping="Wrap" Margin="0,0,0,12" />
 
                                     <!-- E5: OBS WebSocket v5 -->
                                     <TextBlock Text="{loc:Loc Drawer.Audio.ObsTitle}" FontSize="11" FontWeight="Bold" Foreground="#C4B5FD" Margin="0,0,0,6" />
                                     <UniformGrid Columns="2" Margin="0,0,0,6">
                                         <StackPanel Margin="0,0,4,0">
-                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsUrl}" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsUrl}" FontSize="10" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
                                             <TextBox Text="{Binding Platform.ObsWebSocketUrl, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11" />
                                         </StackPanel>
                                         <StackPanel Margin="4,0,0,0">
-                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsPass}" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsPass}" FontSize="10" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
                                             <TextBox Text="{Binding Platform.ObsPassword, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11" />
                                         </StackPanel>
                                     </UniformGrid>
                                     <DockPanel Margin="0,0,0,8">
                                         <Button DockPanel.Dock="Left" Content="{Binding Platform.ObsConnectButtonLabel}" Command="{Binding Platform.ToggleObsConnectionCommand}"
                                                 Style="{StaticResource PrimaryButton}" Padding="10,6" FontSize="11" Margin="0,0,8,0" />
-                                        <TextBlock Text="{Binding Platform.ObsStatusText}" FontSize="10.5" Foreground="#CBD5E1"
+                                        <TextBlock Text="{Binding Platform.ObsStatusText}" FontSize="10.5" Foreground="{StaticResource Brush.TextSecondary}"
                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
                                     <UniformGrid Columns="2" Margin="0,0,0,8">
                                         <StackPanel Margin="0,0,4,5">
-                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsSceneBoard}" FontSize="9.5" Foreground="#7E90B0" />
+                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsSceneBoard}" FontSize="9.5" Foreground="{StaticResource Brush.TextMuted}" />
                                             <TextBox Text="{Binding Platform.ObsBoardScene, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="11" />
                                         </StackPanel>
                                         <StackPanel Margin="4,0,0,5">
-                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsSceneQuestion}" FontSize="9.5" Foreground="#7E90B0" />
+                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsSceneQuestion}" FontSize="9.5" Foreground="{StaticResource Brush.TextMuted}" />
                                             <TextBox Text="{Binding Platform.ObsQuestionScene, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="11" />
                                         </StackPanel>
                                         <StackPanel Margin="0,0,4,0">
-                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsSceneReveal}" FontSize="9.5" Foreground="#7E90B0" />
+                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsSceneReveal}" FontSize="9.5" Foreground="{StaticResource Brush.TextMuted}" />
                                             <TextBox Text="{Binding Platform.ObsRevealScene, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="11" />
                                         </StackPanel>
                                         <StackPanel Margin="4,0,0,0">
-                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsScenePause}" FontSize="9.5" Foreground="#7E90B0" />
+                                            <TextBlock Text="{loc:Loc Drawer.Audio.ObsScenePause}" FontSize="9.5" Foreground="{StaticResource Brush.TextMuted}" />
                                             <TextBox Text="{Binding Platform.ObsIntermissionScene, UpdateSourceTrigger=PropertyChanged}" Padding="6,3" FontSize="11" />
                                         </StackPanel>
                                     </UniformGrid>
 
                                     <TextBlock Text="{Binding Platform.ActiveVideoBackendLabel, StringFormat=🎬 Video-Backend: {0}}"
-                                               FontSize="10" Foreground="#64748B" />
+                                               FontSize="10" Foreground="{StaticResource Brush.TextDim}" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -915,8 +918,8 @@
                             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseDrawersCommand}"
                                     Style="{StaticResource GhostIconButton}" FontSize="14" ToolTip="{loc:Loc Host.CloseEscF1.Tip}" />
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{loc:Loc Drawer.Shortcuts.Title}" FontSize="16" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="{loc:Loc Drawer.Shortcuts.Sub}" FontSize="11.5" Foreground="#7E90B0" />
+                                <TextBlock Text="{loc:Loc Drawer.Shortcuts.Title}" FontSize="16" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{loc:Loc Drawer.Shortcuts.Sub}" FontSize="11.5" Foreground="{StaticResource Brush.TextMuted}" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -930,35 +933,35 @@
                             </Grid.ColumnDefinitions>
 
                             <!-- SPALTE 1: LIVE-REGIE -->
-                            <Border Grid.Column="0" Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="12" Padding="14">
+                            <Border Grid.Column="0" Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="12" Padding="14">
                                 <StackPanel>
-                                    <TextBlock Text="{loc:Loc Drawer.Shortcuts.ColLive}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" Margin="0,0,0,10" />
-                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="{loc:Loc Drawer.Shortcuts.KeySpace}" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescSpace}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="R" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescR}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="1  /  2" FontSize="11" FontWeight="Bold" Foreground="#6EE7B7" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.Desc12}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="Enter" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescEnter}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="T" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescT}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="H  /  Z" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescHZ}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="Esc" FontSize="11" FontWeight="Bold" Foreground="#FDA4AF" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescEsc}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="F11" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescF11}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                    <TextBlock Text="{loc:Loc Drawer.Shortcuts.ColLive}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" Margin="0,0,0,10" />
+                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="{loc:Loc Drawer.Shortcuts.KeySpace}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescSpace}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="R" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescR}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="1  /  2" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.SuccessLight}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.Desc12}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="Enter" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescEnter}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="T" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescT}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="H  /  Z" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescHZ}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="Esc" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.DangerLight}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescEsc}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                    <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="78"><TextBlock Text="F11" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescF11}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
                                 </StackPanel>
                             </Border>
 
                             <!-- SPALTE 2: EDITOR & TEAM-BUZZER-TASTEN -->
                             <StackPanel Grid.Column="2">
-                                <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,12">
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,12">
                                     <StackPanel>
                                         <TextBlock Text="{loc:Loc Drawer.Shortcuts.ColEditor}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#C4B5FD" Margin="0,0,0,10" />
-                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="{loc:Loc Drawer.Shortcuts.KeyCtrlK}" FontSize="11" FontWeight="Bold" Foreground="#7DD3FC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescCtrlK}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="{loc:Loc Drawer.Shortcuts.KeyCtrlS}" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescCtrlS}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="{loc:Loc Drawer.Shortcuts.KeyCtrlZY}" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescCtrlZY}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="Alt + ← / →" FontSize="11" FontWeight="Bold" Foreground="#7DD3FC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescAltArrows}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="{loc:Loc Drawer.Shortcuts.KeyRightClick}" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescRightClick}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
-                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="#162138" BorderBrush="#2D426B" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="F1" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescF1}" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="{loc:Loc Drawer.Shortcuts.KeyCtrlK}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.AccentLight}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescCtrlK}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="{loc:Loc Drawer.Shortcuts.KeyCtrlS}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescCtrlS}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="{loc:Loc Drawer.Shortcuts.KeyCtrlZY}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescCtrlZY}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="Alt + ← / →" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.AccentLight}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescAltArrows}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="{loc:Loc Drawer.Shortcuts.KeyRightClick}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescRightClick}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
+                                        <DockPanel Margin="0,4"><Border DockPanel.Dock="Left" Background="{StaticResource Brush.SurfaceElevated}" BorderBrush="{StaticResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6" Padding="8,2" MinWidth="82"><TextBlock Text="F1" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" HorizontalAlignment="Center" /></Border><TextBlock Text="{loc:Loc Drawer.Shortcuts.DescF1}" FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" Margin="10,0,0,0" /></DockPanel>
                                     </StackPanel>
                                 </Border>
 
-                                <Border Background="#0B101B" BorderBrush="#39286B" BorderThickness="1" CornerRadius="12" Padding="14">
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#39286B" BorderThickness="1" CornerRadius="12" Padding="14">
                                     <StackPanel>
                                         <TextBlock Text="{loc:Loc Drawer.Shortcuts.TeamBuzzerHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#E9D5FF" Margin="0,0,0,8" />
                                         <ItemsControl ItemsSource="{Binding Teams}">
@@ -974,7 +977,7 @@
                                                             BorderThickness="1" CornerRadius="8" Padding="9,4" Margin="0,0,6,6">
                                                         <StackPanel Orientation="Horizontal">
                                                             <Border Background="#0A101E" CornerRadius="5" Padding="6,1" Margin="0,0,7,0">
-                                                                <TextBlock Text="{Binding BuzzerKey}" FontSize="11" FontWeight="Black" Foreground="#7DD3FC" />
+                                                                <TextBlock Text="{Binding BuzzerKey}" FontSize="11" FontWeight="Black" Foreground="{StaticResource Brush.AccentLight}" />
                                                             </Border>
                                                             <TextBlock Text="{Binding Name}" FontSize="11.5" FontWeight="Bold" Foreground="#F1F5F9" VerticalAlignment="Center" />
                                                         </StackPanel>
@@ -982,7 +985,7 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                        <TextBlock Text="{loc:Loc Drawer.Shortcuts.TeamBuzzerHint}" FontSize="10.5" Foreground="#64748B" Margin="0,4,0,0" />
+                                        <TextBlock Text="{loc:Loc Drawer.Shortcuts.TeamBuzzerHint}" FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" Margin="0,4,0,0" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -1028,8 +1031,8 @@
                             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseDrawersCommand}"
                                     Style="{StaticResource GhostIconButton}" FontSize="14" ToolTip="{loc:Loc Host.CloseEsc.Tip}" />
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding QuizCheckHeadline}" FontSize="15.5" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="{Binding QuizCheckSubline}" FontSize="11" Foreground="#7E90B0" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding QuizCheckHeadline}" FontSize="15.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{Binding QuizCheckSubline}" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -1060,12 +1063,12 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,14">
                         <StackPanel>
                             <!-- Alles komplett -->
-                            <Border Background="#0B2922" BorderBrush="#10B981" BorderThickness="1.2" CornerRadius="12" Padding="16"
+                            <Border Background="#0B2922" BorderBrush="{StaticResource Brush.SuccessEmerald}" BorderThickness="1.2" CornerRadius="12" Padding="16"
                                     Visibility="{Binding IsQuizCheckAllReady, Converter={StaticResource BoolToVis}}">
                                 <StackPanel>
-                                    <TextBlock Text="{loc:Loc Drawer.Check.AllReadyTitle}" FontSize="14.5" FontWeight="ExtraBold" Foreground="#6EE7B7" Margin="0,0,0,4" />
+                                    <TextBlock Text="{loc:Loc Drawer.Check.AllReadyTitle}" FontSize="14.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.SuccessLight}" Margin="0,0,0,4" />
                                     <TextBlock Text="{loc:Loc Drawer.Check.AllReadyBody}"
-                                               FontSize="12" Foreground="#CBD5E1" TextWrapping="Wrap" />
+                                               FontSize="12" Foreground="{StaticResource Brush.TextSecondary}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 
@@ -1082,8 +1085,8 @@
                                             <DockPanel>
                                                 <TextBlock DockPanel.Dock="Right" Text="→" FontSize="15" FontWeight="Black" Foreground="#FBBF24" VerticalAlignment="Center" Margin="10,0,0,0" />
                                                 <StackPanel>
-                                                    <TextBlock Text="{Binding LocationBadge}" FontSize="12" FontWeight="ExtraBold" Foreground="#FDE68A" />
-                                                    <TextBlock Text="{Binding Summary}" FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                    <TextBlock Text="{Binding LocationBadge}" FontSize="12" FontWeight="ExtraBold" Foreground="{StaticResource Brush.WarningLight}" />
+                                                    <TextBlock Text="{Binding Summary}" FontSize="11.5" Foreground="{StaticResource Brush.TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                                 </StackPanel>
                                             </DockPanel>
                                         </Button>
@@ -1133,7 +1136,7 @@
                             </MultiBinding>
                         </Border.BorderBrush>
                         <DockPanel>
-                            <TextBlock DockPanel.Dock="Left" Text="⌘" FontSize="17" FontWeight="Black" Foreground="#38BDF8"
+                            <TextBlock DockPanel.Dock="Left" Text="⌘" FontSize="17" FontWeight="Black" Foreground="{StaticResource Brush.Accent}"
                                        VerticalAlignment="Center" Margin="2,0,10,0" />
                             <Button DockPanel.Dock="Right" Content="Esc" Command="{Binding CloseDrawersCommand}"
                                     Style="{StaticResource MiniActionButton}" Padding="8,4" Margin="8,0,0,0" FontSize="10.5" />
@@ -1146,7 +1149,7 @@
 
                     <Border DockPanel.Dock="Bottom" Background="#0A0F1B" BorderBrush="#1B2740" BorderThickness="0,1,0,0" Padding="14,7">
                         <TextBlock Text="{loc:Loc Drawer.Palette.Footer}"
-                                   FontSize="10.5" Foreground="#64748B" />
+                                   FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" />
                     </Border>
 
                     <ListBox x:Name="CommandPaletteList"
@@ -1177,7 +1180,7 @@
                                                 </Trigger>
                                                 <Trigger Property="IsSelected" Value="True">
                                                     <Setter TargetName="Bd" Property="Background" Value="#1B3054" />
-                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#38BDF8" />
+                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -1191,14 +1194,14 @@
                                     <Border DockPanel.Dock="Right" Background="#0F172A" BorderBrush="#26395E" BorderThickness="1"
                                             CornerRadius="5" Padding="7,2" VerticalAlignment="Center" Margin="8,0,0,0"
                                             Visibility="{Binding Shortcut, Converter={StaticResource StringNotEmptyToVis}}">
-                                        <TextBlock Text="{Binding Shortcut}" FontSize="10.5" FontWeight="Bold" Foreground="#7DD3FC" />
+                                        <TextBlock Text="{Binding Shortcut}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.AccentLight}" />
                                     </Border>
                                     <Border DockPanel.Dock="Right" Background="#121C30" CornerRadius="5" Padding="7,2" VerticalAlignment="Center" Margin="8,0,0,0">
-                                        <TextBlock Text="{Binding Category}" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" />
+                                        <TextBlock Text="{Binding Category}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSubtle}" />
                                     </Border>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Icon}" FontSize="14" Width="24" TextAlignment="Center" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC"
+                                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}"
                                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </DockPanel>
@@ -1236,7 +1239,7 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{Binding ActiveToast.Icon}" FontSize="14" FontWeight="Black" Margin="0,0,8,0" VerticalAlignment="Center"
                                Foreground="{Binding ActiveToast.AccentHex, Converter={StaticResource HexToBrush}}" />
-                    <TextBlock Text="{Binding ActiveToast.Message}" FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC"
+                    <TextBlock Text="{Binding ActiveToast.Message}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}"
                                TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="310" />
                 </StackPanel>
             </DockPanel>

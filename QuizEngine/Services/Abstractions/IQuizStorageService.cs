@@ -26,6 +26,13 @@ namespace QuizEngine.Services.Abstractions
         (QuizPackage Package, string ExtractedJsonPath, bool ReusedExisting) ImportPackageFromZipCached(
             string zipFilePath,
             string importedRootDirectory);
+        int CleanupImportedArchives(string importedRootDirectory, TimeSpan maxAge, string? activeDirectoryToKeep = null);
+        void ExportPackageToCsv(QuizPackage package, string csvFilePath);
+        QuizPackage ImportPackageFromCsv(string csvFilePath, QuizDesignSettings? keepDesign = null);
+        void SaveLiveSession(GameEngine engine, string? sourcePath);
+        LiveSessionSnapshot? TryLoadLiveSession();
+        void ClearLiveSession();
+        List<string> ValidateAudioFiles(QuizPackage package);
         List<QuizCheckIssue> RunStructuredQuizCheck(QuizPackage package);
         List<string> RunFullQuizCheck(QuizPackage package);
         QuizPackage CreateDefaultPackage(int categoryCount = 5, int questionsPerCategory = 5);

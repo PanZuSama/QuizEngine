@@ -33,10 +33,12 @@
                             <Button Content="{loc:Loc Board.ModeEditor}" Command="{Binding SetEditorModeCommand}" CommandParameter="True"
                                     Background="{Binding IsEditorMode, Converter={StaticResource SelBg}, ConverterParameter=True}"
                                     BorderBrush="{Binding IsEditorMode, Converter={StaticResource SelBorder}, ConverterParameter=True}"
+                                    AutomationProperties.Name="Editor-Modus"
                                     Style="{StaticResource SegmentTabButton}" Padding="11,5" Margin="0,0,3,0" />
                             <Button Content="{loc:Loc Board.ModeLive}" Command="{Binding SetEditorModeCommand}" CommandParameter="False"
                                     Background="{Binding IsLiveShowMode, Converter={StaticResource SelBg}, ConverterParameter=True}"
                                     BorderBrush="{Binding IsLiveShowMode, Converter={StaticResource SelBorder}, ConverterParameter=True}"
+                                    AutomationProperties.Name="Live-Regie-Modus"
                                     Style="{StaticResource SegmentTabButton}" Padding="11,5" />
                         </StackPanel>
                     </Border>
@@ -52,21 +54,24 @@
                 <!-- Rechts: Live-Buzzer-Status, Drawer-Auslöser & Inspector-Toggle -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="{Binding ConnectedBuzzerPlayersBadge}" Command="{Binding OpenDrawerCommand}" CommandParameter="AudioShow"
-                            BorderBrush="#10B981" Background="#0D261F" Foreground="#6EE7B7"
+                            BorderBrush="{StaticResource Brush.SuccessEmerald}" Background="#0D261F" Foreground="{StaticResource Brush.SuccessLight}"
                             Style="{StaticResource DrawerTriggerPill}" Margin="0,0,6,0"
                             Visibility="{Binding IsBuzzerServerRunning, Converter={StaticResource BoolToVis}}"
                             ToolTip="{loc:Loc Board.BuzzerPill.Tip}" />
                     <Button Content="{loc:Loc Board.BtnBoardTeams}" Command="{Binding OpenDrawerCommand}" CommandParameter="BoardSetup"
                             Background="{Binding ActiveOverlayDrawer, Converter={StaticResource SelBg}, ConverterParameter=BoardSetup}"
                             BorderBrush="{Binding ActiveOverlayDrawer, Converter={StaticResource SelBorder}, ConverterParameter=BoardSetup}"
+                            AutomationProperties.Name="Board und Teams konfigurieren"
                             Style="{StaticResource DrawerTriggerPill}" Margin="0,0,6,0" />
                     <Button Content="{loc:Loc Board.BtnAudioShow}" Command="{Binding OpenDrawerCommand}" CommandParameter="AudioShow"
                             Background="{Binding ActiveOverlayDrawer, Converter={StaticResource SelBg}, ConverterParameter=AudioShow}"
                             BorderBrush="{Binding ActiveOverlayDrawer, Converter={StaticResource SelBorder}, ConverterParameter=AudioShow}"
+                            AutomationProperties.Name="Audio, Buzzer und Show-Einstellungen"
                             Style="{StaticResource DrawerTriggerPill}" Margin="0,0,6,0" />
                     <Button Content="{loc:Loc Board.BtnInspector}" Command="{Binding ToggleTileInspectorCommand}"
                             Background="{Binding IsTileInspectorOpen, Converter={StaticResource SelBg}, ConverterParameter=True}"
                             BorderBrush="{Binding IsTileInspectorOpen, Converter={StaticResource SelBorder}, ConverterParameter=True}"
+                            AutomationProperties.Name="Kachel-Inspector umschalten"
                             Style="{StaticResource DrawerTriggerPill}"
                             Visibility="{Binding IsEditorMode, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
@@ -86,12 +91,12 @@
                                 <Style TargetType="Button" BasedOn="{StaticResource DrawerTriggerPill}">
                                     <Setter Property="Background" Value="#2A1F0B" />
                                     <Setter Property="BorderBrush" Value="#D97706" />
-                                    <Setter Property="Foreground" Value="#FDE68A" />
+                                    <Setter Property="Foreground" Value="{StaticResource Brush.WarningLight}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding AreAllTilesReady}" Value="True">
                                             <Setter Property="Background" Value="#0D2820" />
-                                            <Setter Property="BorderBrush" Value="#10B981" />
-                                            <Setter Property="Foreground" Value="#6EE7B7" />
+                                            <Setter Property="BorderBrush" Value="{StaticResource Brush.SuccessEmerald}" />
+                                            <Setter Property="Foreground" Value="{StaticResource Brush.SuccessLight}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -99,16 +104,19 @@
                         </Button>
                         <Button Content="🔎" Command="{Binding RunQuizCheckCommand}"
                                 Style="{StaticResource DrawerTriggerPill}" Margin="0,0,8,0" Padding="8,4" FontSize="11"
+                                AutomationProperties.Name="Quiz-Check ausführen"
                                 ToolTip="{loc:Loc Board.QuizCheck.Tip}" />
                         <Button Content="{loc:Loc Board.RollStartTeam}" Command="{Binding RollStartingTeamCommand}"
                                 Style="{StaticResource AmberButton}" Padding="11,6" FontSize="12" Margin="0,0,6,0"
+                                AutomationProperties.Name="Start-Team auswürfeln"
                                 Visibility="{Binding IsSetupPhase, Converter={StaticResource BoolToVis}}" />
-                        <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="8" Padding="9,4" Margin="0,0,8,0"
+                        <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="8" Padding="9,4" Margin="0,0,8,0"
                                 Visibility="{Binding StreamVM.ShowTeamRollBanner, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding StartingTeamStatusText}" FontSize="11" FontWeight="Bold" Foreground="#FDE68A"
+                            <TextBlock Text="{Binding StartingTeamStatusText}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.WarningLight}"
                                        VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis" />
                         </Border>
                         <Button Content="{loc:Loc Board.StartShow}" Command="{Binding StartGameCommand}"
+                                AutomationProperties.Name="Live-Show starten"
                                 Style="{StaticResource PrimaryButton}" Padding="13,6" FontSize="12" FontWeight="Bold" />
                     </StackPanel>
 
@@ -118,13 +126,13 @@
                         <Button Content="{loc:Loc Board.RollStartTeam}" Command="{Binding RollStartingTeamCommand}"
                                 Style="{StaticResource AmberButton}" Padding="11,6" FontSize="12" Margin="0,0,8,0"
                                 Visibility="{Binding IsSetupPhase, Converter={StaticResource BoolToVis}}" />
-                        <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="8" Padding="10,4" Margin="0,0,8,0"
+                        <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="8" Padding="10,4" Margin="0,0,8,0"
                                 Visibility="{Binding IsSetupPhase, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding StartingTeamStatusText}" FontSize="11.5" FontWeight="Bold" Foreground="#FDE68A" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding StartingTeamStatusText}" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource Brush.WarningLight}" VerticalAlignment="Center" />
                         </Border>
-                        <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="8" Padding="10,4" Margin="0,0,8,0"
+                        <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="8" Padding="10,4" Margin="0,0,8,0"
                                 Visibility="{Binding IsSetupPhase, Converter={StaticResource InverseBoolToVis}}">
-                            <TextBlock Text="{Binding LiveProgressSummary}" FontSize="11.5" FontWeight="Bold" Foreground="#93C5FD" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding LiveProgressSummary}" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource Brush.AccentSoft}" VerticalAlignment="Center" />
                         </Border>
                         <Button Content="{loc:Loc Board.StartRestart}" Command="{Binding StartGameCommand}"
                                 Style="{StaticResource PrimaryButton}" Padding="13,6" FontSize="12" FontWeight="Bold" Margin="0,0,6,0" />
@@ -207,10 +215,10 @@
                                                     Padding="5,0.5" Margin="6,0,0,0" VerticalAlignment="Center"
                                                     ToolTip="{loc:Loc Board.TeamBuzzerKey.Tip}"
                                                     Visibility="{Binding DataContext.ShowTeamBuzzerKeyBadges, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}">
-                                                <TextBlock Text="{Binding BuzzerKey}" FontSize="10" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                                                <TextBlock Text="{Binding BuzzerKey}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" />
                                             </Border>
                                         </StackPanel>
-                                        <TextBlock Text="{Binding ScoreLabel}" FontWeight="Black" FontSize="15" Foreground="#F8FAFC" />
+                                        <TextBlock Text="{Binding ScoreLabel}" FontWeight="Black" FontSize="15" Foreground="{StaticResource Brush.TextPrimary}" />
                                     </StackPanel>
                                 </DockPanel>
                             </Grid>
@@ -324,7 +332,7 @@
                                                             Cursor="SizeAll" ToolTip="{loc:Loc Board.CatDrag.Tip}"
                                                             PreviewMouseLeftButtonDown="CategoryDragHandle_PreviewMouseLeftButtonDown"
                                                             MouseMove="CategoryDragHandle_MouseMove">
-                                                        <TextBlock Text="⋮⋮" FontSize="11" FontWeight="Bold" Foreground="#CBD5E1" HorizontalAlignment="Center" />
+                                                        <TextBlock Text="⋮⋮" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextSecondary}" HorizontalAlignment="Center" />
                                                     </Border>
                                                 </DockPanel>
 
@@ -338,10 +346,10 @@
                                                            TextAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="44"
                                                            Visibility="{Binding DataContext.IsLiveShowMode, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
 
-                                                <Border Background="#421825" BorderBrush="#F43F5E" BorderThickness="1"
+                                                <Border Background="#421825" BorderBrush="{StaticResource Brush.Danger}" BorderThickness="1"
                                                         CornerRadius="6" Padding="6,1" Margin="0,4,0,0" HorizontalAlignment="Center"
                                                         Visibility="{Binding IsRightmostBonus, Converter={StaticResource BoolToVis}}">
-                                                    <TextBlock Text="{loc:Loc Board.BonusBadge}" FontSize="9.5" FontWeight="ExtraBold" Foreground="#FDA4AF" />
+                                                    <TextBlock Text="{loc:Loc Board.BonusBadge}" FontSize="9.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.DangerLight}" />
                                                 </Border>
                                             </StackPanel>
                                         </Grid>
@@ -492,11 +500,11 @@
                                                                 CornerRadius="5" Padding="4,0.5"
                                                                 ToolTip="{Binding SpecialSummary}"
                                                                 Visibility="{Binding IsSpecialQuestion, Converter={StaticResource BoolToVis}}">
-                                                            <TextBlock Text="★" FontSize="10" FontWeight="Black" Foreground="#FDE047" />
+                                                            <TextBlock Text="★" FontSize="10" FontWeight="Black" Foreground="{StaticResource Brush.WarningBright}" />
                                                         </Border>
 
                                                         <TextBlock Text="{Binding EffectivePenalty, StringFormat=-{0}}"
-                                                                   FontSize="10" FontWeight="Bold" Foreground="#FDA4AF"
+                                                                   FontSize="10" FontWeight="Bold" Foreground="{StaticResource Brush.DangerLight}"
                                                                    HorizontalAlignment="Left" VerticalAlignment="Bottom"
                                                                    Visibility="{Binding HasPenalty, Converter={StaticResource BoolToVis}}" />
 
@@ -511,7 +519,7 @@
                                                                 </TextBlock.Foreground>
                                                             </TextBlock>
                                                             <TextBlock Text="{Binding AnswerTitle}" FontSize="11" FontWeight="Bold"
-                                                                       Foreground="#FDE68A" TextTrimming="CharacterEllipsis"
+                                                                       Foreground="{StaticResource Brush.WarningLight}" TextTrimming="CharacterEllipsis"
                                                                        MaxWidth="150" HorizontalAlignment="Center" />
                                                         </StackPanel>
                                                     </Grid>
@@ -583,7 +591,7 @@
                                                Foreground="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToReadableBrush}}"
                                                TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{Binding SelectedTileIndexLabel}" FontSize="10.5" FontWeight="SemiBold"
-                                               Foreground="#7E90B0" />
+                                               Foreground="{StaticResource Brush.TextMuted}" />
                                 </StackPanel>
                             </DockPanel>
 
@@ -611,10 +619,10 @@
                             <StackPanel Visibility="{Binding IsInspectorTabMedia, Converter={StaticResource BoolToVis}}">
 
                                 <!-- A) TEXT-FRAGE (Klassisches Quiz & Show-Mix) -->
-                                <Border Background="#0B101B" BorderBrush="#243E73" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#243E73" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
                                         Visibility="{Binding ShowTextPromptEditor, Converter={StaticResource BoolToVis}}">
                                     <StackPanel>
-                                        <TextBlock Text="{loc:Loc Inspector.PromptHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#93C5FD" Margin="0,0,0,6" />
+                                        <TextBlock Text="{loc:Loc Inspector.PromptHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentSoft}" Margin="0,0,0,6" />
                                         <TextBox Text="{Binding SelectedTile.QuestionPromptText, UpdateSourceTrigger=PropertyChanged}"
                                                  AcceptsReturn="True" TextWrapping="Wrap" Height="88" FontSize="13"
                                                  VerticalContentAlignment="Top" Padding="9,7" />
@@ -622,11 +630,11 @@
                                 </Border>
 
                                 <!-- B) BILDER-QUIZ STUDIO (WYSIWYG Blur/Zoom/Ausschnitt) -->
-                                <Border Background="#0B101B" BorderBrush="#155742" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#155742" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
                                         Visibility="{Binding ShowImageEditor, Converter={StaticResource BoolToVis}}">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,7">
-                                            <TextBlock Text="{loc:Loc Inspector.ImageHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#6EE7B7" VerticalAlignment="Center" />
+                                            <TextBlock Text="{loc:Loc Inspector.ImageHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.SuccessLight}" VerticalAlignment="Center" />
                                             <Button DockPanel.Dock="Right" Content="↺ Reset" Command="{Binding ResetImageAdjustmentsCommand}"
                                                     Style="{StaticResource MiniActionButton}" Padding="7,2" />
                                         </DockPanel>
@@ -635,7 +643,7 @@
                                                 CornerRadius="10" Margin="0,0,0,8" ClipToBounds="True">
                                             <Grid>
                                                 <TextBlock Text="{loc:Loc Inspector.ImageDropHint}"
-                                                           FontSize="11.5" Foreground="#64748B" TextWrapping="Wrap" TextAlignment="Center"
+                                                           FontSize="11.5" Foreground="{StaticResource Brush.TextDim}" TextWrapping="Wrap" TextAlignment="Center"
                                                            VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18"
                                                            Visibility="{Binding SelectedTile.HasQuestionImage, Converter={StaticResource InverseBoolToVis}, FallbackValue=Visible}" />
 
@@ -693,33 +701,33 @@
                                         </Grid>
 
                                         <DockPanel Margin="0,2">
-                                            <TextBlock DockPanel.Dock="Left" Text="💧 Blur:" Width="86" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                            <TextBlock DockPanel.Dock="Left" Text="💧 Blur:" Width="86" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" />
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedTile.ImageBlurRadius, StringFormat={}{0:0}, FallbackValue=0}"
-                                                       Width="34" TextAlignment="Right" FontSize="11" FontWeight="Bold" Foreground="#6EE7B7" VerticalAlignment="Center" />
+                                                       Width="34" TextAlignment="Right" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.SuccessLight}" VerticalAlignment="Center" />
                                             <Slider Minimum="0" Maximum="45" Value="{Binding SelectedTile.ImageBlurRadius}" />
                                         </DockPanel>
                                         <DockPanel Margin="0,2">
-                                            <TextBlock DockPanel.Dock="Left" Text="🔍 Zoom:" Width="86" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                            <TextBlock DockPanel.Dock="Left" Text="🔍 Zoom:" Width="86" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" />
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedTile.ImageZoomPercent, StringFormat={}{0}%, FallbackValue=100%}"
-                                                       Width="38" TextAlignment="Right" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                                                       Width="38" TextAlignment="Right" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
                                             <Slider Minimum="1" Maximum="3.5" Value="{Binding SelectedTile.ImageZoom}" />
                                         </DockPanel>
                                         <DockPanel Margin="0,2">
-                                            <TextBlock DockPanel.Dock="Left" Text="↔ Offset X:" Width="86" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                            <TextBlock DockPanel.Dock="Left" Text="↔ Offset X:" Width="86" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" />
                                             <Slider Minimum="-1" Maximum="1" Value="{Binding SelectedTile.ImageOffsetX}" />
                                         </DockPanel>
                                         <DockPanel Margin="0,2,0,7">
-                                            <TextBlock DockPanel.Dock="Left" Text="↕ Offset Y:" Width="86" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                            <TextBlock DockPanel.Dock="Left" Text="↕ Offset Y:" Width="86" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" />
                                             <Slider Minimum="-1" Maximum="1" Value="{Binding SelectedTile.ImageOffsetY}" />
                                         </DockPanel>
 
-                                        <TextBlock Text="{loc:Loc Inspector.ImageCaption}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3" />
+                                        <TextBlock Text="{loc:Loc Inspector.ImageCaption}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
                                         <TextBox Text="{Binding SelectedTile.QuestionPromptText, UpdateSourceTrigger=PropertyChanged}" Padding="7,5" FontSize="12" />
                                     </StackPanel>
                                 </Border>
 
                                 <!-- C) FRAGE-MEDIA (AUDIO ODER VIDEO) & AUFLÖSUNGS-MEDIA (VIDEO ODER AUDIO) -->
-                                <Border Background="#0B101B" BorderBrush="#1B4361" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#1B4361" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
                                         Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,5">
@@ -731,14 +739,14 @@
                                                 <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0"
                                                          Fill="{Binding SelectedTile.HasAudio, Converter={StaticResource AudioDotBrush}, FallbackValue=#475569}" />
                                                 <TextBlock Text="{Binding SelectedTile.QuestionMediaHeaderLabel, FallbackValue='🎵 FRAGE-MEDIA (AUDIO ODER VIDEO)'}"
-                                                           FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" />
+                                                           FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" />
                                             </StackPanel>
                                         </DockPanel>
 
                                         <TextBlock Text="{Binding SelectedTile.AudioFileName, FallbackValue=Keine Kachel gewählt}"
-                                                   FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" />
+                                                   FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSoft}" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" />
                                         <TextBlock Text="{Binding SelectedTile.TrimSummary, FallbackValue=''}"
-                                                   FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8" Margin="0,0,0,7" />
+                                                   FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.Accent}" Margin="0,0,0,7" />
 
                                         <!-- Video-Anzeige-Optionen (nur sichtbar, wenn eine Video-Datei als Frage gewählt wurde!) -->
                                         <Border Background="#0D1A2D" BorderBrush="#264C78" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,0,8"
@@ -749,28 +757,28 @@
                                                           Foreground="#BAE6FD" FontSize="11" FontWeight="Bold" />
                                                 <CheckBox Content="{loc:Loc Inspector.MuteQuestionVideo}"
                                                           IsChecked="{Binding SelectedTile.MuteQuestionVideo}"
-                                                          Foreground="#FDE68A" FontSize="11" Margin="18,5,0,0"
+                                                          Foreground="{StaticResource Brush.WarningLight}" FontSize="11" Margin="18,5,0,0"
                                                           Visibility="{Binding SelectedTile.ShowQuestionVideoVisual, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
                                             </StackPanel>
                                         </Border>
 
                                         <UniformGrid Columns="2" Margin="0,0,0,7">
                                             <StackPanel Margin="0,0,4,0">
-                                                <TextBlock Text="{loc:Loc Inspector.StartSec}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                                <TextBlock Text="{loc:Loc Inspector.StartSec}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
                                                 <TextBox Text="{Binding SelectedTile.CueStartSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                             </StackPanel>
                                             <StackPanel Margin="4,0,0,0">
-                                                <TextBlock Text="{loc:Loc Inspector.EndSec}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                                <TextBlock Text="{loc:Loc Inspector.EndSec}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
                                                 <TextBox Text="{Binding SelectedTile.CueEndSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                             </StackPanel>
                                         </UniformGrid>
 
                                         <DockPanel Margin="0,0,0,8">
-                                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Inspector.Volume}" FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Inspector.Volume}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="0,0,6,0" />
                                             <Button DockPanel.Dock="Right" Content="⚡ Auto" Command="{Binding AutoGainSelectedTileAudioCommand}"
                                                     Style="{StaticResource MiniActionButton}" Padding="6,2" FontSize="10" Margin="6,0,0,0" />
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedTile.AudioVolumePercent, StringFormat={}{0}%, FallbackValue=85%}"
-                                                       FontSize="10.5" FontWeight="Bold" Foreground="#38BDF8" Width="32" TextAlignment="Right" VerticalAlignment="Center" Margin="5,0,0,0" />
+                                                       FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" Width="32" TextAlignment="Right" VerticalAlignment="Center" Margin="5,0,0,0" />
                                             <Slider Minimum="0" Maximum="1" Value="{Binding SelectedTile.AudioVolume}" />
                                         </DockPanel>
 
@@ -782,7 +790,7 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Border Background="#0B101B" BorderBrush="#63214B" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#63214B" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
                                         Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,5">
@@ -799,23 +807,23 @@
                                         </DockPanel>
 
                                         <TextBlock Text="{Binding SelectedTile.RevealVideoFileName, FallbackValue=Keine Kachel gewählt}"
-                                                   FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" />
+                                                   FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSoft}" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" />
                                         <TextBlock Text="{Binding SelectedTile.RevealTrimSummary, FallbackValue=''}"
                                                    FontSize="11" FontWeight="SemiBold" Foreground="#F472B6" Margin="0,0,0,7" />
 
                                         <UniformGrid Columns="2" Margin="0,0,0,7">
                                             <StackPanel Margin="0,0,4,0">
-                                                <TextBlock Text="{loc:Loc Inspector.StartSec}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                                <TextBlock Text="{loc:Loc Inspector.StartSec}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
                                                 <TextBox Text="{Binding SelectedTile.RevealStartSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                             </StackPanel>
                                             <StackPanel Margin="4,0,0,0">
-                                                <TextBlock Text="{loc:Loc Inspector.EndSec}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                                <TextBlock Text="{loc:Loc Inspector.EndSec}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
                                                 <TextBox Text="{Binding SelectedTile.RevealEndSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                             </StackPanel>
                                         </UniformGrid>
 
                                         <DockPanel Margin="0,0,0,8">
-                                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Inspector.Volume}" FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Inspector.Volume}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedTile.RevealVideoVolumePercent, StringFormat={}{0}%, FallbackValue=85%}"
                                                        FontSize="10.5" FontWeight="Bold" Foreground="#F472B6" Width="34" TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,0,0" />
                                             <Slider Minimum="0" Maximum="1" Value="{Binding SelectedTile.RevealVideoVolume}" />
@@ -841,12 +849,12 @@
                                 </Border>
 
                                 <!-- D) MULTIPLE-CHOICE A/B/C/D (Klassisch, Bilder & Show-Mix) -->
-                                <Border Background="#0B101B" BorderBrush="#26406B" BorderThickness="1" CornerRadius="11" Padding="11,9"
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#26406B" BorderThickness="1" CornerRadius="11" Padding="11,9"
                                         Visibility="{Binding ShowRevealImageEditor, Converter={StaticResource BoolToVis}}">
                                     <StackPanel>
                                         <CheckBox Content="{loc:Loc Inspector.McCheck}"
                                                   IsChecked="{Binding SelectedTile.IsMultipleChoice}"
-                                                  Foreground="#93C5FD" FontSize="11.5" FontWeight="Bold" />
+                                                  Foreground="{StaticResource Brush.AccentSoft}" FontSize="11.5" FontWeight="Bold" />
                                         <StackPanel Margin="0,9,0,0"
                                                     Visibility="{Binding SelectedTile.IsMultipleChoice, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
                                             <DockPanel Margin="0,0,0,5">
@@ -866,7 +874,7 @@
                                                 <TextBox Text="{Binding SelectedTile.OptionD, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11.5" />
                                             </DockPanel>
                                             <DockPanel>
-                                                <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Inspector.McCorrect}" FontSize="11" Foreground="#6EE7B7" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Inspector.McCorrect}" FontSize="11" Foreground="{StaticResource Brush.SuccessLight}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                                 <ComboBox ItemsSource="{Binding MultipleChoiceLetters}"
                                                           SelectedIndex="{Binding SelectedTile.CorrectOptionIndex, Mode=TwoWay}"
                                                           Width="84" HorizontalAlignment="Left" Padding="8,3" FontSize="11.5" FontWeight="Bold" />
@@ -879,41 +887,41 @@
                             <!-- ===== TAB 2: LÖSUNG, PUNKTE, TIMER & SONDERFRAGEN ===== -->
                             <StackPanel Visibility="{Binding IsInspectorTabRules, Converter={StaticResource BoolToVis}}">
 
-                                <Border Background="#0B101B" BorderBrush="#263452" BorderThickness="1" CornerRadius="11" Padding="12,11" Margin="0,0,0,10">
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#263452" BorderThickness="1" CornerRadius="11" Padding="12,11" Margin="0,0,0,10">
                                     <StackPanel>
-                                        <TextBlock Text="{loc:Loc Inspector.SolutionHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#FDE68A" Margin="0,0,0,5" />
+                                        <TextBlock Text="{loc:Loc Inspector.SolutionHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.WarningLight}" Margin="0,0,0,5" />
                                         <TextBox Text="{Binding SelectedTile.AnswerTitle, UpdateSourceTrigger=PropertyChanged}" Padding="9,6" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,9" />
 
-                                        <TextBlock Text="{loc:Loc Inspector.SolutionSub}" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                        <TextBlock Text="{loc:Loc Inspector.SolutionSub}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                         <TextBox Text="{Binding SelectedTile.AnswerSubtitle, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" FontSize="12" />
                                     </StackPanel>
                                 </Border>
 
                                 <!-- Punkte, Abzug & Kachel-Timer -->
-                                <Border Background="#0B101B" BorderBrush="#263452" BorderThickness="1" CornerRadius="11" Padding="12,10" Margin="0,0,0,10">
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#263452" BorderThickness="1" CornerRadius="11" Padding="12,10" Margin="0,0,0,10">
                                     <UniformGrid Columns="3">
                                         <StackPanel Margin="0,0,4,0">
-                                            <TextBlock Text="{loc:Loc Inspector.Points}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3" />
+                                            <TextBlock Text="{loc:Loc Inspector.Points}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
                                             <TextBox Text="{Binding SelectedTile.Points, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsSelectedTileRegular}" Padding="7,5" FontWeight="Bold" />
                                         </StackPanel>
                                         <StackPanel Margin="2,0">
-                                            <TextBlock Text="{loc:Loc Inspector.Penalty}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3" />
+                                            <TextBlock Text="{loc:Loc Inspector.Penalty}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
                                             <TextBox Text="{Binding SelectedTile.EffectivePenalty, Mode=OneWay}" IsEnabled="False" Padding="7,5" />
                                         </StackPanel>
                                         <StackPanel Margin="4,0,0,0">
-                                            <TextBlock Text="{loc:Loc Inspector.Timer}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3" />
+                                            <TextBlock Text="{loc:Loc Inspector.Timer}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
                                             <TextBox Text="{Binding SelectedTile.AnswerTimerSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,5" />
                                         </StackPanel>
                                     </UniformGrid>
                                 </Border>
 
                                 <!-- Separates Auflösungsbild (optional) -->
-                                <Border Background="#0B101B" BorderBrush="#492E63" BorderThickness="1" CornerRadius="11" Padding="12,10" Margin="0,0,0,10"
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#492E63" BorderThickness="1" CornerRadius="11" Padding="12,10" Margin="0,0,0,10"
                                         Visibility="{Binding ShowRevealImageEditor, Converter={StaticResource BoolToVis}}">
                                     <StackPanel>
                                         <TextBlock Text="{loc:Loc Inspector.RevealImgHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#D8B4FE" Margin="0,0,0,4" />
                                         <TextBlock Text="{Binding SelectedTile.RevealImageFileName}"
-                                                   FontSize="11.5" Foreground="#CBD5E1" TextTrimming="CharacterEllipsis" Margin="0,0,0,7" />
+                                                   FontSize="11.5" Foreground="{StaticResource Brush.TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,0,0,7" />
                                         <UniformGrid Columns="2">
                                             <Button Content="{loc:Loc Inspector.ChooseRevealImg}" Command="{Binding BrowseRevealImageCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="0,0,4,0" />
                                             <Button Content="{loc:Loc Design.Sec1.RemoveImg}" Command="{Binding ClearRevealImageCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="4,0,0,0" />
@@ -922,9 +930,9 @@
                                 </Border>
 
                                 <!-- E2: FRAGETYP-PLUGIN (Standard, MC, Schätzfrage, Sortieren, Hot-Seat) -->
-                                <Border Background="#0B101B" BorderBrush="#263F66" BorderThickness="1" CornerRadius="11" Padding="12,10" Margin="0,0,0,10">
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#263F66" BorderThickness="1" CornerRadius="11" Padding="12,10" Margin="0,0,0,10">
                                     <StackPanel>
-                                        <TextBlock Text="{loc:Loc Inspector.KindHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#7DD3FC" Margin="0,0,0,6" />
+                                        <TextBlock Text="{loc:Loc Inspector.KindHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" Margin="0,0,0,6" />
                                         <ComboBox ItemsSource="{Binding AvailableQuestionKinds}"
                                                   DisplayMemberPath="DisplayName"
                                                   SelectedValuePath="Kind"
@@ -935,11 +943,11 @@
                                         <UniformGrid Columns="2" Margin="0,8,0,0"
                                                      Visibility="{Binding SelectedTile.IsEstimationQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
                                             <StackPanel Margin="0,0,4,0">
-                                                <TextBlock Text="{loc:Loc Inspector.EstTarget}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                                <TextBlock Text="{loc:Loc Inspector.EstTarget}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
                                                 <TextBox Text="{Binding SelectedTile.EstimationTargetValue, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" FontWeight="Bold" />
                                             </StackPanel>
                                             <StackPanel Margin="4,0,0,0">
-                                                <TextBlock Text="{loc:Loc Inspector.EstUnit}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                                <TextBlock Text="{loc:Loc Inspector.EstUnit}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
                                                 <TextBox Text="{Binding SelectedTile.EstimationUnit, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                             </StackPanel>
                                         </UniformGrid>
@@ -948,7 +956,7 @@
                                         <StackPanel Margin="0,8,0,0"
                                                     Visibility="{Binding SelectedTile.IsOrderingQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
                                             <TextBlock Text="{loc:Loc Inspector.OrderLabel}"
-                                                       FontSize="10.5" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,0,0,3" />
+                                                       FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" TextWrapping="Wrap" Margin="0,0,0,3" />
                                             <TextBox Text="{Binding SelectedTile.OrderingItemsRaw, UpdateSourceTrigger=PropertyChanged}"
                                                      AcceptsReturn="True" TextWrapping="Wrap" Height="74" VerticalContentAlignment="Top" Padding="7,5" FontSize="11.5" />
                                         </StackPanel>
@@ -956,17 +964,17 @@
                                         <!-- Hot-Seat-Felder -->
                                         <StackPanel Margin="0,8,0,0"
                                                     Visibility="{Binding SelectedTile.IsHotSeatQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
-                                            <TextBlock Text="{loc:Loc Inspector.HotSeatNotes}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,2" />
+                                            <TextBlock Text="{loc:Loc Inspector.HotSeatNotes}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
                                             <TextBox Text="{Binding SelectedTile.HotSeatNotes, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="11.5" />
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
 
                                 <!-- Sonderfragen -->
-                                <Border Background="#0B101B" BorderBrush="#493572" BorderThickness="1" CornerRadius="11" Padding="12,10">
+                                <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#493572" BorderThickness="1" CornerRadius="11" Padding="12,10">
                                     <StackPanel>
                                         <CheckBox Content="{loc:Loc Inspector.SpecialCheck}" IsChecked="{Binding SelectedTile.IsSpecialQuestion}"
-                                                  Foreground="#FDE047" FontWeight="Bold" Margin="0,0,0,9" />
+                                                  Foreground="{StaticResource Brush.WarningBright}" FontWeight="Bold" Margin="0,0,0,9" />
                                         <WrapPanel Margin="4,0,0,7">
                                             <CheckBox Content="{loc:Loc Inspector.SpecialDouble}" IsChecked="{Binding SelectedTile.IsDoublePoints}" FontSize="11.5" Margin="0,0,12,6" />
                                             <CheckBox Content="{loc:Loc Inspector.SpecialRisk}" IsChecked="{Binding SelectedTile.IsRiskQuestion}" FontSize="11.5" Margin="0,0,12,6" />
@@ -974,7 +982,7 @@
                                             <CheckBox Content="{loc:Loc Inspector.SpecialOneShot}" IsChecked="{Binding SelectedTile.IsOneShotAudio}" FontSize="11.5" Margin="0,0,0,6"
                                                       Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}" />
                                         </WrapPanel>
-                                        <TextBlock Text="{loc:Loc Inspector.SpecialNote}" FontSize="10.5" Foreground="#94A3B8" Margin="0,0,0,3" />
+                                        <TextBlock Text="{loc:Loc Inspector.SpecialNote}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
                                         <TextBox Text="{Binding SelectedTile.SpecialQuestionNote, UpdateSourceTrigger=PropertyChanged}" Padding="7,5" FontSize="12" />
                                     </StackPanel>
                                 </Border>
@@ -1030,9 +1038,9 @@
                                 <TextBlock Text="{loc:Loc Live.Title}" FontSize="11" FontWeight="ExtraBold"
                                            Foreground="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToReadableBrush}}"
                                            VerticalAlignment="Center" />
-                                <Border Background="#2B1F47" BorderBrush="#A855F7" BorderThickness="1" CornerRadius="6" Padding="7,1.5" Margin="8,0,0,0"
+                                <Border Background="#2B1F47" BorderBrush="{StaticResource Brush.AccentSecondary}" BorderThickness="1" CornerRadius="6" Padding="7,1.5" Margin="8,0,0,0"
                                         Visibility="{Binding ActiveQuestion.IsSpecialQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
-                                    <TextBlock Text="{Binding ActiveQuestion.SpecialSummary, StringFormat=★ {0}}" FontSize="10" FontWeight="Bold" Foreground="#FDE047" />
+                                    <TextBlock Text="{Binding ActiveQuestion.SpecialSummary, StringFormat=★ {0}}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource Brush.WarningBright}" />
                                 </Border>
                             </StackPanel>
                             <TextBlock DockPanel.Dock="Right" Text="{Binding ActiveQuestion.EffectivePointsBadge, FallbackValue=–}"
@@ -1041,23 +1049,23 @@
 
                         <Border Background="#0D192E" BorderBrush="#233E6B" BorderThickness="1" CornerRadius="8" Padding="9,5" Margin="0,0,0,6"
                                 Visibility="{Binding ActiveQuestion.HasQuestionPrompt, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
-                            <TextBlock Text="{Binding ActiveQuestion.QuestionPromptText}" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"
+                            <TextBlock Text="{Binding ActiveQuestion.QuestionPromptText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSoft}"
                                        TextWrapping="Wrap" MaxHeight="44" TextTrimming="CharacterEllipsis" />
                         </Border>
 
                         <Border Background="#21180A" BorderBrush="#B45309" BorderThickness="1.2" CornerRadius="10" ClipToBounds="True">
                             <Grid>
-                                <Border Width="4" HorizontalAlignment="Left" Background="#F59E0B" />
+                                <Border Width="4" HorizontalAlignment="Left" Background="{StaticResource Brush.Warning}" />
                                 <StackPanel Margin="12,7,10,7">
                                     <DockPanel>
-                                        <TextBlock Text="{loc:Loc Live.HostAnswer}" FontSize="9.5" FontWeight="ExtraBold" Foreground="#F59E0B" />
+                                        <TextBlock Text="{loc:Loc Live.HostAnswer}" FontSize="9.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.Warning}" />
                                         <TextBlock DockPanel.Dock="Right" Text="{Binding ActiveQuestion.CorrectOptionLetter, StringFormat=✔ Option {0}}"
-                                                   FontSize="10.5" FontWeight="ExtraBold" Foreground="#6EE7B7"
+                                                   FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.SuccessLight}"
                                                    Visibility="{Binding ActiveQuestion.HasMultipleChoiceOptions, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
                                     </DockPanel>
                                     <TextBlock Text="{Binding ActiveQuestion.AnswerTitle, FallbackValue=–}" FontSize="15.5" FontWeight="Black"
                                                Foreground="#FEF3C7" TextWrapping="Wrap" Margin="0,1,0,0" />
-                                    <TextBlock Text="{Binding ActiveQuestion.AnswerSubtitle}" FontSize="11.5" Foreground="#CBD5E1"
+                                    <TextBlock Text="{Binding ActiveQuestion.AnswerSubtitle}" FontSize="11.5" Foreground="{StaticResource Brush.TextSecondary}"
                                                TextTrimming="CharacterEllipsis"
                                                Visibility="{Binding ActiveQuestion.AnswerSubtitle, Converter={StaticResource StringNotEmptyToVis}}" />
                                 </StackPanel>
@@ -1068,11 +1076,11 @@
                     <!-- SPALTE 2: KONTEXT-STEUERUNG (MEDIA-PLAYER / BILD-TIPPS / TIMER / ONE-SHOT) -->
                     <StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
                         <!-- Live-Timer-Bar -->
-                        <Border Background="#0B1628" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="8" Padding="9,5" Margin="0,0,0,6"
+                        <Border Background="#0B1628" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1" CornerRadius="8" Padding="9,5" Margin="0,0,0,6"
                                 Visibility="{Binding StreamVM.IsAnswerTimerVisible, Converter={StaticResource BoolToVis}}">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Left" Text="{Binding StreamVM.AnswerTimerFormatted, StringFormat=⏱ {0}}"
-                                           FontSize="15" FontWeight="Black" Foreground="#7DD3FC" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                           FontSize="15" FontWeight="Black" Foreground="{StaticResource Brush.AccentLight}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button Content="{Binding AnswerTimerToggleLabel}" Command="{Binding ToggleAnswerTimerCommand}"
                                             Style="{StaticResource MiniActionButton}" Padding="9,4" Margin="0,0,4,0" ToolTip="Shortcut: T" />
@@ -1084,43 +1092,43 @@
                         </Border>
 
                         <!-- Countdown / One-Shot Hinweis -->
-                        <Border Background="#2D1F0A" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="7" Padding="8,4" Margin="0,0,0,6"
+                        <Border Background="#2D1F0A" BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1" CornerRadius="7" Padding="8,4" Margin="0,0,0,6"
                                 Visibility="{Binding IsAudioCountdownActive, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="{Binding CountdownStatusText}" FontSize="11.5" FontWeight="ExtraBold" Foreground="#FDE047" TextAlignment="Center" />
+                            <TextBlock Text="{Binding CountdownStatusText}" FontSize="11.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.WarningBright}" TextAlignment="Center" />
                         </Border>
-                        <Border Background="#2D190C" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="7" Padding="8,4" Margin="0,0,0,6"
+                        <Border Background="#2D190C" BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1" CornerRadius="7" Padding="8,4" Margin="0,0,0,6"
                                 Visibility="{Binding IsOneShotReplayBlocked, Converter={StaticResource BoolToVis}}">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="{loc:Loc Live.UnlockOneShot}" Command="{Binding ForceUnlockOneShotCommand}"
                                         Style="{StaticResource MiniActionButton}" Padding="7,2" Margin="6,0,0,0" />
-                                <TextBlock Text="{loc:Loc Live.OneShotLocked}" FontSize="11" FontWeight="Bold" Foreground="#FDE68A" VerticalAlignment="Center" />
+                                <TextBlock Text="{loc:Loc Live.OneShotLocked}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.WarningLight}" VerticalAlignment="Center" />
                             </DockPanel>
                         </Border>
 
                         <!-- Interaktive Multiple-Choice Einlogg-Karten (1. Klick = TV-Gold Highlight · Falsch bei Steal = Ausgrauen) -->
-                        <Border Background="#0B101B" BorderBrush="#2A4473" BorderThickness="1.1" CornerRadius="10" Padding="9,7" Margin="0,0,0,6"
+                        <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#2A4473" BorderThickness="1.1" CornerRadius="10" Padding="9,7" Margin="0,0,0,6"
                                 Visibility="{Binding ShowLiveMultipleChoicePanel, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
-                                    <TextBlock Text="{loc:Loc Live.McHeader}" FontSize="9.5" FontWeight="ExtraBold" Foreground="#93C5FD" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Loc Live.McHeader}" FontSize="9.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentSoft}" VerticalAlignment="Center" />
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedMcHostHint}" FontSize="10" FontWeight="ExtraBold" VerticalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="#94A3B8" />
+                                                <Setter Property="Foreground" Value="{StaticResource Brush.TextSubtle}" />
                                                 <Style.Triggers>
                                                     <MultiDataTrigger>
                                                         <MultiDataTrigger.Conditions>
                                                             <Condition Binding="{Binding HasSelectedMultipleChoice}" Value="True" />
                                                             <Condition Binding="{Binding IsSelectedMcCorrect}" Value="True" />
                                                         </MultiDataTrigger.Conditions>
-                                                        <Setter Property="Foreground" Value="#6EE7B7" />
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.SuccessLight}" />
                                                     </MultiDataTrigger>
                                                     <MultiDataTrigger>
                                                         <MultiDataTrigger.Conditions>
                                                             <Condition Binding="{Binding HasSelectedMultipleChoice}" Value="True" />
                                                             <Condition Binding="{Binding IsSelectedMcCorrect}" Value="False" />
                                                         </MultiDataTrigger.Conditions>
-                                                        <Setter Property="Foreground" Value="#FDA4AF" />
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.DangerLight}" />
                                                     </MultiDataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -1153,7 +1161,7 @@
                                         </Button.BorderBrush>
                                         <DockPanel>
                                             <Border DockPanel.Dock="Left" Background="#1D4ED8" CornerRadius="5" Width="20" Height="20" Margin="0,0,7,0">
-                                                <TextBlock Text="A" FontSize="11" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <TextBlock Text="A" FontSize="11" FontWeight="Black" Foreground="{StaticResource Brush.White}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                             <TextBlock Text="{Binding StreamVM.ActiveOptionA}" FontSize="11.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                                 <TextBlock.Foreground>
@@ -1192,7 +1200,7 @@
                                         </Button.BorderBrush>
                                         <DockPanel>
                                             <Border DockPanel.Dock="Left" Background="#7C3AED" CornerRadius="5" Width="20" Height="20" Margin="0,0,7,0">
-                                                <TextBlock Text="B" FontSize="11" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <TextBlock Text="B" FontSize="11" FontWeight="Black" Foreground="{StaticResource Brush.White}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                             <TextBlock Text="{Binding StreamVM.ActiveOptionB}" FontSize="11.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                                 <TextBlock.Foreground>
@@ -1231,7 +1239,7 @@
                                         </Button.BorderBrush>
                                         <DockPanel>
                                             <Border DockPanel.Dock="Left" Background="#0E7490" CornerRadius="5" Width="20" Height="20" Margin="0,0,7,0">
-                                                <TextBlock Text="C" FontSize="11" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <TextBlock Text="C" FontSize="11" FontWeight="Black" Foreground="{StaticResource Brush.White}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                             <TextBlock Text="{Binding StreamVM.ActiveOptionC}" FontSize="11.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                                 <TextBlock.Foreground>
@@ -1270,7 +1278,7 @@
                                         </Button.BorderBrush>
                                         <DockPanel>
                                             <Border DockPanel.Dock="Left" Background="#B45309" CornerRadius="5" Width="20" Height="20" Margin="0,0,7,0">
-                                                <TextBlock Text="D" FontSize="11" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <TextBlock Text="D" FontSize="11" FontWeight="Black" Foreground="{StaticResource Brush.White}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                             <TextBlock Text="{Binding StreamVM.ActiveOptionD}" FontSize="11.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                                                 <TextBlock.Foreground>
@@ -1289,7 +1297,7 @@
                         </Border>
 
                         <!-- Live Bild-Tipps + WYSIWYG Miniatur -->
-                        <Border Background="#0B1C1B" BorderBrush="#10B981" BorderThickness="1" CornerRadius="10" Padding="9,7" Margin="0,0,0,6"
+                        <Border Background="#0B1C1B" BorderBrush="{StaticResource Brush.SuccessEmerald}" BorderThickness="1" CornerRadius="10" Padding="9,7" Margin="0,0,0,6"
                                 Visibility="{Binding ShowLiveImageHintControls, Converter={StaticResource BoolToVis}}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -1345,12 +1353,12 @@
                         </Border>
 
                         <!-- Kompakter Media-Player (Frage-Audio / Frage-Video / Auflösungs-Audio / Auflösungs-Video) -->
-                        <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="10" Padding="10,7"
+                        <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="10" Padding="10,7"
                                 Visibility="{Binding ShowLiveMediaPlayer, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,2">
-                                    <TextBlock Text="MEDIA (AUDIO / VIDEO)" FontSize="9.5" FontWeight="Bold" Foreground="#7E90B0" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AudioTimeFormatted}" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" />
+                                    <TextBlock Text="MEDIA (AUDIO / VIDEO)" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource Brush.TextMuted}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AudioTimeFormatted}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" />
                                 </DockPanel>
                                 <Slider Minimum="0" Maximum="{Binding AudioDurationSeconds}" Value="{Binding AudioPositionSeconds}" Margin="0,0,0,4" />
                                 <ProgressBar Minimum="0" Maximum="100" Value="{Binding AudioPeakPercent, Mode=OneWay}" Height="4" Margin="0,0,0,7">
@@ -1369,7 +1377,7 @@
                                         <Button Content="↻ (R)" Command="{Binding ReplayAudioCommand}" Style="{StaticResource MiniActionButton}" Padding="9,5" Margin="0,0,4,0" />
                                         <Button Content="⏹" Command="{Binding StopAudioCommand}" Style="{StaticResource MiniActionButton}" Padding="9,5" Margin="0,0,10,0" />
                                     </StackPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AudioVolumePercent, StringFormat={}{0}%}" FontSize="10.5" FontWeight="Bold" Foreground="#38BDF8" Width="32" TextAlignment="Right" VerticalAlignment="Center" Margin="5,0,0,0" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AudioVolumePercent, StringFormat={}{0}%}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" Width="32" TextAlignment="Right" VerticalAlignment="Center" Margin="5,0,0,0" />
                                     <Slider Minimum="0" Maximum="1" Value="{Binding AudioVolume}" VerticalAlignment="Center" />
                                 </DockPanel>
                             </StackPanel>
@@ -1402,7 +1410,7 @@
                                         BorderThickness="1.3" CornerRadius="7" Padding="8,5" Margin="0,0,0,5"
                                         Visibility="{Binding HasBuzzerWinner, Converter={StaticResource BoolToVis}}">
                                     <StackPanel>
-                                        <TextBlock Text="{Binding BuzzerWinnerSummary}" FontSize="12" FontWeight="Black" Foreground="#F8FAFC" />
+                                        <TextBlock Text="{Binding BuzzerWinnerSummary}" FontSize="12" FontWeight="Black" Foreground="{StaticResource Brush.TextPrimary}" />
                                         <ItemsControl ItemsSource="{Binding BuzzerQueue}" Margin="0,3,0,0">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
@@ -1412,7 +1420,7 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <Border Background="#0C1324" BorderBrush="#334569" BorderThickness="1" CornerRadius="5" Padding="5,1" Margin="0,2,4,0">
-                                                        <TextBlock Text="{Binding DisplayLabel}" FontSize="9.5" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                                                        <TextBlock Text="{Binding DisplayLabel}" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSecondary}" />
                                                     </Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
@@ -1435,7 +1443,7 @@
                                                     BorderBrush="{Binding ColorHex, Converter={StaticResource HexToBrush}}"
                                                     Style="{StaticResource MiniActionButton}" Padding="8,4" Margin="0,0,4,3"
                                                     ToolTip="{loc:Loc Board.Live.StealAwardTip}">
-                                                <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="#F8FAFC" />
+                                                <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" />
                                             </Button>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -1448,10 +1456,12 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Content="{loc:Loc Live.Cancel}" Command="{Binding CancelQuestionCommand}" Style="{StaticResource CleanButton}" Padding="8,8" FontSize="11.5" Margin="0,0,4,0" />
+                            <Button Grid.Column="0" Content="{loc:Loc Live.Cancel}" Command="{Binding CancelQuestionCommand}" Style="{StaticResource CleanButton}" Padding="8,8" FontSize="11.5" Margin="0,0,4,0" AutomationProperties.Name="Aktive Frage abbrechen" />
                             <Button Grid.Column="1" Content="{loc:Loc Live.RevealBtn}" Command="{Binding RevealWithoutWinnerCommand}" Style="{StaticResource AmberButton}" Padding="8,8" FontSize="11.5" FontWeight="Bold" Margin="4,0,0,0"
+                                    AutomationProperties.Name="Ohne Gewinner auflösen"
                                     Visibility="{Binding ShowStealOrBuzzerPanel, Converter={StaticResource BoolToVis}}" />
                             <Button Grid.Column="1" Content="{loc:Loc Live.NextBtn}" Command="{Binding ReturnToBoardCommand}" Style="{StaticResource PrimaryButton}" Padding="8,8" FontSize="11.5" FontWeight="Bold" Margin="4,0,0,0"
+                                    AutomationProperties.Name="Zurück zum Spielfeld"
                                     Visibility="{Binding ShowStealOrBuzzerPanel, Converter={StaticResource InverseBoolToVis}}" />
                         </Grid>
                     </StackPanel>

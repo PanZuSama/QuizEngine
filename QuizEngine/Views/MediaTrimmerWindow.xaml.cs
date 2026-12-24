@@ -165,7 +165,7 @@ namespace QuizEngine.Views
                 detectedDuration = await Task.Run(() => AudioEngine.TryGetDurationSeconds(_filePath), token);
             }
             catch (OperationCanceledException) { return; }
-            catch { }
+            catch (Exception ex) { AppLog.Warn("MediaTrimmer", $"Dauer konnte für '{_filePath}' nicht ermittelt werden.", ex); }
 
             if (_isClosed || !IsLoaded) return;
 
@@ -210,9 +210,11 @@ namespace QuizEngine.Views
             }
             catch (OperationCanceledException)
             {
+                // Fenster wurde während Analyse geschlossen
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("MediaTrimmer", $"Wellenform-Analyse fehlgeschlagen für '{_filePath}'.", ex);
             }
         }
 

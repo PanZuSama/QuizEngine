@@ -578,7 +578,7 @@ namespace QuizEngine.Views
                 QuestionVideoPlayer.Close();
                 QuestionVideoPlayer.Source = null;
             }
-            catch { }
+            catch (Exception ex) { AppLog.Warn("StreamWindow", $"StopQuestionVideo fehlgeschlagen: {ex.Message}"); }
         }
 
         // ===== AUFLÖSUNGS-VIDEO (INKL. MEDIAFAILED & FORTSCHRITTS-/SEEK-SYNC) =====
@@ -743,7 +743,7 @@ namespace QuizEngine.Views
                 RevealVideoPlayer.Close();
                 RevealVideoPlayer.Source = null;
             }
-            catch { }
+            catch (Exception ex) { AppLog.Warn("StreamWindow", $"StopRevealVideo fehlgeschlagen: {ex.Message}"); }
         }
 
         protected override void OnClosed(EventArgs e)

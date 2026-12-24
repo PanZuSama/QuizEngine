@@ -12,6 +12,7 @@ using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -62,7 +63,11 @@ namespace QuizEngine.Services
     public sealed partial class BuzzerWebServer : IBuzzerServer
     {
         public const int MaxPlayerNameLength = 28;
+        public const int MaxSseConnections = 64;
+        public const int MaxBuzzesPerRateWindow = 5;
+        private static readonly TimeSpan BuzzRateWindow = TimeSpan.FromSeconds(2);
         private const int MaxClientIdLength = 64;
+        private const int MaxTokenLength = 64;
 
         [GeneratedRegex("^#[0-9A-Fa-f]{6}$")]
         private static partial Regex Hex6Regex();
@@ -92,11 +97,24 @@ namespace QuizEngine.Services
             public int TeamId { get; set; }
             public string? PlayerName { get; set; }
             public string? ClientId { get; set; }
+            public string? SessionToken { get; set; }
+        }
+
+        private sealed class PlayerSession
+        {
+            public string Token { get; init; } = string.Empty;
+            public int TeamId { get; set; }
+            public DateTime LastSeenUtc { get; set; }
         }
 
         private readonly object _stateLock = new();
         private readonly ConcurrentDictionary<Guid, SseClient> _sseClients = new();
         private readonly ConcurrentDictionary<string, DateTime> _recentClients = new();
+        private readonly ConcurrentDictionary<string, PlayerSession> _playerSessions = new();
+        private readonly ConcurrentDictionary<string, Queue<long>> _buzzRateWindows = new();
+
+        public bool EnforceSessionToken { get; set; }
+        public int MaxConcurrentSseConnections { get; set; } = MaxSseConnections;
 
         private TcpListener? _listener;
         private CancellationTokenSource? _cts;
@@ -234,6 +252,8 @@ namespace QuizEngine.Services
                 RemoveSseClient(kv.Key);
             }
             _recentClients.Clear();
+            _playerSessions.Clear();
+            _buzzRateWindows.Clear();
             NotifyConnectedCountIfChanged();
             try { cts?.Dispose(); } catch { /* best-effort shutdown */ }
         }
@@ -409,9 +429,30 @@ namespace QuizEngine.Services
                     _recentClients[clientKey] = DateTime.UtcNow;
                     NotifyConnectedCountIfChanged();
 
+                    // S3: Kryptografisches Session-Token pro Client/Team ausstellen (Anti-Cheat gegen Team-Spoofing)
+                    string? issuedToken = null;
+                    if (payload != null && payload.TeamId > 0)
+                    {
+                        var session = _playerSessions.AddOrUpdate(
+                            clientKey,
+                            _ => new PlayerSession
+                            {
+                                Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(),
+                                TeamId = payload.TeamId,
+                                LastSeenUtc = DateTime.UtcNow
+                            },
+                            (_, existing) =>
+                            {
+                                existing.TeamId = payload.TeamId;
+                                existing.LastSeenUtc = DateTime.UtcNow;
+                                return existing;
+                            });
+                        issuedToken = session.Token;
+                    }
+
                     string json;
                     lock (_stateLock) json = _currentStateJson;
-                    await WriteResponseAsync(stream, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), ct).ConfigureAwait(false);
+                    await WriteResponseAsync(stream, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), ct, extraHeader: issuedToken != null ? $"X-Buzzer-Token: {issuedToken}" : null).ConfigureAwait(false);
                     return;
                 }
 
@@ -426,6 +467,24 @@ namespace QuizEngine.Services
                     }
 
                     string safeClientId = SanitizeClientId(payload.ClientId);
+                    string rateKey = !string.IsNullOrWhiteSpace(safeClientId)
+                        ? safeClientId
+                        : (tcp.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "anon";
+
+                    // S3: Sliding-Window Rate-Limit gegen Buzzer-Spam/Flooding
+                    if (!TryConsumeBuzzRateLimit(rateKey))
+                    {
+                        await WriteResponseAsync(stream, "429 Too Many Requests", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"rate_limited\"}"), ct).ConfigureAwait(false);
+                        return;
+                    }
+
+                    // S3: Session-Token & Team-Bindung prüfen (sobald Client per /api/join beigetreten ist oder EnforceSessionToken aktiv)
+                    if (!ValidateBuzzSession(safeClientId, payload.TeamId, payload.SessionToken))
+                    {
+                        await WriteResponseAsync(stream, "403 Forbidden", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"invalid_session_token\"}"), ct).ConfigureAwait(false);
+                        return;
+                    }
+
                     if (!string.IsNullOrWhiteSpace(safeClientId))
                     {
                         _recentClients[safeClientId] = DateTime.UtcNow;
@@ -468,6 +527,14 @@ namespace QuizEngine.Services
 
         private async Task HandleSseConnectionAsync(TcpClient tcp, NetworkStream stream, CancellationToken ct)
         {
+            // S3: Verbindungslimit für SSE-Streams gegen DoS/Socket-Erschöpfung
+            if (_sseClients.Count >= Math.Max(1, MaxConcurrentSseConnections))
+            {
+                await WriteResponseAsync(stream, "503 Service Unavailable", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Too many buzzer connections"), ct).ConfigureAwait(false);
+                try { tcp.Close(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"SSE reject close: {ex.Message}"); }
+                return;
+            }
+
             var sse = new SseClient { Client = tcp, Stream = stream };
             try
             {
@@ -477,8 +544,7 @@ namespace QuizEngine.Services
                     "Cache-Control: no-cache, no-store\r\n" +
                     "Connection: keep-alive\r\n" +
                     "X-Accel-Buffering: no\r\n" +
-                    "X-Content-Type-Options: nosniff\r\n" +
-                    "Access-Control-Allow-Origin: *\r\n\r\n";
+                    "X-Content-Type-Options: nosniff\r\n\r\n";
 
                 string initialJson;
                 lock (_stateLock) initialJson = _currentStateJson;
@@ -655,13 +721,51 @@ namespace QuizEngine.Services
             return -1;
         }
 
+        private bool TryConsumeBuzzRateLimit(string rateKey)
+        {
+            long nowTicks = DateTime.UtcNow.Ticks;
+            long cutoff = nowTicks - BuzzRateWindow.Ticks;
+            var q = _buzzRateWindows.GetOrAdd(rateKey, _ => new Queue<long>());
+            lock (q)
+            {
+                while (q.Count > 0 && q.Peek() < cutoff)
+                    q.Dequeue();
+
+                if (q.Count >= MaxBuzzesPerRateWindow)
+                    return false;
+
+                q.Enqueue(nowTicks);
+                return true;
+            }
+        }
+
+        private bool ValidateBuzzSession(string clientId, int requestedTeamId, string? suppliedToken)
+        {
+            if (string.IsNullOrWhiteSpace(clientId))
+                return !EnforceSessionToken;
+
+            if (!_playerSessions.TryGetValue(clientId, out var session))
+                return !EnforceSessionToken;
+
+            if (session.TeamId != requestedTeamId)
+                return false;
+
+            if (string.IsNullOrWhiteSpace(suppliedToken) || suppliedToken.Length > MaxTokenLength)
+                return false;
+
+            byte[] expectedBytes = Encoding.UTF8.GetBytes(session.Token);
+            byte[] actualBytes = Encoding.UTF8.GetBytes(suppliedToken.Trim());
+            return expectedBytes.Length == actualBytes.Length && CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
+        }
+
         private static async Task WriteResponseAsync(
             NetworkStream stream,
             string status,
             string contentType,
             byte[] body,
             CancellationToken ct,
-            string? cspHeader = null)
+            string? cspHeader = null,
+            string? extraHeader = null)
         {
             var sb = new StringBuilder();
             sb.Append(CultureInfo.InvariantCulture, $"HTTP/1.1 {status}\r\n");
@@ -675,9 +779,10 @@ namespace QuizEngine.Services
             {
                 sb.Append(CultureInfo.InvariantCulture, $"Content-Security-Policy: {cspHeader}\r\n");
             }
-            sb.Append("Access-Control-Allow-Origin: *\r\n");
-            sb.Append("Access-Control-Allow-Headers: Content-Type\r\n");
-            sb.Append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
+            if (!string.IsNullOrWhiteSpace(extraHeader))
+            {
+                sb.Append(CultureInfo.InvariantCulture, $"{extraHeader}\r\n");
+            }
             sb.Append("Connection: close\r\n\r\n");
 
             byte[] headerBytes = Encoding.ASCII.GetBytes(sb.ToString());
@@ -1009,6 +1114,8 @@ namespace QuizEngine.Services
     } catch {}
   }
 
+  let sessionToken = '';
+
   async function sendJoin() {
     try {
       const r = await fetch('/api/join', {
@@ -1017,6 +1124,8 @@ namespace QuizEngine.Services
         body: JSON.stringify({ clientId, teamId: selectedTeamId, playerName })
       });
       if (r.ok) {
+        const tok = r.headers.get('X-Buzzer-Token');
+        if (tok) sessionToken = tok;
         updateConnectionUi(true);
         render(await r.json());
       }
@@ -1038,7 +1147,7 @@ namespace QuizEngine.Services
       await fetch('/api/buzz', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId, teamId: selectedTeamId, playerName })
+        body: JSON.stringify({ clientId, teamId: selectedTeamId, playerName, sessionToken })
       });
     } catch {
       updateConnectionUi(false);

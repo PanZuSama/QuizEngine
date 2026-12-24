@@ -111,8 +111,8 @@
                             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding DesignStudio.ToggleToolDrawerCommand}"
                                     Style="{StaticResource GhostIconButton}" ToolTip="{loc:Loc Design.Rail.CloseTip}" />
                             <StackPanel>
-                                <TextBlock Text="{loc:Loc Design.Sec0.Title}" FontSize="15" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="{loc:Loc Design.Sec0.Sub}" FontSize="11" Foreground="#7E90B0" />
+                                <TextBlock Text="{loc:Loc Design.Sec0.Title}" FontSize="15" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{loc:Loc Design.Sec0.Sub}" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" />
                             </StackPanel>
                         </DockPanel>
 
@@ -130,7 +130,7 @@
                                                     <Ellipse Width="11" Height="11" Fill="{Binding Swatch2, Converter={StaticResource HexToBrush}}" Margin="2,0" />
                                                     <Ellipse Width="11" Height="11" Fill="{Binding Swatch3, Converter={StaticResource HexToBrush}}" Margin="2,0" />
                                                 </StackPanel>
-                                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="ExtraBold" Foreground="#F8FAFC" />
+                                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
                                             </DockPanel>
                                             <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="#8B9BB8" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
@@ -140,7 +140,7 @@
                         </ItemsControl>
 
                         <!-- E6: Theme-Pakete (.qetheme) teilen & importieren -->
-                        <TextBlock Text="{loc:Loc Design.Sec0.Community}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,10,0,6" />
+                        <TextBlock Text="{loc:Loc Design.Sec0.Community}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,10,0,6" />
                         <UniformGrid Columns="2">
                             <Button Content="{loc:Loc Design.Sec0.Export}" Command="{Binding ExportThemePackageCommand}"
                                     Style="{StaticResource MiniActionButton}" Padding="8,7" FontSize="11" Margin="0,0,4,0" />
@@ -155,8 +155,8 @@
                             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding DesignStudio.ToggleToolDrawerCommand}"
                                     Style="{StaticResource GhostIconButton}" />
                             <StackPanel>
-                                <TextBlock Text="{loc:Loc Design.Sec1.Title}" FontSize="15" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="{loc:Loc Design.Sec1.Sub}" FontSize="11" Foreground="#7E90B0" />
+                                <TextBlock Text="{loc:Loc Design.Sec1.Title}" FontSize="15" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{loc:Loc Design.Sec1.Sub}" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" />
                             </StackPanel>
                         </DockPanel>
 
@@ -179,7 +179,7 @@
                                     Style="{StaticResource MiniActionButton}" Margin="3,0,0,0" Padding="8,7" />
                         </UniformGrid>
 
-                        <TextBlock Text="{loc:Loc Design.Sec1.QuickGradients}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,6" />
+                        <TextBlock Text="{loc:Loc Design.Sec1.QuickGradients}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,6" />
                         <ItemsControl ItemsSource="{Binding DesignStudio.GradientPresets}" Margin="0,0,0,12">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -200,7 +200,7 @@
                                                     </MultiBinding>
                                                 </Border.Background>
                                             </Border>
-                                            <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="#E2E8F0" />
+                                            <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="{StaticResource Brush.TextSoft}" />
                                         </StackPanel>
                                     </Button>
                                 </DataTemplate>
@@ -208,17 +208,17 @@
                         </ItemsControl>
 
                         <DockPanel Margin="0,0,0,12" Visibility="{Binding Design.IsLinearGradientBackground, Converter={StaticResource BoolToVis}}">
-                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Design.Sec1.Angle}" FontSize="11.5" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Design.Sec1.Angle}" FontSize="11.5" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding Design.BgGradientAngle, StringFormat={}{0:0}°}"
-                                       FontSize="11.5" FontWeight="Bold" Foreground="#38BDF8" Width="38" TextAlignment="Right" VerticalAlignment="Center" />
+                                       FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" Width="38" TextAlignment="Right" VerticalAlignment="Center" />
                             <Slider Minimum="0" Maximum="360" Value="{Binding Design.BgGradientAngle}" />
                         </DockPanel>
 
-                        <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="11" Padding="12,10" Margin="0,0,0,12">
+                        <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="11" Padding="12,10" Margin="0,0,0,12">
                             <StackPanel>
-                                <TextBlock Text="{loc:Loc Design.Sec1.BgImageHeader}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="0,0,0,5" />
+                                <TextBlock Text="{loc:Loc Design.Sec1.BgImageHeader}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="0,0,0,5" />
                                 <TextBlock Text="{Binding Design.BgImageFileName}" FontSize="12" FontWeight="SemiBold"
-                                           Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+                                           Foreground="{StaticResource Brush.TextSoft}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
                                 <UniformGrid Columns="2" Margin="0,0,0,10">
                                     <Button Content="{loc:Loc Design.Sec1.ChooseImg}" Command="{Binding DesignStudio.BrowseBackgroundImageCommand}"
                                             Style="{StaticResource PrimaryButton}" Padding="8,7" FontSize="11.5" Margin="0,0,4,0" />
@@ -226,9 +226,9 @@
                                             Style="{StaticResource CleanButton}" Padding="8,7" FontSize="11.5" Margin="4,0,0,0" />
                                 </UniformGrid>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Design.Sec1.Dim}" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Design.Sec1.Dim}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Design.BgImageDimPercent, StringFormat={}{0}%}"
-                                               FontSize="11" FontWeight="Bold" Foreground="#38BDF8" Width="36" TextAlignment="Right" VerticalAlignment="Center" />
+                                               FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" Width="36" TextAlignment="Right" VerticalAlignment="Center" />
                                     <Slider Minimum="0" Maximum="0.92" Value="{Binding Design.BgImageDimOpacity}" />
                                 </DockPanel>
                             </StackPanel>
@@ -244,12 +244,12 @@
                             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding DesignStudio.ToggleToolDrawerCommand}"
                                     Style="{StaticResource GhostIconButton}" />
                             <StackPanel>
-                                <TextBlock Text="{loc:Loc Design.Sec2.Title}" FontSize="15" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="{loc:Loc Design.Sec2.Sub}" FontSize="11" Foreground="#7E90B0" />
+                                <TextBlock Text="{loc:Loc Design.Sec2.Title}" FontSize="15" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{loc:Loc Design.Sec2.Sub}" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" />
                             </StackPanel>
                         </DockPanel>
 
-                        <TextBlock Text="{loc:Loc Design.Sec2.SlotHeader}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,6" />
+                        <TextBlock Text="{loc:Loc Design.Sec2.SlotHeader}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,6" />
                         <WrapPanel Margin="0,0,0,12">
                             <Button Content="{loc:Loc Design.Sec2.Bg1}" Command="{Binding DesignStudio.SelectColorSlotCommand}" CommandParameter="Bg1"
                                     Background="{Binding DesignStudio.ActiveColorSlot, Converter={StaticResource SelBg}, ConverterParameter=Bg1}"
@@ -281,34 +281,34 @@
                                     Style="{StaticResource MiniActionButton}" Margin="0,0,0,5" />
                         </WrapPanel>
 
-                        <Border Background="#0B101B" BorderBrush="#1F2C45" BorderThickness="1" CornerRadius="11" Padding="12,11">
+                        <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" CornerRadius="11" Padding="12,11">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,10">
                                     <Border DockPanel.Dock="Left" Width="30" Height="26" CornerRadius="6" Margin="0,0,10,0"
                                             Background="{Binding DesignStudio.EditorColorHex, Converter={StaticResource HexToBrush}}"
-                                            BorderBrush="#64748B" BorderThickness="1" />
+                                            BorderBrush="{StaticResource Brush.TextDim}" BorderThickness="1" />
                                     <TextBox DockPanel.Dock="Right" Text="{Binding DesignStudio.EditorColorHex, UpdateSourceTrigger=PropertyChanged}"
                                              Width="86" Padding="6,4" FontSize="12" TextAlignment="Center" FontWeight="Bold" />
-                                    <TextBlock Text="{Binding DesignStudio.ActiveColorSlotLabel}" FontSize="12" FontWeight="Bold" Foreground="#E2E8F0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DesignStudio.ActiveColorSlotLabel}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Brush.TextSoft}" VerticalAlignment="Center" />
                                 </DockPanel>
 
                                 <DockPanel Margin="0,3">
-                                    <TextBlock DockPanel.Dock="Left" Text="R" Width="18" FontWeight="ExtraBold" Foreground="#F43F5E" VerticalAlignment="Center" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding DesignStudio.EditorColorR}" Width="30" TextAlignment="Right" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Left" Text="R" Width="18" FontWeight="ExtraBold" Foreground="{StaticResource Brush.Danger}" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding DesignStudio.EditorColorR}" Width="30" TextAlignment="Right" FontSize="11.5" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" />
                                     <Slider Minimum="0" Maximum="255" Value="{Binding DesignStudio.EditorColorR}" />
                                 </DockPanel>
                                 <DockPanel Margin="0,3">
-                                    <TextBlock DockPanel.Dock="Left" Text="G" Width="18" FontWeight="ExtraBold" Foreground="#22C55E" VerticalAlignment="Center" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding DesignStudio.EditorColorG}" Width="30" TextAlignment="Right" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Left" Text="G" Width="18" FontWeight="ExtraBold" Foreground="{StaticResource Brush.Success}" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding DesignStudio.EditorColorG}" Width="30" TextAlignment="Right" FontSize="11.5" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" />
                                     <Slider Minimum="0" Maximum="255" Value="{Binding DesignStudio.EditorColorG}" />
                                 </DockPanel>
                                 <DockPanel Margin="0,3,0,12">
-                                    <TextBlock DockPanel.Dock="Left" Text="B" Width="18" FontWeight="ExtraBold" Foreground="#38BDF8" VerticalAlignment="Center" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding DesignStudio.EditorColorB}" Width="30" TextAlignment="Right" FontSize="11.5" Foreground="#CBD5E1" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Left" Text="B" Width="18" FontWeight="ExtraBold" Foreground="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding DesignStudio.EditorColorB}" Width="30" TextAlignment="Right" FontSize="11.5" Foreground="{StaticResource Brush.TextSecondary}" VerticalAlignment="Center" />
                                     <Slider Minimum="0" Maximum="255" Value="{Binding DesignStudio.EditorColorB}" />
                                 </DockPanel>
 
-                                <TextBlock Text="{loc:Loc Design.Sec2.QuickPalette}" FontSize="9.5" FontWeight="ExtraBold" Foreground="#64748B" Margin="0,0,0,6" />
+                                <TextBlock Text="{loc:Loc Design.Sec2.QuickPalette}" FontSize="9.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="0,0,0,6" />
                                 <ItemsControl ItemsSource="{Binding DesignStudio.QuickColorSwatches}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
@@ -336,16 +336,16 @@
                                     <Border.Style>
                                         <Style TargetType="Border">
                                             <Setter Property="Background" Value="#0D2620" />
-                                            <Setter Property="BorderBrush" Value="#10B981" />
+                                            <Setter Property="BorderBrush" Value="{StaticResource Brush.SuccessEmerald}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding DesignStudio.HasLowTextContrastWarning}" Value="True">
                                                     <Setter Property="Background" Value="#2D161E" />
-                                                    <Setter Property="BorderBrush" Value="#F43F5E" />
+                                                    <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock Text="{Binding DesignStudio.TextContrastRatioLabel}" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" />
+                                    <TextBlock Text="{Binding DesignStudio.TextContrastRatioLabel}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" />
                                 </Border>
                             </StackPanel>
                         </Border>
@@ -357,12 +357,12 @@
                             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding DesignStudio.ToggleToolDrawerCommand}"
                                     Style="{StaticResource GhostIconButton}" />
                             <StackPanel>
-                                <TextBlock Text="{loc:Loc Design.Sec3.Title}" FontSize="15" FontWeight="ExtraBold" Foreground="#F8FAFC" />
-                                <TextBlock Text="{loc:Loc Design.Sec3.Sub}" FontSize="11" Foreground="#7E90B0" />
+                                <TextBlock Text="{loc:Loc Design.Sec3.Title}" FontSize="15" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{loc:Loc Design.Sec3.Sub}" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" />
                             </StackPanel>
                         </DockPanel>
 
-                        <TextBlock Text="{loc:Loc Design.Sec3.TileStyle}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,5" />
+                        <TextBlock Text="{loc:Loc Design.Sec3.TileStyle}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,5" />
                         <WrapPanel Margin="0,0,0,12">
                             <Button Content="{loc:Loc Design.Sec3.TileJewel}" Command="{Binding DesignStudio.SetTileStyleCommand}" CommandParameter="JewelGradient"
                                     Background="{Binding Design.TileStyle, Converter={StaticResource SelBg}, ConverterParameter=JewelGradient}"
@@ -386,7 +386,7 @@
                                     Style="{StaticResource MiniActionButton}" Margin="0,0,0,5" />
                         </WrapPanel>
 
-                        <TextBlock Text="{loc:Loc Design.Sec3.CatHeader}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,5" />
+                        <TextBlock Text="{loc:Loc Design.Sec3.CatHeader}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,5" />
                         <UniformGrid Columns="2" Margin="0,0,0,12">
                             <Button Content="{loc:Loc Design.Sec3.CatTopBar}" Command="{Binding DesignStudio.SetCategoryHeaderStyleCommand}" CommandParameter="AccentTopBar"
                                     Background="{Binding Design.CategoryHeaderStyle, Converter={StaticResource SelBg}, ConverterParameter=AccentTopBar}"
@@ -406,7 +406,7 @@
                                     Style="{StaticResource MiniActionButton}" Margin="3,0,0,0" Padding="6,6" />
                         </UniformGrid>
 
-                        <TextBlock Text="{loc:Loc Design.Sec3.HeaderStyle}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,5" />
+                        <TextBlock Text="{loc:Loc Design.Sec3.HeaderStyle}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,5" />
                         <UniformGrid Columns="2" Margin="0,0,0,12">
                             <Button Content="Studio-Glass" Command="{Binding DesignStudio.SetHeaderStyleCommand}" CommandParameter="StudioGlass"
                                     Background="{Binding Design.HeaderStyle, Converter={StaticResource SelBg}, ConverterParameter=StudioGlass}"
@@ -426,7 +426,7 @@
                                     Style="{StaticResource MiniActionButton}" Margin="3,0,0,0" Padding="6,6" />
                         </UniformGrid>
 
-                        <TextBlock Text="{loc:Loc Design.Sec3.Font}" FontSize="10" FontWeight="ExtraBold" Foreground="#64748B" Margin="2,0,0,5" />
+                        <TextBlock Text="{loc:Loc Design.Sec3.Font}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,5" />
                         <WrapPanel Margin="0,0,0,14">
                             <Button Content="Segoe UI" Command="{Binding DesignStudio.SetFontFamilyCommand}" CommandParameter="Segoe UI"
                                     Background="{Binding Design.FontFamilyName, Converter={StaticResource SelBg}, ConverterParameter='Segoe UI'}"
@@ -451,18 +451,18 @@
                         </WrapPanel>
 
                         <DockPanel Margin="0,3">
-                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Design.Sec3.Radius}" Width="106" FontSize="11.5" Foreground="#94A3B8" VerticalAlignment="Center" />
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding Design.TileCornerRadius, StringFormat={}{0:0} px}" Width="40" TextAlignment="Right" FontSize="11.5" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Design.Sec3.Radius}" Width="106" FontSize="11.5" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Design.TileCornerRadius, StringFormat={}{0:0} px}" Width="40" TextAlignment="Right" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
                             <Slider Minimum="0" Maximum="28" Value="{Binding Design.TileCornerRadius}" />
                         </DockPanel>
                         <DockPanel Margin="0,3">
-                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Design.Sec3.FontSize}" Width="106" FontSize="11.5" Foreground="#94A3B8" VerticalAlignment="Center" />
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding Design.TileFontSize, StringFormat={}{0:0} pt}" Width="40" TextAlignment="Right" FontSize="11.5" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Design.Sec3.FontSize}" Width="106" FontSize="11.5" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Design.TileFontSize, StringFormat={}{0:0} pt}" Width="40" TextAlignment="Right" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
                             <Slider Minimum="20" Maximum="54" Value="{Binding Design.TileFontSize}" />
                         </DockPanel>
                         <DockPanel Margin="0,3,0,12">
-                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Design.Sec3.Opacity}" Width="106" FontSize="11.5" Foreground="#94A3B8" VerticalAlignment="Center" />
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding Design.CardOpacityPercent, StringFormat={}{0}%}" Width="40" TextAlignment="Right" FontSize="11.5" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Design.Sec3.Opacity}" Width="106" FontSize="11.5" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Design.CardOpacityPercent, StringFormat={}{0}%}" Width="40" TextAlignment="Right" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
                             <Slider Minimum="0.35" Maximum="1.0" Value="{Binding Design.CardOpacity}" />
                         </DockPanel>
 
@@ -482,8 +482,8 @@
 
             <DockPanel Grid.Row="0" Margin="0,0,0,10">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="8.5" Height="8.5" Fill="#22C55E" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <TextBlock Text="{loc:Loc Design.LiveStage}" FontSize="13" FontWeight="ExtraBold" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                    <Ellipse Width="8.5" Height="8.5" Fill="{StaticResource Brush.Success}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="{loc:Loc Design.LiveStage}" FontSize="13" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" VerticalAlignment="Center" />
                     <Border BorderThickness="1" CornerRadius="8" Padding="9,3" Margin="10,0,0,0">
                         <Border.Background>
                             <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
@@ -594,7 +594,7 @@
                                         <TextBlock Text="{Binding Package.Title}" FontSize="15.5" FontWeight="ExtraBold"
                                                    Foreground="{Binding Design.TextPrimaryHex, Converter={StaticResource HexToBrush}}"
                                                    Visibility="{Binding Package.Title, Converter={StaticResource StringNotEmptyToVis}}" />
-                                        <TextBlock Text="{Binding SelectedFormatDisplayName}" FontSize="11" Foreground="#94A3B8" />
+                                        <TextBlock Text="{Binding SelectedFormatDisplayName}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" />
                                     </StackPanel>
 
                                     <ItemsControl ItemsSource="{Binding Teams}" HorizontalAlignment="Right">
@@ -611,7 +611,7 @@
                                                     <StackPanel HorizontalAlignment="Center">
                                                         <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="Bold"
                                                                    Foreground="{Binding ColorHex, Converter={StaticResource HexToReadableBrush}}" HorizontalAlignment="Center" />
-                                                        <TextBlock Text="{loc:Loc Design.Prev.TeamPts}" FontSize="12.5" FontWeight="Black" Foreground="#F8FAFC" HorizontalAlignment="Center" />
+                                                        <TextBlock Text="{loc:Loc Design.Prev.TeamPts}" FontSize="12.5" FontWeight="Black" Foreground="{StaticResource Brush.TextPrimary}" HorizontalAlignment="Center" />
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>
@@ -676,7 +676,7 @@
                                                     <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="ExtraBold"
                                                                Foreground="{Binding DataContext.Design.TextPrimaryHex, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource HexToBrush}}"
                                                                TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="⚡ BONUS" FontSize="9.5" FontWeight="ExtraBold" Foreground="#FDA4AF"
+                                                    <TextBlock Text="⚡ BONUS" FontSize="9.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.DangerLight}"
                                                                HorizontalAlignment="Center"
                                                                Visibility="{Binding IsRightmostBonus, Converter={StaticResource BoolToVis}}" />
                                                 </StackPanel>
@@ -745,7 +745,7 @@
                                 <Border Background="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToTintBrush}, ConverterParameter=0.25}"
                                         BorderBrush="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToBrush}}"
                                         BorderThickness="1" CornerRadius="16" Padding="14,4" HorizontalAlignment="Center" Margin="0,0,0,8">
-                                    <TextBlock Text="{loc:Loc Design.Prev.CatSpecial}" FontSize="12.5" FontWeight="Bold" Foreground="#F8FAFC" />
+                                    <TextBlock Text="{loc:Loc Design.Prev.CatSpecial}" FontSize="12.5" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" />
                                 </Border>
                                 <TextBlock Text="{loc:Loc Design.Prev.PointsHero}" FontSize="34" FontWeight="Black" HorizontalAlignment="Center" Margin="0,0,0,16">
                                     <TextBlock.Foreground>
@@ -762,23 +762,23 @@
                                 </Border>
                                 <UniformGrid Columns="2">
                                     <Border Background="#0E1628" BorderBrush="#2F4266" BorderThickness="1.2" CornerRadius="10" Padding="13,9" Margin="4">
-                                        <TextBlock Text="A · Interstellar" FontSize="14" FontWeight="Bold" Foreground="#F8FAFC" />
+                                        <TextBlock Text="A · Interstellar" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" />
                                     </Border>
                                     <Border Background="#0E1628" BorderBrush="#2F4266" BorderThickness="1.2" CornerRadius="10" Padding="13,9" Margin="4">
-                                        <TextBlock Text="B · Blade Runner" FontSize="14" FontWeight="Bold" Foreground="#F8FAFC" />
+                                        <TextBlock Text="B · Blade Runner" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" />
                                     </Border>
                                     <Border Background="#0E1628" BorderBrush="#2F4266" BorderThickness="1.2" CornerRadius="10" Padding="13,9" Margin="4">
-                                        <TextBlock Text="C · Dune" FontSize="14" FontWeight="Bold" Foreground="#F8FAFC" />
+                                        <TextBlock Text="C · Dune" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" />
                                     </Border>
                                     <Border Background="#0E1628" BorderBrush="#2F4266" BorderThickness="1.2" CornerRadius="10" Padding="13,9" Margin="4">
-                                        <TextBlock Text="D · Inception" FontSize="14" FontWeight="Bold" Foreground="#F8FAFC" />
+                                        <TextBlock Text="D · Inception" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Brush.TextPrimary}" />
                                     </Border>
                                 </UniformGrid>
                             </StackPanel>
                         </Border>
 
                         <!-- TAB 2: AUFLÖSUNGS-VORSCHAU -->
-                        <Border Grid.Row="1" CornerRadius="18" BorderBrush="#22C55E" BorderThickness="2" Padding="28,22"
+                        <Border Grid.Row="1" CornerRadius="18" BorderBrush="{StaticResource Brush.Success}" BorderThickness="2" Padding="28,22"
                                 Visibility="{Binding DesignStudio.IsPreviewReveal, Converter={StaticResource BoolToVis}}">
                             <Border.Background>
                                 <MultiBinding Converter="{StaticResource DesignCardSurface}">
@@ -787,7 +787,7 @@
                                 </MultiBinding>
                             </Border.Background>
                             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="620">
-                                <Border Background="#113825" BorderBrush="#22C55E" BorderThickness="1.4" CornerRadius="18"
+                                <Border Background="#113825" BorderBrush="{StaticResource Brush.Success}" BorderThickness="1.4" CornerRadius="18"
                                         Padding="18,6" HorizontalAlignment="Center" Margin="0,0,0,16">
                                     <TextBlock Text="{loc:Loc Design.Prev.CorrectSample}" FontSize="14.5" FontWeight="ExtraBold" Foreground="#86EFAC" />
                                 </Border>
@@ -805,7 +805,7 @@
                                     </Border.Background>
                                 </Border>
                                 <TextBlock Text="{loc:Loc Design.Prev.SubtitleSample}" FontSize="16.5" FontWeight="SemiBold"
-                                           Foreground="#CBD5E1" TextAlignment="Center" />
+                                           Foreground="{StaticResource Brush.TextSecondary}" TextAlignment="Center" />
                             </StackPanel>
                         </Border>
                     </Grid>

@@ -304,6 +304,12 @@ namespace QuizEngine.Services
         }
 
         // K2: Räumt ungenutzte entpackte Import-Ordner nach maxAge (Standard: 30 Tage) automatisch auf
+        public int CleanupImportedArchives(
+            string importedRootDirectory,
+            TimeSpan maxAge,
+            string? activeDirectoryToKeep = null) =>
+            CleanupStaleImportedArchives(importedRootDirectory, maxAge, activeDirectoryToKeep);
+
         public static int CleanupStaleImportedArchives(
             string importedRootDirectory,
             TimeSpan maxAge,
@@ -431,7 +437,8 @@ namespace QuizEngine.Services
             {
                 if (createdNewDir)
                 {
-                    try { Directory.Delete(targetDirectory, recursive: true); } catch { }
+                    try { Directory.Delete(targetDirectory, recursive: true); }
+                    catch (IOException ex) { AppLog.Warn("QuizStorage", $"Rollback-Cleanup für '{targetDirectory}' fehlgeschlagen: {ex.Message}"); }
                 }
                 throw;
             }

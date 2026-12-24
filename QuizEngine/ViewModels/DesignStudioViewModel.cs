@@ -11,7 +11,7 @@ using System.Windows.Media;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
 using QuizEngine.Services;
-using Microsoft.Win32;
+using QuizEngine.Services.Abstractions;
 
 namespace QuizEngine.ViewModels
 {
@@ -20,6 +20,8 @@ namespace QuizEngine.ViewModels
         private readonly Func<QuizDesignSettings> _getDesign;
         private readonly Action<string> _onStatus;
         private readonly Action _onDesignModified;
+        private readonly IDialogService _dialogService;
+        private readonly IUiDispatcher _dispatcher;
 
         private ColorSlot _activeColorSlot = ColorSlot.Bg1;
         private int _previewTab; // 0 = Board, 1 = Frage, 2 = Auflösung
@@ -132,7 +134,10 @@ namespace QuizEngine.ViewModels
                             ApplyHexToActiveColorSlot($"#{col.R:X2}{col.G:X2}{col.B:X2}");
                         }
                     }
-                    catch { }
+                    catch (FormatException)
+                    {
+                        // Nutzer tippt noch unvollständigen Hex-Code (z. B. "#38B")
+                    }
                 }
             }
         }
@@ -240,11 +245,18 @@ namespace QuizEngine.ViewModels
         public ICommand ClearBackgroundImageCommand { get; }
         public ICommand ResetDesignCommand { get; }
 
-        public DesignStudioViewModel(Func<QuizDesignSettings> getDesign, Action<string> onStatus, Action onDesignModified)
+        public DesignStudioViewModel(
+            Func<QuizDesignSettings> getDesign,
+            Action<string> onStatus,
+            Action onDesignModified,
+            IDialogService? dialogService = null,
+            IUiDispatcher? dispatcher = null)
         {
             _getDesign = getDesign;
             _onStatus = onStatus;
             _onDesignModified = onDesignModified;
+            _dialogService = dialogService ?? new WpfDialogService();
+            _dispatcher = dispatcher ?? ImmediateUiDispatcher.Instance;
 
             SetPreviewTabCommand = new RelayCommand(p =>
             {
@@ -433,19 +445,19 @@ namespace QuizEngine.ViewModels
 
         private void BrowseBackgroundImage()
         {
-            var dlg = new OpenFileDialog
+            string? selected = _dialogService.ShowOpenFileDialog(new FileDialogOptions
             {
                 Title = LocalizationService.T("Hintergrundbild für das Stream-Design auswählen", "Select background image for stream design"),
                 Filter = "Bilder (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp|Alle Dateien (*.*)|*.*"
-            };
-            if (dlg.ShowDialog() == true)
+            });
+            if (!string.IsNullOrWhiteSpace(selected))
             {
-                Design.BgImagePath = dlg.FileName;
+                Design.BgImagePath = selected;
                 Design.BackgroundMode = BackgroundMode.Image;
                 Design.PresetName = "Eigenes Hintergrundbild";
-                _onStatus($"Hintergrundbild geladen: {Path.GetFileName(dlg.FileName)}");
+                _onStatus($"Hintergrundbild geladen: {Path.GetFileName(selected)}");
                 _onDesignModified();
-                CommandManager.InvalidateRequerySuggested();
+                _dispatcher.InvalidateCommands();
             }
         }
 
@@ -458,7 +470,7 @@ namespace QuizEngine.ViewModels
             }
             _onStatus("Hintergrundbild entfernt.");
             _onDesignModified();
-            CommandManager.InvalidateRequerySuggested();
+            _dispatcher.InvalidateCommands();
         }
 
         private void ResetDesign()
@@ -469,7 +481,7 @@ namespace QuizEngine.ViewModels
             NotifyContrastChanged();
             _onStatus("Standard-Design „Midnight Studio“ wiederhergestellt.");
             _onDesignModified();
-            CommandManager.InvalidateRequerySuggested();
+            _dispatcher.InvalidateCommands();
         }
     }
 }

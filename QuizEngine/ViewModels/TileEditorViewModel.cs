@@ -6,13 +6,10 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Input;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
 using QuizEngine.Services;
-using QuizEngine.Views;
-using Microsoft.Win32;
+using QuizEngine.Services.Abstractions;
 
 namespace QuizEngine.ViewModels
 {
@@ -29,6 +26,9 @@ namespace QuizEngine.ViewModels
         private readonly Action<string> _setStatus;
         private readonly Action _markDirty;
         private readonly Action _syncEditorUi;
+        private readonly IDialogService _dialogService;
+        private readonly IWindowService _windowService;
+        private readonly IUiDispatcher _dispatcher;
         private readonly Action<string, ToastKind, string?, Action?>? _showToast;
         private readonly Action<string>? _recordUndo;
         private QuestionTile? _clipboardSnapshot;
@@ -47,7 +47,10 @@ namespace QuizEngine.ViewModels
             Action markDirty,
             Action syncEditorUi,
             Action<string, ToastKind, string?, Action?>? showToast = null,
-            Action<string>? recordUndo = null)
+            Action<string>? recordUndo = null,
+            IDialogService? dialogService = null,
+            IWindowService? windowService = null,
+            IUiDispatcher? dispatcher = null)
         {
             _getSelectedTile = getSelectedTile;
             _setSelectedTile = setSelectedTile;
@@ -61,6 +64,9 @@ namespace QuizEngine.ViewModels
             _syncEditorUi = syncEditorUi;
             _showToast = showToast;
             _recordUndo = recordUndo;
+            _dialogService = dialogService ?? new WpfDialogService();
+            _windowService = windowService ?? new WpfWindowService();
+            _dispatcher = dispatcher ?? ImmediateUiDispatcher.Instance;
         }
 
         private void NotifyToast(string message, ToastKind kind, string? actionLabel = null, Action? action = null)
@@ -132,7 +138,7 @@ namespace QuizEngine.ViewModels
             _setSelectedTile(tile);
             _markDirty();
             _syncEditorUi();
-            CommandManager.InvalidateRequerySuggested();
+            _dispatcher.InvalidateCommands();
         }
 
         public void SwapTiles(QuestionTile? source, QuestionTile? target)
@@ -210,7 +216,7 @@ namespace QuizEngine.ViewModels
             clone.CopyContentFrom(tile);
             _clipboardSnapshot = clone;
             NotifyToast($"📋 Kachel kopiert ({tile.Points} Pkt · {(string.IsNullOrWhiteSpace(tile.AnswerTitle) ? "Ohne Titel" : tile.AnswerTitle)})", ToastKind.Info);
-            CommandManager.InvalidateRequerySuggested();
+            _dispatcher.InvalidateCommands();
         }
 
         public void PasteTileContent(QuestionTile? target)
@@ -303,19 +309,19 @@ namespace QuizEngine.ViewModels
         {
             var tile = _getSelectedTile();
             if (tile == null) return;
-            var dlg = new OpenFileDialog
+            string? selected = _dialogService.ShowOpenFileDialog(new FileDialogOptions
             {
-                Title = "Frage-Bild für Kachel auswählen",
+                Title = LocalizationService.T("Frage-Bild für Kachel auswählen", "Select question image for tile"),
                 Filter = "Bilder (*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif|Alle Dateien (*.*)|*.*"
-            };
-            if (dlg.ShowDialog() == true)
+            });
+            if (!string.IsNullOrWhiteSpace(selected))
             {
-                MediaIndex.MarkKnownExists(dlg.FileName);
-                tile.QuestionImagePath = dlg.FileName;
+                MediaIndex.MarkKnownExists(selected);
+                tile.QuestionImagePath = selected;
                 if (string.IsNullOrWhiteSpace(tile.AnswerTitle))
-                    tile.AnswerTitle = Path.GetFileNameWithoutExtension(dlg.FileName);
+                    tile.AnswerTitle = Path.GetFileNameWithoutExtension(selected);
                 _markDirty();
-                _setStatus($"Frage-Bild gewählt: {Path.GetFileName(dlg.FileName)}");
+                _setStatus($"Frage-Bild gewählt: {Path.GetFileName(selected)}");
                 _syncEditorUi();
             }
         }
@@ -343,17 +349,17 @@ namespace QuizEngine.ViewModels
         {
             var tile = _getSelectedTile();
             if (tile == null) return;
-            var dlg = new OpenFileDialog
+            string? selected = _dialogService.ShowOpenFileDialog(new FileDialogOptions
             {
-                Title = "Auflösungs-Bild für Kachel auswählen",
+                Title = LocalizationService.T("Auflösungs-Bild für Kachel auswählen", "Select reveal image for tile"),
                 Filter = "Bilder (*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif|Alle Dateien (*.*)|*.*"
-            };
-            if (dlg.ShowDialog() == true)
+            });
+            if (!string.IsNullOrWhiteSpace(selected))
             {
-                MediaIndex.MarkKnownExists(dlg.FileName);
-                tile.RevealImagePath = dlg.FileName;
+                MediaIndex.MarkKnownExists(selected);
+                tile.RevealImagePath = selected;
                 _markDirty();
-                _setStatus($"Auflösungs-Bild gewählt: {Path.GetFileName(dlg.FileName)}");
+                _setStatus($"Auflösungs-Bild gewählt: {Path.GetFileName(selected)}");
                 _syncEditorUi();
             }
         }
@@ -371,32 +377,32 @@ namespace QuizEngine.ViewModels
         {
             var tile = _getSelectedTile();
             if (tile == null) return;
-            var dlg = new OpenFileDialog
+            string? selected = _dialogService.ShowOpenFileDialog(new FileDialogOptions
             {
-                Title = "Frage-Media (Audio oder Video) für Kachel auswählen",
+                Title = LocalizationService.T("Frage-Media (Audio oder Video) für Kachel auswählen", "Select question media (audio or video) for tile"),
                 Filter = "Audio & Video (*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm)|*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm|Audio-Dateien (*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac)|*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac|Video-Dateien (*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm)|*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm|Alle Dateien (*.*)|*.*"
-            };
+            });
 
-            if (dlg.ShowDialog() == true)
+            if (!string.IsNullOrWhiteSpace(selected))
             {
-                bool isVideo = QuestionTile.IsVideoExtension(dlg.FileName);
-                if (!isVideo && !AudioEngine.CanDecodeAudio(dlg.FileName, out string err))
+                bool isVideo = QuestionTile.IsVideoExtension(selected);
+                if (!isVideo && !AudioEngine.CanDecodeAudio(selected, out string err))
                 {
                     NotifyToast($"Audioformat nicht unterstützt: {err}", ToastKind.Warning);
                     return;
                 }
 
-                MediaIndex.MarkKnownExists(dlg.FileName);
-                bool changed = !string.Equals(tile.AudioFilePath, dlg.FileName, StringComparison.OrdinalIgnoreCase);
-                tile.AudioFilePath = dlg.FileName;
+                MediaIndex.MarkKnownExists(selected);
+                bool changed = !string.Equals(tile.AudioFilePath, selected, StringComparison.OrdinalIgnoreCase);
+                tile.AudioFilePath = selected;
                 tile.ShowQuestionVideoVisual = isVideo;
                 if (changed) { tile.CueStartSeconds = 0; tile.CueEndSeconds = 0; tile.CueDurationSeconds = 0; }
                 if (string.IsNullOrWhiteSpace(tile.AnswerTitle))
-                    tile.AnswerTitle = Path.GetFileNameWithoutExtension(dlg.FileName);
+                    tile.AnswerTitle = Path.GetFileNameWithoutExtension(selected);
                 _markDirty();
                 _setStatus(isVideo
-                    ? $"🎬 Frage-Video gewählt: {Path.GetFileName(dlg.FileName)} (Bild im Stream aktiv – optional abschaltbar)"
-                    : $"🎵 Frage-Audio gewählt: {Path.GetFileName(dlg.FileName)}");
+                    ? $"🎬 Frage-Video gewählt: {Path.GetFileName(selected)} (Bild im Stream aktiv – optional abschaltbar)"
+                    : $"🎵 Frage-Audio gewählt: {Path.GetFileName(selected)}");
                 _syncEditorUi();
             }
         }
@@ -422,31 +428,31 @@ namespace QuizEngine.ViewModels
         {
             var tile = _getSelectedTile();
             if (tile == null) return;
-            var dlg = new OpenFileDialog
+            string? selected = _dialogService.ShowOpenFileDialog(new FileDialogOptions
             {
-                Title = "Auflösungs-Media (Video oder längeres Audio) für Kachel auswählen",
+                Title = LocalizationService.T("Auflösungs-Media (Video oder längeres Audio) für Kachel auswählen", "Select reveal media (video or longer audio) for tile"),
                 Filter = "Video & Audio (*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm;*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac)|*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm;*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac|Video-Dateien (*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm)|*.mp4;*.mov;*.wmv;*.m4v;*.avi;*.mkv;*.webm|Audio-Dateien (*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac)|*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac|Alle Dateien (*.*)|*.*"
-            };
+            });
 
-            if (dlg.ShowDialog() == true)
+            if (!string.IsNullOrWhiteSpace(selected))
             {
-                bool isVideo = QuestionTile.IsVideoExtension(dlg.FileName);
-                if (!isVideo && !AudioEngine.CanDecodeAudio(dlg.FileName, out string err))
+                bool isVideo = QuestionTile.IsVideoExtension(selected);
+                if (!isVideo && !AudioEngine.CanDecodeAudio(selected, out string err))
                 {
                     NotifyToast($"Audioformat nicht unterstützt: {err}", ToastKind.Warning);
                     return;
                 }
 
-                MediaIndex.MarkKnownExists(dlg.FileName);
-                bool changed = !string.Equals(tile.RevealVideoFilePath, dlg.FileName, StringComparison.OrdinalIgnoreCase);
-                tile.RevealVideoFilePath = dlg.FileName;
+                MediaIndex.MarkKnownExists(selected);
+                bool changed = !string.Equals(tile.RevealVideoFilePath, selected, StringComparison.OrdinalIgnoreCase);
+                tile.RevealVideoFilePath = selected;
                 if (changed) { tile.RevealStartSeconds = 0; tile.RevealEndSeconds = 0; }
                 if (string.IsNullOrWhiteSpace(tile.AnswerTitle))
-                    tile.AnswerTitle = Path.GetFileNameWithoutExtension(dlg.FileName);
+                    tile.AnswerTitle = Path.GetFileNameWithoutExtension(selected);
                 _markDirty();
                 _setStatus(isVideo
-                    ? $"🎬 Auflösungs-Video gewählt: {Path.GetFileName(dlg.FileName)}"
-                    : $"🎵 Auflösungs-Audio gewählt: {Path.GetFileName(dlg.FileName)}");
+                    ? $"🎬 Auflösungs-Video gewählt: {Path.GetFileName(selected)}"
+                    : $"🎵 Auflösungs-Audio gewählt: {Path.GetFileName(selected)}");
                 _syncEditorUi();
             }
         }
@@ -551,30 +557,27 @@ namespace QuizEngine.ViewModels
             _cancelCountdown();
             _audio.Stop();
 
-            using var trimmer = new MediaTrimmerWindow(
+            var trimResult = _windowService.OpenMediaTrimmer(new MediaTrimRequest(
                 tile.AudioFilePath,
                 tile.IsAudioSourceVideo,
                 tile.CueStartSeconds,
                 tile.CueEndSeconds,
                 tile.CueDurationSeconds,
-                isRevealVideoMode: false,
-                initialVolume: tile.AudioVolume,
-                outputDeviceNumber: _getHostMonitorDevice(),
-                showQuestionVideoVisual: tile.IsQuestionVideoActive)
-            {
-                Owner = Application.Current?.MainWindow
-            };
+                IsRevealVideoMode: false,
+                InitialVolume: tile.AudioVolume,
+                OutputDeviceNumber: _getHostMonitorDevice(),
+                ShowQuestionVideoVisual: tile.IsQuestionVideoActive));
 
-            if (trimmer.ShowDialog() == true)
+            if (trimResult != null)
             {
-                MediaIndex.MarkKnownExists(trimmer.ResultFilePath);
-                tile.AudioFilePath = trimmer.ResultFilePath;
-                tile.CueStartSeconds = trimmer.ResultStartSeconds;
-                tile.CueEndSeconds = trimmer.ResultEndSeconds;
-                tile.CueDurationSeconds = trimmer.ResultEndSeconds > trimmer.ResultStartSeconds
-                    ? Math.Round(trimmer.ResultEndSeconds - trimmer.ResultStartSeconds, 3) : 0;
-                tile.AudioVolume = trimmer.ResultVolume;
-                _syncHostVolume(trimmer.ResultVolume);
+                MediaIndex.MarkKnownExists(trimResult.FilePath);
+                tile.AudioFilePath = trimResult.FilePath;
+                tile.CueStartSeconds = trimResult.StartSeconds;
+                tile.CueEndSeconds = trimResult.EndSeconds;
+                tile.CueDurationSeconds = trimResult.EndSeconds > trimResult.StartSeconds
+                    ? Math.Round(trimResult.EndSeconds - trimResult.StartSeconds, 3) : 0;
+                tile.AudioVolume = trimResult.Volume;
+                _syncHostVolume(trimResult.Volume);
                 _markDirty();
                 NotifyToast($"{(tile.IsQuestionVideoActive ? "Frage-Video" : "Frage-Audio")} gespeichert ({tile.AudioFileName}): {tile.TrimSummary}", ToastKind.Success);
                 _syncEditorUi();
@@ -595,26 +598,23 @@ namespace QuizEngine.ViewModels
             _audio.Stop();
 
             bool isVideoReveal = tile.IsRevealMediaVideo;
-            using var trimmer = new MediaTrimmerWindow(
+            var trimResult = _windowService.OpenMediaTrimmer(new MediaTrimRequest(
                 tile.RevealVideoFilePath,
-                isVideoFile: isVideoReveal,
+                IsVideoFile: isVideoReveal,
                 tile.RevealStartSeconds,
                 tile.RevealEndSeconds,
-                initialDurationFallback: 0,
-                isRevealVideoMode: true,
-                initialVolume: tile.RevealVideoVolume,
-                outputDeviceNumber: _getHostMonitorDevice())
-            {
-                Owner = Application.Current?.MainWindow
-            };
+                InitialDurationFallback: 0,
+                IsRevealVideoMode: true,
+                InitialVolume: tile.RevealVideoVolume,
+                OutputDeviceNumber: _getHostMonitorDevice()));
 
-            if (trimmer.ShowDialog() == true)
+            if (trimResult != null)
             {
-                MediaIndex.MarkKnownExists(trimmer.ResultFilePath);
-                tile.RevealVideoFilePath = trimmer.ResultFilePath;
-                tile.RevealStartSeconds = trimmer.ResultStartSeconds;
-                tile.RevealEndSeconds = trimmer.ResultEndSeconds;
-                tile.RevealVideoVolume = trimmer.ResultVolume;
+                MediaIndex.MarkKnownExists(trimResult.FilePath);
+                tile.RevealVideoFilePath = trimResult.FilePath;
+                tile.RevealStartSeconds = trimResult.StartSeconds;
+                tile.RevealEndSeconds = trimResult.EndSeconds;
+                tile.RevealVideoVolume = trimResult.Volume;
                 _markDirty();
                 NotifyToast($"{(isVideoReveal ? "Auflösungs-Video" : "Auflösungs-Audio")} gespeichert ({tile.RevealVideoFileName}): {tile.RevealTrimSummary}", ToastKind.Success);
                 _syncEditorUi();

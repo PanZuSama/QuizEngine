@@ -12,7 +12,7 @@
         WindowStartupLocation="CenterOwner"
         PreviewKeyDown="Window_PreviewKeyDown">
 
-    <Border Background="#131B2E" BorderBrush="#2A3B5E" BorderThickness="1.4" CornerRadius="14" Margin="12" ClipToBounds="True">
+    <Border Background="{StaticResource Brush.SurfaceCard}" BorderBrush="#2A3B5E" BorderThickness="1.4" CornerRadius="14" Margin="12" ClipToBounds="True">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -22,22 +22,22 @@
             </Grid.RowDefinitions>
 
             <!-- Farbiger Akzentstreifen je nach Dialog-Typ -->
-            <Border x:Name="AccentStripe" Grid.Row="0" Height="3.5" Background="#38BDF8" />
+            <Border x:Name="AccentStripe" Grid.Row="0" Height="3.5" Background="{StaticResource Brush.Accent}" />
 
             <!-- Titelzeile mit Icon-Badge -->
             <DockPanel Grid.Row="1" Margin="18,16,18,10">
                 <Border x:Name="IconBadge" DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="10"
-                        Background="#12263F" BorderBrush="#38BDF8" BorderThickness="1.2" Margin="0,0,12,0">
+                        Background="#12263F" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1.2" Margin="0,0,12,0">
                     <TextBlock x:Name="IconGlyph" Text="ℹ" FontSize="18" FontWeight="Black"
-                               Foreground="#7DD3FC" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                               Foreground="{StaticResource Brush.AccentLight}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <TextBlock x:Name="HeaderTitleText" Text="{loc:Loc Dialog.Notice}" FontSize="17" FontWeight="ExtraBold"
-                           Foreground="#F8FAFC" VerticalAlignment="Center" TextWrapping="Wrap" />
+                           Foreground="{StaticResource Brush.TextPrimary}" VerticalAlignment="Center" TextWrapping="Wrap" />
             </DockPanel>
 
             <!-- Scrollbarer Nachrichtentext -->
             <ScrollViewer Grid.Row="2" MaxHeight="390" VerticalScrollBarVisibility="Auto" Margin="18,0,18,16">
-                <TextBlock x:Name="MessageBodyText" FontSize="13.5" Foreground="#CBD5E1"
+                <TextBlock x:Name="MessageBodyText" FontSize="13.5" Foreground="{StaticResource Brush.TextSecondary}"
                            TextWrapping="Wrap" LineHeight="21" />
             </ScrollViewer>
 

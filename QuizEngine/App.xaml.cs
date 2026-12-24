@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using QuizEngine.Services;
+using QuizEngine.Services.Abstractions;
 using QuizEngine.ViewModels;
 using QuizEngine.Views;
 
@@ -29,7 +30,14 @@ namespace QuizEngine
             UserSettingsService.EnsureSavegamesDirectory();
             LocalizationService.Instance.SetLanguageCode(new UserSettingsService().Load().UiLanguage);
 
-            var hostVm = new MainHostViewModel();
+            var hostVm = new MainHostViewModel(
+                updateService: null,
+                dialogService: new WpfDialogService(),
+                buzzerServer: null,
+                buzzerTunnel: null,
+                storageService: new QuizStorageService(),
+                uiDispatcher: new WpfUiDispatcher(Dispatcher),
+                windowService: new WpfWindowService());
             var hostWindow = new HostWindow
             {
                 DataContext = hostVm

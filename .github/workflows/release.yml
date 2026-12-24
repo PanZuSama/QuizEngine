@@ -73,6 +73,12 @@ jobs:
         run: |
           .\build-installer.ps1 -Version "${{ steps.meta.outputs.version }}"
 
+      - name: S5 SBOM / Abhängigkeits-Inventar erzeugen
+        shell: pwsh
+        run: |
+          dotnet list QuizEngine\QuizEngine.csproj package --include-transitive --format json > dist\SBOM-packages.json
+          Copy-Item -Path NOTICE -Destination dist\NOTICE.txt -Force
+
       - name: Build-Artefakte als Workflow-Artifact speichern
         uses: actions/upload-artifact@v7
         with:
@@ -81,6 +87,8 @@ jobs:
             dist/QuizEngine-Setup.exe
             dist/QuizEngine.exe
             dist/SHA256SUMS.txt
+            dist/SBOM-packages.json
+            dist/NOTICE.txt
           if-no-files-found: error
 
       - name: GitHub Release erstellen & Downloads anhängen
@@ -113,13 +121,16 @@ jobs:
 
           if ($exists) {
             Write-Host "Release $tag existiert bereits – aktualisiere Assets..."
-            gh release upload $tag "dist/QuizEngine-Setup.exe" "dist/QuizEngine.exe" "dist/SHA256SUMS.txt" --clobber
+            gh release upload $tag "dist/QuizEngine-Setup.exe" "dist/QuizEngine.exe" "dist/SHA256SUMS.txt" "dist/SBOM-packages.json" "dist/NOTICE.txt" --clobber
           } else {
             Write-Host "Erstelle neues GitHub Release $tag..."
             gh release create $tag `
               "dist/QuizEngine-Setup.exe" `
               "dist/QuizEngine.exe" `
               "dist/SHA256SUMS.txt" `
+              "dist/SBOM-packages.json" `
+              "dist/NOTICE.txt" `
               --title "QuizEngine $tag" `
-              --notes-file $notesFile
+              --notes-file $notesFile `
+              --generate-notes
           }

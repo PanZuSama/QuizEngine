@@ -931,13 +931,16 @@ namespace QuizEngine.Tests
             Assert.Contains("\"isArmed\":true", stateJson);
             Assert.Contains("UnitTest Show", stateJson);
 
-            // 3. Spieler tritt bei -> Zähler steigt
+            // 3. Spieler tritt bei -> Zähler steigt & Session-Token wird ausgestellt (S3)
             var joinResp = await http.PostAsync("/api/join", new StringContent("{\"clientId\":\"c1\",\"teamId\":2,\"playerName\":\"Alex\"}", Encoding.UTF8, "application/json"));
             Assert.True(joinResp.IsSuccessStatusCode);
             Assert.True(server.ConnectedPlayersCount >= 1);
+            Assert.True(joinResp.Headers.TryGetValues("X-Buzzer-Token", out var tokVals));
+            string sessionToken = tokVals.Single();
+            Assert.False(string.IsNullOrWhiteSpace(sessionToken));
 
-            // 4. Spieler drückt Buzzer -> Event kommt sofort mit Timestamp an
-            var buzzResp = await http.PostAsync("/api/buzz", new StringContent("{\"clientId\":\"c1\",\"teamId\":2,\"playerName\":\"Alex\"}", Encoding.UTF8, "application/json"));
+            // 4. Spieler drückt Buzzer mit gültigem Session-Token -> Event kommt sofort mit Timestamp an
+            var buzzResp = await http.PostAsync("/api/buzz", new StringContent($"{{\"clientId\":\"c1\",\"teamId\":2,\"playerName\":\"Alex\",\"sessionToken\":\"{sessionToken}\"}}", Encoding.UTF8, "application/json"));
             Assert.True(buzzResp.IsSuccessStatusCode);
 
             var received = await buzzTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));

@@ -7,10 +7,9 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
-using System.Windows.Input;
-using System.Windows.Threading;
 using QuizEngine.Models;
 using QuizEngine.Services;
+using QuizEngine.Services.Abstractions;
 
 namespace QuizEngine.ViewModels
 {
@@ -46,10 +45,11 @@ namespace QuizEngine.ViewModels
         private readonly Action<string> _setStatus;
         private readonly Action _syncAll;
         private readonly Action _onCurrentTeamChanged;
+        private readonly IUiDispatcher _dispatcher;
 
-        private readonly DispatcherTimer _audioCountdownTimer;
-        private readonly DispatcherTimer _teamRollTimer;
-        private readonly DispatcherTimer _answerTimer;
+        private readonly IUiTimer _audioCountdownTimer;
+        private readonly IUiTimer _teamRollTimer;
+        private readonly IUiTimer _answerTimer;
         private readonly Random _rng = new();
 
         private int _countdownSecondsRemaining;
@@ -242,7 +242,8 @@ namespace QuizEngine.ViewModels
             Func<QuizPackage> getPackage,
             Action<string> setStatus,
             Action syncAll,
-            Action onCurrentTeamChanged)
+            Action onCurrentTeamChanged,
+            IUiDispatcher? dispatcher = null)
         {
             _engine = engine;
             _audio = audio;
@@ -253,15 +254,11 @@ namespace QuizEngine.ViewModels
             _setStatus = setStatus;
             _syncAll = syncAll;
             _onCurrentTeamChanged = onCurrentTeamChanged;
+            _dispatcher = dispatcher ?? ImmediateUiDispatcher.Instance;
 
-            _audioCountdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _audioCountdownTimer.Tick += OnAudioCountdownTick;
-
-            _teamRollTimer = new DispatcherTimer();
-            _teamRollTimer.Tick += OnTeamRollTick;
-
-            _answerTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _answerTimer.Tick += OnAnswerTimerTick;
+            _audioCountdownTimer = _dispatcher.CreateTimer(TimeSpan.FromSeconds(1), OnAudioCountdownTick);
+            _teamRollTimer = _dispatcher.CreateTimer(TimeSpan.FromMilliseconds(RollIntervalsMs[0]), OnTeamRollTick);
+            _answerTimer = _dispatcher.CreateTimer(TimeSpan.FromSeconds(1), OnAnswerTimerTick);
         }
 
         public void ResetQuestionTransientState()
@@ -374,7 +371,7 @@ namespace QuizEngine.ViewModels
             }
 
             BuzzerStateChanged?.Invoke();
-            CommandManager.InvalidateRequerySuggested();
+            _dispatcher.InvalidateCommands();
             return true;
         }
 
@@ -386,7 +383,7 @@ namespace QuizEngine.ViewModels
             RebuildEligibleStealTeams();
             IsBuzzerArmed = arm && _engine.Phase == GamePhase.Question && EligibleStealTeams.Count > 0;
             BuzzerStateChanged?.Invoke();
-            CommandManager.InvalidateRequerySuggested();
+            _dispatcher.InvalidateCommands();
         }
 
         public void ToggleManualBuzzerArm()
@@ -409,7 +406,7 @@ namespace QuizEngine.ViewModels
                     "⚡ Buzzer armed for all eligible teams!"));
             }
             BuzzerStateChanged?.Invoke();
-            CommandManager.InvalidateRequerySuggested();
+            _dispatcher.InvalidateCommands();
         }
 
         public void RebuildEligibleStealTeams()
@@ -436,7 +433,7 @@ namespace QuizEngine.ViewModels
             {
                 _oneShotPlayCount++;
                 OnPropertyChanged(nameof(IsOneShotReplayBlocked));
-                CommandManager.InvalidateRequerySuggested();
+                _dispatcher.InvalidateCommands();
                 if (IsOneShotReplayBlocked)
                 {
                     _setStatus(LocalizationService.T(
@@ -459,7 +456,7 @@ namespace QuizEngine.ViewModels
             _setStatus(LocalizationService.T(
                 "🔓 Nur-1×-Hören-Sperre für diese Kachel vom Host entsperrt.",
                 "🔓 Play-once lock unlocked for this tile by host."));
-            CommandManager.InvalidateRequerySuggested();
+            _dispatcher.InvalidateCommands();
         }
 
         // ===== ANTWORT-TIMER =====
@@ -511,7 +508,7 @@ namespace QuizEngine.ViewModels
             _streamVm.AnswerTimerRemainingSeconds = 0;
         }
 
-        private void OnAnswerTimerTick(object? sender, EventArgs e)
+        private void OnAnswerTimerTick()
         {
             if (_engine.Phase != GamePhase.Question) { StopAnswerTimer(); return; }
 
@@ -545,7 +542,7 @@ namespace QuizEngine.ViewModels
             CountdownSecondsRemaining = 0;
         }
 
-        private void OnAudioCountdownTick(object? sender, EventArgs e)
+        private void OnAudioCountdownTick()
         {
             if (_engine.Phase != GamePhase.Question) { CancelAudioCountdown(); return; }
 
@@ -594,7 +591,7 @@ namespace QuizEngine.ViewModels
 
             _teamRollTimer.Interval = TimeSpan.FromMilliseconds(RollIntervalsMs[0]);
             _teamRollTimer.Start();
-            CommandManager.InvalidateRequerySuggested();
+            _dispatcher.InvalidateCommands();
         }
 
         public int ResolveStartingTeamForGameStart(bool isSetupPhase)
@@ -623,7 +620,7 @@ namespace QuizEngine.ViewModels
             OnPropertyChanged(nameof(StartingTeamStatusText));
         }
 
-        private void OnTeamRollTick(object? sender, EventArgs e)
+        private void OnTeamRollTick()
         {
             if (_teams.Count == 0) { ResetStartingTeamRoll(); return; }
 
@@ -674,9 +671,9 @@ namespace QuizEngine.ViewModels
 
         public void Dispose()
         {
-            _audioCountdownTimer.Stop();
-            _teamRollTimer.Stop();
-            _answerTimer.Stop();
+            _audioCountdownTimer.Dispose();
+            _teamRollTimer.Dispose();
+            _answerTimer.Dispose();
         }
     }
 }

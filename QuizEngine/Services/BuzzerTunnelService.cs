@@ -243,7 +243,7 @@ namespace QuizEngine.Services
                 var info = new FileInfo(tempPath);
                 if (!info.Exists || info.Length < 5_000_000)
                 {
-                    try { File.Delete(tempPath); } catch { }
+                    try { File.Delete(tempPath); } catch (IOException ex) { AppLog.Warn("BuzzerTunnel", $"Temp-Löschen fehlgeschlagen: {ex.Message}"); }
                     return (false, "Heruntergeladene cloudflared-Datei ist unvollständig.");
                 }
 
@@ -253,7 +253,7 @@ namespace QuizEngine.Services
                     if (fs.Read(magic, 0, 2) != 2 || magic[0] != (byte)'M' || magic[1] != (byte)'Z')
                     {
                         fs.Dispose();
-                        try { File.Delete(tempPath); } catch { }
+                        try { File.Delete(tempPath); } catch (IOException ex) { AppLog.Warn("BuzzerTunnel", $"Temp-Löschen fehlgeschlagen: {ex.Message}"); }
                         return (false, "Heruntergeladene Datei ist keine gültige Windows-Anwendung.");
                     }
                 }
@@ -322,7 +322,10 @@ namespace QuizEngine.Services
                         string full = Path.Combine(normalized, name);
                         if (File.Exists(full)) return full;
                     }
-                    catch { }
+                    catch (ArgumentException ex)
+                    {
+                        AppLog.Info("BuzzerTunnel", $"Ungültiger PATH-Eintrag '{normalized}': {ex.Message}");
+                    }
                 }
             }
             return null;
