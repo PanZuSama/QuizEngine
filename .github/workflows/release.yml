@@ -7,12 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release-Tag (z. B. v2.0.0 – leer lassen für Build-only ohne Release)'
+        description: 'Release-Tag (z. B. v3.2.0 – leer lassen für Build-only ohne Release)'
         required: false
         default: ''
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build-and-release:
@@ -27,6 +29,12 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Velopack CLI (vpk) installieren
+        shell: pwsh
+        run: |
+          dotnet tool install -g vpk --version 1.2.161
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Append
+
       - name: Version & Release-Tag ermitteln
         id: meta
         shell: pwsh
@@ -38,7 +46,7 @@ jobs:
           } else {
             [xml]$csproj = Get-Content ".\QuizEngine\QuizEngine.csproj"
             $projVer = ($csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
-            if ([string]::IsNullOrWhiteSpace($projVer)) { $projVer = "2.0.0" }
+            if ([string]::IsNullOrWhiteSpace($projVer)) { $projVer = "3.1.0" }
             $tag = ""
             "version=$projVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
             "tag=" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
@@ -68,16 +76,60 @@ jobs:
             Write-Host "Inno Setup gefunden: $iscc"
           }
 
-      - name: Tests, Single-File EXE, cloudflared & Windows-Installer bauen
+      - name: K4 Optionales Authenticode-Zertifikat aus GitHub Secrets vorbereiten
+        id: signing
+        shell: pwsh
+        env:
+          SIGNING_CERT_BASE64: ${{ secrets.SIGNING_CERT_BASE64 }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGNING_CERT_BASE64)) {
+            $certFile = Join-Path $env:RUNNER_TEMP "quizengine-signing.pfx"
+            [IO.File]::WriteAllBytes($certFile, [Convert]::FromBase64String($env:SIGNING_CERT_BASE64))
+            "cert_path=$certFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            Write-Host "Authenticode PFX-Zertifikat aus Secret geladen."
+          } else {
+            "cert_path=" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            Write-Host "Hinweis: Kein SIGNING_CERT_BASE64-Secret gesetzt – Release wird mit SLSA Build Provenance + SHA-256 veröffentlicht (siehe docs/CODE_SIGNING.md)."
+          }
+
+      - name: Tests, Single-File EXE, Inno-Setup, Velopack-Delta & Optional-Signing bauen
+        shell: pwsh
+        env:
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $buildArgs = @{
+            Version     = "${{ steps.meta.outputs.version }}"
+            GitHubToken = $env:GH_TOKEN
+          }
+          if ("${{ steps.signing.outputs.enabled }}" -eq "true") {
+            $buildArgs["CertPath"] = "${{ steps.signing.outputs.cert_path }}"
+            $buildArgs["CertPassword"] = $env:SIGNING_CERT_PASSWORD
+          }
+          .\build-installer.ps1 @buildArgs
+
+      - name: K4 Temporäres PFX-Zertifikat sicher entfernen
+        if: always() && steps.signing.outputs.enabled == 'true'
         shell: pwsh
         run: |
-          .\build-installer.ps1 -Version "${{ steps.meta.outputs.version }}"
+          $p = "${{ steps.signing.outputs.cert_path }}"
+          if (Test-Path $p) { Remove-Item $p -Force }
 
       - name: S5 SBOM / Abhängigkeits-Inventar erzeugen
         shell: pwsh
         run: |
           dotnet list QuizEngine\QuizEngine.csproj package --include-transitive --format json > dist\SBOM-packages.json
           Copy-Item -Path NOTICE -Destination dist\NOTICE.txt -Force
+
+      - name: K4 / S4 GitHub SLSA Build Provenance Attestation erzeugen
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/QuizEngine-Setup.exe
+            dist/QuizEngine.exe
+            dist/QuizEngine-win-Setup.exe
 
       - name: Build-Artefakte als Workflow-Artifact speichern
         uses: actions/upload-artifact@v7
@@ -86,10 +138,14 @@ jobs:
           path: |
             dist/QuizEngine-Setup.exe
             dist/QuizEngine.exe
+            dist/QuizEngine-win-Setup.exe
             dist/SHA256SUMS.txt
             dist/SBOM-packages.json
             dist/NOTICE.txt
-          if-no-files-found: error
+            dist/velopack/releases.win.json
+            dist/velopack/RELEASES
+            dist/velopack/QuizEngine-${{ steps.meta.outputs.version }}-*.nupkg
+          if-no-files-found: warn
 
       - name: GitHub Release erstellen & Downloads anhängen
         if: steps.meta.outputs.publish_release == 'true'
@@ -99,21 +155,45 @@ jobs:
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
           $ver = "${{ steps.meta.outputs.version }}"
+          $signedBadge = if ("${{ steps.signing.outputs.enabled }}" -eq "true") {
+            "✅ **Authenticode-signiert** + GitHub SLSA Build Provenance + SHA-256."
+          } else {
+            "🔒 **GitHub SLSA Build Provenance** + **SHA-256** verifiziert *(Authenticode-Zertifikat noch nicht hinterlegt – siehe ``docs/CODE_SIGNING.md``)*."
+          }
 
           $notes = @"
           ## QuizEngine $tag (Windows 10 / 11 · 64-Bit)
 
-          ### Downloads
-          - **``QuizEngine-Setup.exe`` (Empfohlen)** – Vollständiger Windows-Installer inkl. .NET 8 Laufzeit, gebündeltem ``cloudflared`` für den 1-Klick-Discord-Buzzer, Desktop- & Startmenü-Icon, ``.quiz``/``.qez``-Dateiverknüpfung und optionalem 1-Klick-Auto-Updater *(ohne Admin-Rechte installierbar)*.
-          - **``QuizEngine.exe`` (Portabel)** – Eigenständige Einzel-EXE zum direkten Starten ohne Installation.
-          - **``SHA256SUMS.txt``** – SHA-256 Prüfsummen für beide Dateien.
+          $signedBadge
 
-          > **Hinweis zu Windows SmartScreen:** Bei unsignierten Indie-Releases zeigt Windows beim ersten Start ggf. eine blaue Sicherheitsmeldung → **„Weitere Informationen“ → „Trotzdem ausführen“**.
+          ### Downloads
+          - **``QuizEngine-win-Setup.exe`` (Empfohlen · Velopack Delta-Updater)** – Blitzschneller Installer inkl. .NET 8, gebündeltem ``cloudflared``, automatischen ``.quiz``/``.qez``-Dateiverknüpfungen und **kompakten binären Delta-Updates** *(ohne Admin-Rechte)*.
+          - **``QuizEngine-Setup.exe`` (Klassischer Inno-Setup-Installer)** – Geführter DE/EN-Installationsassistent inkl. ``cloudflared`` und SHA-256-Updater.
+          - **``QuizEngine.exe`` (Portabel)** – Eigenständige Einzel-EXE zum direkten Starten ohne Installation.
+          - **``SHA256SUMS.txt`` & ``SBOM-packages.json``** – Kryptografische Prüfsummen und Abhängigkeits-Inventar.
+
           > **Hinweis zu Updates:** QuizEngine prüft optional auf neue Versionen – Updates sind niemals verpflichtend, bestehende Versionen laufen jederzeit weiter.
           "@
 
           $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
           Set-Content -Path $notesFile -Value $notes -Encoding UTF8
+
+          $assets = @(
+            "dist/QuizEngine-Setup.exe",
+            "dist/QuizEngine.exe",
+            "dist/SHA256SUMS.txt",
+            "dist/SBOM-packages.json",
+            "dist/NOTICE.txt"
+          )
+          foreach ($vpkFile in @(
+            "dist/velopack/QuizEngine-win-Setup.exe",
+            "dist/velopack/releases.win.json",
+            "dist/velopack/RELEASES"
+          )) {
+            if (Test-Path $vpkFile) { $assets += $vpkFile }
+          }
+          $currentNupkgs = Get-ChildItem -Path "dist/velopack" -Filter "QuizEngine-$ver-*.nupkg" -ErrorAction SilentlyContinue
+          foreach ($np in $currentNupkgs) { $assets += $np.FullName }
 
           $exists = $false
           gh release view $tag *> $null
@@ -121,15 +201,10 @@ jobs:
 
           if ($exists) {
             Write-Host "Release $tag existiert bereits – aktualisiere Assets..."
-            gh release upload $tag "dist/QuizEngine-Setup.exe" "dist/QuizEngine.exe" "dist/SHA256SUMS.txt" "dist/SBOM-packages.json" "dist/NOTICE.txt" --clobber
+            gh release upload $tag @assets --clobber
           } else {
             Write-Host "Erstelle neues GitHub Release $tag..."
-            gh release create $tag `
-              "dist/QuizEngine-Setup.exe" `
-              "dist/QuizEngine.exe" `
-              "dist/SHA256SUMS.txt" `
-              "dist/SBOM-packages.json" `
-              "dist/NOTICE.txt" `
+            gh release create $tag @assets `
               --title "QuizEngine $tag" `
               --notes-file $notesFile `
               --generate-notes

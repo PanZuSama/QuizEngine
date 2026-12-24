@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -95,11 +96,21 @@ namespace QuizEngine.ViewModels
         public bool HasAvailableUpdate => AvailableUpdate != null;
         public bool ShowUpdateBanner => AvailableUpdate != null && !IsBannerDismissed;
 
-        public string AvailableUpdateVersionLabel => AvailableUpdate != null
-            ? LocalizationService.T(
-                $"✨ QuizEngine {AvailableUpdate.TagName} ist verfügbar (aktuell: {AppVersionText})",
-                $"✨ QuizEngine {AvailableUpdate.TagName} is available (current: {AppVersionText})")
-            : string.Empty;
+        public string AvailableUpdateVersionLabel
+        {
+            get
+            {
+                if (AvailableUpdate == null) return string.Empty;
+                string deltaBadge = AvailableUpdate.IsVelopackDelta
+                    ? (AvailableUpdate.VelopackDownloadBytes > 0
+                        ? string.Create(CultureInfo.InvariantCulture, $" · ⚡ Delta (~{AvailableUpdate.VelopackDownloadBytes / (1024.0 * 1024.0):0.0} MB)")
+                        : " · ⚡ Delta")
+                    : string.Empty;
+                return LocalizationService.T(
+                    $"✨ QuizEngine {AvailableUpdate.TagName} ist verfügbar (aktuell: {AppVersionText}{deltaBadge})",
+                    $"✨ QuizEngine {AvailableUpdate.TagName} is available (current: {AppVersionText}{deltaBadge})");
+            }
+        }
 
         public string AvailableUpdateTooltip
         {
@@ -260,9 +271,11 @@ namespace QuizEngine.ViewModels
 
             if (_dialogService.HasInteractiveWindow)
             {
-                string modeHint = _updateService.IsInstalledViaSetup || !string.IsNullOrWhiteSpace(release.InstallerDownloadUrl)
-                    ? "Das Update wird heruntergeladen, installiert sich automatisch über deine bestehende Version (deine Quizze & Einstellungen bleiben erhalten) und startet QuizEngine danach neu."
-                    : "Die neue QuizEngine.exe wird heruntergeladen, ersetzt deine aktuelle Datei und startet danach automatisch neu.";
+                string modeHint = release.IsVelopackDelta || _updateService.IsDeltaUpdateSupported
+                    ? "Das kompakte Velopack-Delta-Update wird heruntergeladen, übernimmt nur die geänderten Daten (deine Quizze & Einstellungen bleiben erhalten) und startet QuizEngine danach direkt neu."
+                    : (_updateService.IsInstalledViaSetup || !string.IsNullOrWhiteSpace(release.InstallerDownloadUrl)
+                        ? "Das Update wird heruntergeladen, installiert sich automatisch über deine bestehende Version (deine Quizze & Einstellungen bleiben erhalten) und startet QuizEngine danach neu."
+                        : "Die neue QuizEngine.exe wird heruntergeladen, ersetzt deine aktuelle Datei und startet danach automatisch neu.");
 
                 var confirm = _dialogService.ShowMessage(
                     $"QuizEngine {release.TagName} jetzt herunterladen & installieren?\n\n{modeHint}\n\n(Hinweis: Du kannst auch abbrechen und einfach weiter mit {AppVersionText} arbeiten.)",

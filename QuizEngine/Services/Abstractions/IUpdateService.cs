@@ -12,6 +12,7 @@ namespace QuizEngine.Services.Abstractions
     {
         Version CurrentAppVersion { get; }
         bool IsInstalledViaSetup { get; }
+        bool IsDeltaUpdateSupported => false;
         Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default);
         Task<(bool Success, PreparedUpdate? Prepared, string ErrorMessage)> DownloadUpdateAsync(
             UpdateReleaseInfo release,

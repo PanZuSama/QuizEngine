@@ -3,6 +3,7 @@ bin/
 obj/
 publish/
 publish-small/
+publish-velopack/
 dist/
 out/
 TestResults/

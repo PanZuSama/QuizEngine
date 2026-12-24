@@ -332,7 +332,7 @@
                                             </TransformGroup>
                                         </Image.RenderTransform>
                                         <Image.Effect>
-                                            <BlurEffect>
+                                            <BlurEffect KernelType="Box" RenderingBias="Performance">
                                                 <BlurEffect.Radius>
                                                     <MultiBinding Converter="{StaticResource RelBlurRadius}">
                                                         <Binding Path="StreamVM.ActiveImageBlurRadius" />

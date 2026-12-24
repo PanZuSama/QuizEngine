@@ -2,6 +2,11 @@
 
 Alle nennenswerten Änderungen an **QuizEngine** werden in dieser Datei dokumentiert.
 
+## [Unreleased] – Delta-Updates, Code-Signing & Blur-Optimierung
+- **Delta-Updates via Velopack (`K13` / `L9`):** Dual-Mode-Updater mit `Velopack` `1.2.161` (`VelopackApp.Build().SetAutoApplyOnStartup(false)` + automatische `.quiz`/`.qez`-Dateiverknüpfungs-Hooks + `VelopackUpdateClient` + `vpk`-Release-Pipeline für `QuizEngine-win-Setup.exe`, `releases.win.json` und binäre Zstd-Delta-`.nupkg`-Patches) bei vollem Fallback auf den bisherigen Inno-Setup- & Portable-SHA-256-Updater.
+- **Code-Signing & Build-Provenance (`K4` / `S4`):** Neuer `AuthenticodeVerifier` (`WinVerifyTrust` + Anti-Tamper- & Anti-Downgrade-Policy) in `UpdateService`, GitHub SLSA Build Provenance Attestations (`actions/attest-build-provenance@v2`), fertige `signtool.exe`-PFX-/Thumbprint-Signatur-Pipeline in `build-installer.ps1` & `release.yml` sowie Anleitung in `docs/CODE_SIGNING.md`.
+- **Blur-Performance (`L8`):** Alle 3 WPF-`BlurEffect`-Stellen (`StreamWindow`, `LiveActionDockPanel`, `TileInspectorPanel`) auf schnellen `KernelType="Box"` & `RenderingBias="Performance"` umgestellt und per Test abgesichert.
+
 ## [3.1.0] – Architektur-Konsolidierung, Komfort & Ökosystem
 - **MainHost-Split & MVVM-Toolkit (`W1` / `W2` / `W3`):** `MainHostViewModel` von 3.840 auf ~760 Zeilen reduziert (ausgelagert in `FileIoViewModel`, `BoardEditorViewModel`, `LiveShowViewModel`, `ShellExperienceViewModel`, `QuizSessionStore`, `CommandPaletteCatalog`), `IUiDispatcher` & `IWindowService` eingeführt, `0` `Application.Current`/`CommandManager`/`Clipboard`-Aufrufe in `ViewModels\`, breite `[ObservableProperty]`-Nutzung via `CommunityToolkit.Mvvm`.
 - **Multi-Device Video-Audio-Routing (`B4` / `E8`):** Neues `RoutedVideoAudioBackend` (`MediaElement + NAudio Routing`) routet Video-Tonspuren synchron auf das gewählte Stream-Ausgabegerät (z. B. Virtual Audio Cable / Discord) ohne externe VLC-Runtime.

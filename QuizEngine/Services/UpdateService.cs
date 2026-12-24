@@ -43,9 +43,15 @@ namespace QuizEngine.Services
         public long PortableSizeBytes { get; init; }
         public string? ChecksumsDownloadUrl { get; init; }
         public DateTimeOffset? PublishedAt { get; init; }
+        public bool IsVelopackDelta { get; init; }
+        public int VelopackDeltaCount { get; init; }
+        public long VelopackDownloadBytes { get; init; }
+        internal VelopackUpdateSnapshot? VelopackSnapshot { get; init; }
 
         public bool HasDirectDownload =>
-            !string.IsNullOrWhiteSpace(InstallerDownloadUrl) || !string.IsNullOrWhiteSpace(PortableDownloadUrl);
+            VelopackSnapshot != null ||
+            !string.IsNullOrWhiteSpace(InstallerDownloadUrl) ||
+            !string.IsNullOrWhiteSpace(PortableDownloadUrl);
     }
 
     public sealed class UpdateCheckResult
@@ -59,13 +65,17 @@ namespace QuizEngine.Services
     public sealed class PreparedUpdate
     {
         public bool IsInstaller { get; init; }
+        public bool IsVelopackUpdate { get; init; }
         public string DownloadedFilePath { get; init; } = string.Empty;
         public string TargetPortableExePath { get; init; } = string.Empty;
         public string VerifiedSha256 { get; init; } = string.Empty;
+        public AuthenticodeStatus AuthenticodeStatus { get; init; } = AuthenticodeStatus.NotSigned;
+        public string SignerSubject { get; init; } = string.Empty;
         public UpdateReleaseInfo Release { get; init; } = new();
+        internal VelopackUpdateSnapshot? VelopackSnapshot { get; init; }
     }
 
-    // Optionaler, niemals erzwingender GitHub-Releases Auto-Updater mit strikter SHA-256-Prüfung (App läuft auch ohne Update unverändert weiter)
+    // Optionaler, niemals erzwingender Auto-Updater: Velopack-Delta-Updates (K13/L9) + GitHub-Releases mit SHA-256 (S2) & Authenticode-Prüfung (K4/S4)
     public sealed partial class UpdateService : IUpdateService
     {
         public const string GitHubOwner = "PanZuSama";
@@ -73,9 +83,10 @@ namespace QuizEngine.Services
         public const string LatestReleaseApiUrl = $"https://api.github.com/repos/{GitHubOwner}/{GitHubRepo}/releases/latest";
         public const string ReleasesPageUrl = $"https://github.com/{GitHubOwner}/{GitHubRepo}/releases";
 
-        Version IUpdateService.CurrentAppVersion => GetCurrentAppVersion();
-        bool IUpdateService.IsInstalledViaSetup => IsInstalledViaSetup();
-        bool IUpdateService.LaunchPreparedUpdate(PreparedUpdate prepared, out string errorMessage) => LaunchPreparedUpdate(prepared, out errorMessage);
+        Version IUpdateService.CurrentAppVersion => _velopackClient?.CurrentVersion ?? GetCurrentAppVersion();
+        bool IUpdateService.IsInstalledViaSetup => (_velopackClient?.IsInstalled == true) || IsInstalledViaSetup();
+        bool IUpdateService.IsDeltaUpdateSupported => _velopackClient?.IsInstalled == true;
+        bool IUpdateService.LaunchPreparedUpdate(PreparedUpdate prepared, out string errorMessage) => LaunchPreparedUpdateInstance(prepared, out errorMessage);
 
         [GeneratedRegex(@"^([0-9a-fA-F]{64})\s+\*?(.+)$")]
         private static partial Regex Sha256LineRegex();
@@ -83,17 +94,24 @@ namespace QuizEngine.Services
         private static readonly SearchValues<char> VersionSuffixSeparators = SearchValues.Create(['-', '+']);
 
         private readonly HttpMessageHandler? _customHandler;
+        private readonly IVelopackUpdateClient? _velopackClient;
+        private readonly Func<string, AuthenticodeVerificationResult> _authenticodeVerifier;
 
         // Für Unit-Tests überschreibbar, Produktion prüft standardmäßig >= 5 MB
         internal long MinimumDownloadBytes { get; set; } = 5_000_000;
 
-        public UpdateService() : this(null)
+        public UpdateService() : this(null, new VelopackUpdateClient(), null)
         {
         }
 
-        internal UpdateService(HttpMessageHandler? customHandler)
+        internal UpdateService(
+            HttpMessageHandler? customHandler,
+            IVelopackUpdateClient? velopackClient = null,
+            Func<string, AuthenticodeVerificationResult>? authenticodeVerifier = null)
         {
             _customHandler = customHandler;
+            _velopackClient = velopackClient;
+            _authenticodeVerifier = authenticodeVerifier ?? AuthenticodeVerifier.VerifyFile;
         }
 
         public static Version GetCurrentAppVersion()
@@ -201,7 +219,65 @@ namespace QuizEngine.Services
 
         public async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
         {
-            var current = GetCurrentAppVersion();
+            var current = _velopackClient?.CurrentVersion ?? GetCurrentAppVersion();
+
+            // K13 / L9: Wenn QuizEngine über Velopack installiert ist, zuerst Delta-Update-Feed prüfen
+            if (_velopackClient?.IsInstalled == true)
+            {
+                try
+                {
+                    var snapshot = await _velopackClient.CheckForUpdatesAsync(ct).ConfigureAwait(false);
+                    if (snapshot != null && IsNewerVersionAvailable(current, snapshot.TargetVersion))
+                    {
+                        string tagName = FormatVersion(snapshot.TargetVersion);
+                        string deltaHint = snapshot.IsDeltaUpdate && snapshot.DownloadSizeBytes > 0
+                            ? string.Create(CultureInfo.InvariantCulture, $" · Delta-Patch ~{snapshot.DownloadSizeBytes / (1024.0 * 1024.0):0.0} MB")
+                            : string.Empty;
+
+                        var velopackRelease = new UpdateReleaseInfo
+                        {
+                            Version = snapshot.TargetVersion,
+                            TagName = tagName,
+                            ReleaseTitle = $"QuizEngine {tagName}",
+                            ReleaseNotes = snapshot.ReleaseNotesMarkdown.Trim(),
+                            HtmlUrl = $"{ReleasesPageUrl}/tag/{tagName}",
+                            IsVelopackDelta = snapshot.IsDeltaUpdate,
+                            VelopackDeltaCount = snapshot.DeltaPackageCount,
+                            VelopackDownloadBytes = snapshot.DownloadSizeBytes,
+                            VelopackSnapshot = snapshot
+                        };
+
+                        return new UpdateCheckResult
+                        {
+                            Status = UpdateCheckStatus.UpdateAvailable,
+                            CurrentVersion = current,
+                            LatestRelease = velopackRelease,
+                            Message = $"Neue Version {tagName} verfügbar (aktuell installiert: {FormatVersion(current)}{deltaHint})."
+                        };
+                    }
+
+                    return new UpdateCheckResult
+                    {
+                        Status = UpdateCheckStatus.UpToDate,
+                        CurrentVersion = current,
+                        Message = $"QuizEngine ist auf dem neuesten Stand ({FormatVersion(current)})."
+                    };
+                }
+                catch (OperationCanceledException)
+                {
+                    return new UpdateCheckResult
+                    {
+                        Status = UpdateCheckStatus.Error,
+                        CurrentVersion = current,
+                        Message = "Update-Prüfung abgebrochen."
+                    };
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warn("UpdateService", "Velopack-Update-Check fehlgeschlagen – Fallback auf GitHub-Releases-API.", ex);
+                }
+            }
+
             try
             {
                 using var http = CreateHttpClient(TimeSpan.FromSeconds(12));
@@ -337,14 +413,22 @@ namespace QuizEngine.Services
 
                     if (!assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
 
-                    if (assetName.Contains("setup", StringComparison.OrdinalIgnoreCase) ||
-                        assetName.Contains("installer", StringComparison.OrdinalIgnoreCase))
+                    if (assetName.Equals("QuizEngine-Setup.exe", StringComparison.OrdinalIgnoreCase))
                     {
                         installerFileName = assetName;
                         installerUrl = dlUrl;
                         installerSize = size;
                     }
-                    else if (assetName.Contains("quizengine", StringComparison.OrdinalIgnoreCase))
+                    else if (string.IsNullOrWhiteSpace(installerUrl) &&
+                             (assetName.Contains("setup", StringComparison.OrdinalIgnoreCase) ||
+                              assetName.Contains("installer", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        installerFileName = assetName;
+                        installerUrl = dlUrl;
+                        installerSize = size;
+                    }
+                    else if (assetName.Contains("quizengine", StringComparison.OrdinalIgnoreCase) &&
+                             !assetName.Contains("setup", StringComparison.OrdinalIgnoreCase))
                     {
                         portableFileName = assetName;
                         portableUrl = dlUrl;
@@ -377,6 +461,36 @@ namespace QuizEngine.Services
             CancellationToken ct = default)
         {
             if (release == null) return (false, null, "Keine Release-Informationen vorhanden.");
+
+            // K13 / L9: Velopack Delta-Download-Pfad (lädt nur den kompakten binären Zstd-Delta-Patch!)
+            if (release.VelopackSnapshot != null && _velopackClient?.IsInstalled == true)
+            {
+                try
+                {
+                    await _velopackClient.DownloadUpdatesAsync(release.VelopackSnapshot, progress, ct).ConfigureAwait(false);
+                    progress?.Report(1.0);
+                    AppLog.Info(
+                        "UpdateService",
+                        $"Velopack-Update {release.TagName} erfolgreich geladen (Delta={release.IsVelopackDelta}, Pakete={release.VelopackDeltaCount}).");
+
+                    return (true, new PreparedUpdate
+                    {
+                        IsInstaller = true,
+                        IsVelopackUpdate = true,
+                        VelopackSnapshot = release.VelopackSnapshot,
+                        Release = release
+                    }, string.Empty);
+                }
+                catch (OperationCanceledException)
+                {
+                    return (false, null, "Download abgebrochen.");
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Error("UpdateService", "Velopack-Download fehlgeschlagen.", ex);
+                    return (false, null, $"Fehler beim Herunterladen des Delta-Updates: {ex.Message}");
+                }
+            }
 
             bool installed = IsInstalledViaSetup();
             string currentExe = FileAssociationService.GetCurrentExecutablePath();
@@ -488,9 +602,28 @@ namespace QuizEngine.Services
                     return (false, null, "Sicherheitswarnung: Die SHA-256-Prüfsumme der heruntergeladenen Update-Datei stimmt NICHT überein! Das Update wurde abgebrochen und die Datei gelöscht.");
                 }
 
+                // 5. K4 / S4: Authenticode-Signatur- & Anti-Downgrade-Prüfung (blockiert manipulierte/fremde Signaturen)
+                var candidateSig = _authenticodeVerifier(tempPath);
+                bool isOwnQuizEngineExe = !string.IsNullOrWhiteSpace(currentExe) &&
+                                          File.Exists(currentExe) &&
+                                          Path.GetFileName(currentExe).Contains("QuizEngine", StringComparison.OrdinalIgnoreCase);
+                var currentSig = isOwnQuizEngineExe
+                    ? _authenticodeVerifier(currentExe)
+                    : new AuthenticodeVerificationResult(AuthenticodeStatus.NotSigned, string.Empty, string.Empty, 0, "Host-Prozess ist keine QuizEngine.exe.");
+
+                var policyDecision = AuthenticodeVerifier.EvaluateUpdatePolicy(currentSig, candidateSig);
+                if (!policyDecision.IsAllowed)
+                {
+                    TryDeleteSilent(tempPath);
+                    AppLog.Error("UpdateService", $"Authenticode-Prüfung für '{expectedAssetName}' blockiert: {policyDecision.Reason}");
+                    return (false, null, policyDecision.Reason);
+                }
+
                 File.Move(tempPath, targetPath, overwrite: true);
                 progress?.Report(1.0);
-                AppLog.Info("UpdateService", $"Update {release.TagName} ({expectedAssetName}) erfolgreich heruntergeladen & SHA-256 verifiziert ({actualSha256[..12]}…).");
+                AppLog.Info(
+                    "UpdateService",
+                    $"Update {release.TagName} ({expectedAssetName}) verifiziert: SHA-256={actualSha256[..12]}… · Authenticode={candidateSig.Status}.");
 
                 return (true, new PreparedUpdate
                 {
@@ -498,6 +631,8 @@ namespace QuizEngine.Services
                     DownloadedFilePath = targetPath,
                     TargetPortableExePath = currentExe,
                     VerifiedSha256 = actualSha256,
+                    AuthenticodeStatus = candidateSig.Status,
+                    SignerSubject = candidateSig.Subject,
                     Release = release
                 }, string.Empty);
             }
@@ -512,6 +647,33 @@ namespace QuizEngine.Services
                 AppLog.Error("UpdateService", "Fehler beim Herunterladen des Updates.", ex);
                 return (false, null, $"Fehler beim Herunterladen: {ex.Message}");
             }
+        }
+
+        private bool LaunchPreparedUpdateInstance(PreparedUpdate prepared, out string errorMessage)
+        {
+            errorMessage = string.Empty;
+            if (prepared == null)
+            {
+                errorMessage = "Keine Update-Daten vorhanden.";
+                return false;
+            }
+
+            if (prepared.IsVelopackUpdate && prepared.VelopackSnapshot != null && _velopackClient?.IsInstalled == true)
+            {
+                try
+                {
+                    _velopackClient.ApplyUpdatesAndRestart(prepared.VelopackSnapshot);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    errorMessage = ex.Message;
+                    AppLog.Error("UpdateService", "Velopack-Update-Neustart fehlgeschlagen.", ex);
+                    return false;
+                }
+            }
+
+            return LaunchPreparedUpdate(prepared, out errorMessage);
         }
 
         public static bool LaunchPreparedUpdate(PreparedUpdate prepared, out string errorMessage)

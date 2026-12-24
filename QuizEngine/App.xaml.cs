@@ -10,11 +10,30 @@ using QuizEngine.Services;
 using QuizEngine.Services.Abstractions;
 using QuizEngine.ViewModels;
 using QuizEngine.Views;
+using Velopack;
 
 namespace QuizEngine
 {
     public partial class App : Application
     {
+        [STAThread]
+        public static void Main(string[] args)
+        {
+            // K13 / L9: Velopack-Hooks so früh wie möglich ausführen (Install/Update/Uninstall, Shortcuts & Dateiverknüpfungen).
+            // SetAutoApplyOnStartup(false): Updates bleiben jederzeit 100 % optional und werden nie ungefragt erzwungen.
+            VelopackApp.Build()
+                .SetArgs(args)
+                .SetAutoApplyOnStartup(false)
+                .OnAfterInstallFastCallback(_ver => FileAssociationService.RegisterForCurrentUser(out _))
+                .OnAfterUpdateFastCallback(_ver => FileAssociationService.RegisterForCurrentUser(out _))
+                .OnBeforeUninstallFastCallback(_ver => FileAssociationService.UnregisterForCurrentUser(out _))
+                .Run();
+
+            var app = new App();
+            app.InitializeComponent();
+            app.Run();
+        }
+
         protected override void OnStartup(StartupEventArgs e)
         {
             // Globaler Absturz-Schutz für Live-Shows (protokolliert Fehler und verhindert stillen Datenverlust)
