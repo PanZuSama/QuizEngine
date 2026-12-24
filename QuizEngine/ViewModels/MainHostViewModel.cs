@@ -10,12 +10,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using QuizEngine.Helpers;
 using QuizEngine.Models;
-using QuizEngine.Models.QuestionKinds;
 using QuizEngine.Services;
 using QuizEngine.Services.Abstractions;
 using ToolkitObservableObject = CommunityToolkit.Mvvm.ComponentModel.ObservableObject;
@@ -127,7 +125,7 @@ namespace QuizEngine.ViewModels
             : LocalizationService.T("Letzte Live-Aktion rückgängig (Strg+Z)", "Undo last live action (Ctrl+Z)");
         public string RedoTooltip => BoardEditor.RedoTooltip;
 
-        // ===== STORE-, FILE-IO-, BOARD-EDITOR-, LIVE- & SUB-VM-WEITERLEITUNGEN (XAML- & TEST-KOMPATIBILITÄT) =====
+        // ===== DOKUMENT-KERN (_store) & MINIMALE TEST-KOMPATIBILITÄTS-WEITERLEITUNGEN (M5: alle XAML-Views binden direkt an Sub-VMs!) =====
         public QuizPackage Package => _store.Package;
         public QuizDesignSettings Design => _store.Design;
         public ObservableCollection<Team> Teams => _store.Teams;
@@ -136,66 +134,42 @@ namespace QuizEngine.ViewModels
         public bool IsEditorMode { get => _store.IsEditorMode; set => _store.IsEditorMode = value; }
         public bool IsLiveShowMode => _store.IsLiveShowMode;
 
-        // FileIo
+        // FileIo (nur Test-Kompatibilität – XAML bindet direkt an FileIo.*)
         public ObservableCollection<string> RecentQuizFiles => FileIo.RecentQuizFiles;
         public bool IsExportingArchive => FileIo.IsExportingArchive;
         public double ExportArchiveProgress => FileIo.ExportArchiveProgress;
-        public string ExportArchiveStatusLabel => FileIo.ExportArchiveStatusLabel;
-        public bool HasRecentQuizzes => FileIo.HasRecentQuizzes;
-        public string SavegamesFolderPath => FileIo.SavegamesFolderPath;
-        public bool AreFileAssociationsRegistered => FileIo.AreFileAssociationsRegistered;
-        public string FileAssociationButtonLabel => FileIo.FileAssociationButtonLabel;
 
-        // BoardEditor
+        // BoardEditor (nur Test-Kompatibilität – XAML bindet direkt an BoardEditor.*)
         public ObservableCollection<QuizCheckIssue> QuizCheckIssues => BoardEditor.QuizCheckIssues;
-        public IReadOnlyList<IQuestionKindPlugin> AvailableQuestionKinds => BoardEditor.AvailableQuestionKinds;
         public bool IsTileInspectorOpen { get => BoardEditor.IsTileInspectorOpen; set => BoardEditor.IsTileInspectorOpen = value; }
         public bool ShowDockedTileInspector => BoardEditor.ShowDockedTileInspector;
         public int TileInspectorTab { get => BoardEditor.TileInspectorTab; set => BoardEditor.TileInspectorTab = value; }
         public bool IsInspectorTabMedia => BoardEditor.IsInspectorTabMedia;
         public bool IsInspectorTabRules => BoardEditor.IsInspectorTabRules;
         public QuizFormat SelectedFormat { get => BoardEditor.SelectedFormat; set => BoardEditor.SelectedFormat = value; }
-        public string SelectedFormatDisplayName => BoardEditor.SelectedFormatDisplayName;
         public bool ShowAudioVideoEditor => BoardEditor.ShowAudioVideoEditor;
         public bool ShowImageEditor => BoardEditor.ShowImageEditor;
         public bool ShowTextPromptEditor => BoardEditor.ShowTextPromptEditor;
         public bool ShowRevealImageEditor => BoardEditor.ShowRevealImageEditor;
-        public string ShortcutFooterText => BoardEditor.ShortcutFooterText;
         public QuestionTile? SelectedTile { get => BoardEditor.SelectedTile; set => BoardEditor.SelectedTile = value; }
-        public string SelectedTileCategoryTitle => BoardEditor.SelectedTileCategoryTitle;
         public string SelectedTileContextHeader => BoardEditor.SelectedTileContextHeader;
         public string SelectedTileIndexLabel => BoardEditor.SelectedTileIndexLabel;
-        public bool IsSelectedTileInBonusCategory => BoardEditor.IsSelectedTileInBonusCategory;
-        public bool IsSelectedTileRegular => BoardEditor.IsSelectedTileRegular;
         public int TotalTilesCount => BoardEditor.TotalTilesCount;
         public int ReadyTilesCount => BoardEditor.ReadyTilesCount;
         public bool AreAllTilesReady => BoardEditor.AreAllTilesReady;
         public string ReadinessPillLabel => BoardEditor.ReadinessPillLabel;
         public bool HasQuizCheckIssues => BoardEditor.HasQuizCheckIssues;
-        public bool IsQuizCheckAllReady => BoardEditor.IsQuizCheckAllReady;
-        public bool IsQuizCheckPreStartMode => BoardEditor.IsQuizCheckPreStartMode;
-        public string QuizCheckHeadline => BoardEditor.QuizCheckHeadline;
-        public string QuizCheckSubline => BoardEditor.QuizCheckSubline;
-        public string PreviewAudioButtonLabel => BoardEditor.PreviewAudioButtonLabel;
-        public string PreviewRevealAudioButtonLabel => BoardEditor.PreviewRevealAudioButtonLabel;
         public int CategoryCount { get => BoardEditor.CategoryCount; set => BoardEditor.CategoryCount = value; }
         public int QuestionsPerCategory { get => BoardEditor.QuestionsPerCategory; set => BoardEditor.QuestionsPerCategory = value; }
         public int PointStep { get => BoardEditor.PointStep; set => BoardEditor.PointStep = value; }
-        public string StepPlusLabel => BoardEditor.StepPlusLabel;
-        public string StepMinusLabel => BoardEditor.StepMinusLabel;
         public bool HasBonusCategory { get => BoardEditor.HasBonusCategory; set => BoardEditor.HasBonusCategory = value; }
         public int MinusValue { get => BoardEditor.MinusValue; set => BoardEditor.MinusValue = value; }
         public string TotalQuestionsInfo => BoardEditor.TotalQuestionsInfo;
-        public bool CanMoveCategories => BoardEditor.CanMoveCategories;
 
-        // Live
-        public ObservableCollection<AudioOutputDeviceInfo> AvailableOutputDevices => Live.AvailableOutputDevices;
+        // Live (nur Test-Kompatibilität – XAML bindet direkt an Live.*)
         public ObservableCollection<Team> EligibleStealTeams => Live.EligibleStealTeams;
         public ObservableCollection<BuzzerEntry> BuzzerQueue => Live.BuzzerQueue;
-        public List<int> TimerPresetOptions => Live.TimerPresetOptions;
-        public List<string> MultipleChoiceLetters => Live.MultipleChoiceLetters;
         public GamePhase Phase => Live.Phase;
-        public bool IsSetupPhase => Live.IsSetupPhase;
         public bool IsBoardPhase => Live.IsBoardPhase;
         public bool IsQuestionPhase => Live.IsQuestionPhase;
         public bool IsRevealPhase => Live.IsRevealPhase;
@@ -207,212 +181,71 @@ namespace QuizEngine.ViewModels
         public string LiveProgressSummary => Live.LiveProgressSummary;
         public bool HasLiveShowProgress => Live.HasLiveShowProgress;
         public bool IsStreamWindowOpen => Live.IsStreamWindowOpen;
-        public string StreamButtonLabel => Live.StreamButtonLabel;
         public bool IsIntermissionActive { get => Live.IsIntermissionActive; set => Live.IsIntermissionActive = value; }
         public string IntermissionButtonLabel => Live.IntermissionButtonLabel;
-        public bool StreamWindowTopmost { get => Live.StreamWindowTopmost; set => Live.StreamWindowTopmost = value; }
-        public bool ShowLiveImageHintControls => Live.ShowLiveImageHintControls;
         public bool ShowLiveMediaPlayer => Live.ShowLiveMediaPlayer;
-        public AudioOutputDeviceInfo? SelectedStreamOutputDevice { get => Live.SelectedStreamOutputDevice; set => Live.SelectedStreamOutputDevice = value; }
-        public AudioOutputDeviceInfo? SelectedHostMonitorDevice { get => Live.SelectedHostMonitorDevice; set => Live.SelectedHostMonitorDevice = value; }
-        public bool EnableSoundEffects { get => Live.EnableSoundEffects; set => Live.EnableSoundEffects = value; }
-        public float SoundEffectsVolume { get => Live.SoundEffectsVolume; set => Live.SoundEffectsVolume = value; }
-        public int SoundEffectsVolumePercent => Live.SoundEffectsVolumePercent;
-        public bool UseAudioCountdown { get => Live.UseAudioCountdown; set => Live.UseAudioCountdown = value; }
-        public int DefaultQuestionTimerSeconds { get => Live.DefaultQuestionTimerSeconds; set => Live.DefaultQuestionTimerSeconds = value; }
-        public bool IsAudioTestRunning => Live.IsAudioTestRunning;
         public string AudioTestButtonLabel => Live.AudioTestButtonLabel;
-        public bool IsAudioPlaying => Live.IsAudioPlaying;
-        public string PlayPauseLabel => Live.PlayPauseLabel;
-        public double AudioPeakPercent => Live.AudioPeakPercent;
         public float AudioVolume { get => Live.AudioVolume; set => Live.AudioVolume = value; }
-        public int AudioVolumePercent => Live.AudioVolumePercent;
-        public double AudioPositionSeconds { get => Live.AudioPositionSeconds; set => Live.AudioPositionSeconds = value; }
-        public double AudioDurationSeconds => Live.AudioDurationSeconds;
-        public string AudioTimeFormatted => Live.AudioTimeFormatted;
-        public bool IsAnswerTimerRunning => Live.IsAnswerTimerRunning;
-        public string AnswerTimerToggleLabel => Live.AnswerTimerToggleLabel;
-        public bool IsAudioCountdownActive => Live.IsAudioCountdownActive;
-        public string CountdownStatusText => Live.CountdownStatusText;
-        public bool IsRollingStartingTeam => Live.IsRollingStartingTeam;
-        public string StartingTeamStatusText => Live.StartingTeamStatusText;
         public bool IsOneShotReplayBlocked => Live.IsOneShotReplayBlocked;
         public bool EnableAnswerSteal { get => Live.EnableAnswerSteal; set => Live.EnableAnswerSteal = value; }
         public bool StealHalfPoints { get => Live.StealHalfPoints; set => Live.StealHalfPoints = value; }
         public bool EnableGlobalBuzzer { get => Live.EnableGlobalBuzzer; set => Live.EnableGlobalBuzzer = value; }
-        public bool PauseAudioOnBuzz { get => Live.PauseAudioOnBuzz; set => Live.PauseAudioOnBuzz = value; }
         public bool EnableKeyboardBuzzer { get => Live.EnableKeyboardBuzzer; set => Live.EnableKeyboardBuzzer = value; }
         public bool ShowTeamBuzzerKeyBadges => Live.ShowTeamBuzzerKeyBadges;
-        public bool IsBuzzerActiveForCurrentQuestion => Live.IsBuzzerActiveForCurrentQuestion;
         public bool IsStealRoundActive => Live.IsStealRoundActive;
         public bool IsBuzzerArmed => Live.IsBuzzerArmed;
         public bool HasBuzzerWinner => Live.HasBuzzerWinner;
         public BuzzerEntry? ActiveBuzzerWinner => Live.ActiveBuzzerWinner;
-        public string BuzzerDockHeadline => Live.BuzzerDockHeadline;
-        public string BuzzerWinnerSummary => Live.BuzzerWinnerSummary;
-        public string BuzzerArmToggleLabel => Live.BuzzerArmToggleLabel;
         public bool ShowStealOrBuzzerPanel => Live.ShowStealOrBuzzerPanel;
         public bool ShowLiveMultipleChoicePanel => Live.ShowLiveMultipleChoicePanel;
         public int SelectedMultipleChoiceIndex => Live.SelectedMultipleChoiceIndex;
-        public bool HasSelectedMultipleChoice => Live.HasSelectedMultipleChoice;
         public string SelectedMcHostHint => Live.SelectedMcHostHint;
-        public bool IsSelectedMcCorrect => Live.IsSelectedMcCorrect;
-        public bool CanEvaluatePrimaryAnswer => Live.CanEvaluatePrimaryAnswer;
-        public bool CanEvaluateWrongAnswer => Live.CanEvaluateWrongAnswer;
-        public string AnswerCorrectButtonLabel => Live.AnswerCorrectButtonLabel;
-        public string AnswerWrongButtonLabel => Live.AnswerWrongButtonLabel;
 
-        // Updater, BuzzerHub & Toasts
+        // Updater, BuzzerHub & Toasts (nur Test-Kompatibilität – XAML bindet direkt an Updater.*/BuzzerHub.*/Toasts.*)
         public string AppVersionText => Updater.AppVersionText;
-        public bool CheckUpdatesOnStartup { get => Updater.CheckUpdatesOnStartup; set => Updater.CheckUpdatesOnStartup = value; }
-        public UpdateReleaseInfo? AvailableUpdate => Updater.AvailableUpdate;
         public bool HasAvailableUpdate => Updater.HasAvailableUpdate;
         public bool ShowUpdateBanner => Updater.ShowUpdateBanner;
         public string AvailableUpdateVersionLabel => Updater.AvailableUpdateVersionLabel;
-        public string AvailableUpdateTooltip => Updater.AvailableUpdateTooltip;
-        public bool IsCheckingForUpdates => Updater.IsCheckingForUpdates;
-        public bool IsDownloadingUpdate => Updater.IsDownloadingUpdate;
-        public double UpdateDownloadProgress => Updater.UpdateDownloadProgress;
-        public string UpdateDownloadButtonLabel => Updater.UpdateDownloadButtonLabel;
         public string CheckUpdatesMenuLabel => Updater.CheckUpdatesMenuLabel;
-        public bool ShowCloudflaredInstallHint => BuzzerHub.ShowCloudflaredInstallHint;
-        public bool IsDownloadingCloudflared => BuzzerHub.IsDownloadingCloudflared;
-        public string CloudflaredInstallButtonLabel => BuzzerHub.CloudflaredInstallButtonLabel;
         public bool IsBuzzerServerRunning => BuzzerHub.IsServerRunning;
-        public string BuzzerServerButtonLabel => BuzzerHub.ServerButtonLabel;
         public string BuzzerLanUrl => BuzzerHub.LanUrl;
-        public string BuzzerPublicUrl => BuzzerHub.PublicUrl;
-        public bool HasBuzzerPublicUrl => BuzzerHub.HasPublicUrl;
-        public string BuzzerActiveJoinUrl => BuzzerHub.ActiveJoinUrl;
-        public bool HasBuzzerJoinUrl => BuzzerHub.HasJoinUrl;
-        public string BuzzerTunnelStatus => BuzzerHub.TunnelStatus;
-        public bool IsBuzzerTunnelRunning => BuzzerHub.IsTunnelRunning;
-        public bool IsTunnelStarting => BuzzerHub.IsTunnelStarting;
-        public string BuzzerTunnelButtonLabel => BuzzerHub.TunnelButtonLabel;
-        public BitmapImage? BuzzerQrBitmap => BuzzerHub.QrBitmap;
         public int ConnectedBuzzerPlayersCount => BuzzerHub.ConnectedPlayersCount;
-        public string ConnectedBuzzerPlayersBadge => BuzzerHub.ConnectedPlayersBadge;
-        public bool ShowBuzzerQrOnStream { get => BuzzerHub.ShowQrOnStream; set => BuzzerHub.ShowQrOnStream = value; }
         public ToastNotification? ActiveToast => Toasts.ActiveToast;
         public bool HasActiveToast => Toasts.HasActiveToast;
 
-        // ===== COMMANDS (SHELL + WEITERLEITUNG AN SUB-VMS) =====
+        // ===== SHELL-COMMANDS (+ MINIMALE TEST-KOMPATIBILITÄT) =====
         public ICommand SelectStageCommand { get; }
         public ICommand OpenDrawerCommand { get; }
         public ICommand CloseDrawersCommand { get; }
         public ICommand SetEditorModeCommand { get; }
         public ICommand TileClickCommand { get; }
         public ICommand UndoCommand { get; }
-        public ICommand DismissToastCommand { get; }
-        public ICommand InvokeToastActionCommand { get; }
         public ICommand ShowAboutDialogCommand { get; }
-        public ICommand CheckForUpdatesCommand { get; }
-        public ICommand InstallAvailableUpdateCommand { get; }
-        public ICommand DismissUpdateBannerCommand { get; }
-        public ICommand SkipAvailableUpdateCommand { get; }
-        public ICommand OpenReleasesPageCommand { get; }
-        public ICommand ToggleBuzzerServerCommand { get; }
-        public ICommand ToggleBuzzerTunnelCommand { get; }
-        public ICommand CopyBuzzerUrlCommand { get; }
-        public ICommand DownloadCloudflaredCommand { get; }
         public ICommand OpenCommandPaletteCommand { get; }
         public ICommand ExecuteCommandPaletteItemCommand { get; }
         public ICommand ToggleLanguageCommand { get; }
 
-        public ICommand SaveQuizCommand => FileIo.SaveQuizCommand;
-        public ICommand SaveQuizAsCommand => FileIo.SaveQuizAsCommand;
-        public ICommand LoadQuizCommand => FileIo.LoadQuizCommand;
-        public ICommand OpenRecentQuizCommand => FileIo.OpenRecentQuizCommand;
-        public ICommand ExportZipCommand => FileIo.ExportZipCommand;
-        public ICommand CancelExportArchiveCommand => FileIo.CancelExportArchiveCommand;
-        public ICommand ImportZipCommand => FileIo.ImportZipCommand;
-        public ICommand ExportCsvCommand => FileIo.ExportCsvCommand;
-        public ICommand ImportCsvCommand => FileIo.ImportCsvCommand;
-        public ICommand NewQuizCommand => FileIo.NewQuizCommand;
-        public ICommand LoadDemoQuizCommand => FileIo.LoadDemoQuizCommand;
-        public ICommand ExportThemePackageCommand => FileIo.ExportThemePackageCommand;
-        public ICommand ImportThemePackageCommand => FileIo.ImportThemePackageCommand;
-        public ICommand OpenSavegamesFolderCommand => FileIo.OpenSavegamesFolderCommand;
-        public ICommand ExportDiagnosticBundleCommand => FileIo.ExportDiagnosticBundleCommand;
-        public ICommand ToggleFileAssociationsCommand => FileIo.ToggleFileAssociationsCommand;
-
-        public ICommand SelectFormatCommand => BoardEditor.SelectFormatCommand;
+        public ICommand InvokeToastActionCommand => Toasts.InvokeActionCommand;
+        public ICommand DismissUpdateBannerCommand => Updater.DismissBannerCommand;
         public ICommand ToggleTileInspectorCommand => BoardEditor.ToggleTileInspectorCommand;
         public ICommand SelectInspectorTabCommand => BoardEditor.SelectInspectorTabCommand;
-        public ICommand SelectPreviousTileCommand => BoardEditor.SelectPreviousTileCommand;
-        public ICommand SelectNextTileCommand => BoardEditor.SelectNextTileCommand;
-        public ICommand JumpToNextIncompleteTileCommand => BoardEditor.JumpToNextIncompleteTileCommand;
         public ICommand CopyTileCommand => BoardEditor.CopyTileCommand;
         public ICommand PasteTileCommand => BoardEditor.PasteTileCommand;
         public ICommand DuplicateTileCommand => BoardEditor.DuplicateTileCommand;
-        public ICommand ToggleTileSpecialCommand => BoardEditor.ToggleTileSpecialCommand;
-        public ICommand ClearSpecificTileCommand => BoardEditor.ClearSpecificTileCommand;
         public ICommand ClearSelectedTileCommand => BoardEditor.ClearSelectedTileCommand;
-        public ICommand TrimSpecificTileCommand => BoardEditor.TrimSpecificTileCommand;
-        public ICommand AutoGainSelectedTileAudioCommand => BoardEditor.AutoGainSelectedTileAudioCommand;
-        public ICommand BrowseQuestionImageCommand => BoardEditor.BrowseQuestionImageCommand;
-        public ICommand ClearQuestionImageCommand => BoardEditor.ClearQuestionImageCommand;
-        public ICommand ResetImageAdjustmentsCommand => BoardEditor.ResetImageAdjustmentsCommand;
-        public ICommand BrowseRevealImageCommand => BoardEditor.BrowseRevealImageCommand;
-        public ICommand ClearRevealImageCommand => BoardEditor.ClearRevealImageCommand;
-        public ICommand BrowseAudioForSelectedTileCommand => BoardEditor.BrowseAudioForSelectedTileCommand;
-        public ICommand ClearQuestionMediaCommand => BoardEditor.ClearQuestionMediaCommand;
-        public ICommand PreviewSelectedTileAudioCommand => BoardEditor.PreviewSelectedTileAudioCommand;
-        public ICommand TrimSelectedTileMediaCommand => BoardEditor.TrimSelectedTileMediaCommand;
-        public ICommand BrowseRevealVideoForSelectedTileCommand => BoardEditor.BrowseRevealVideoForSelectedTileCommand;
-        public ICommand ClearRevealMediaCommand => BoardEditor.ClearRevealMediaCommand;
         public ICommand CopyQuestionMediaToRevealCommand => BoardEditor.CopyQuestionMediaToRevealCommand;
-        public ICommand PreviewSelectedTileRevealAudioCommand => BoardEditor.PreviewSelectedTileRevealAudioCommand;
-        public ICommand TrimSelectedTileRevealVideoCommand => BoardEditor.TrimSelectedTileRevealVideoCommand;
-        public ICommand MoveCategoryLeftCommand => BoardEditor.MoveCategoryLeftCommand;
-        public ICommand MoveCategoryRightCommand => BoardEditor.MoveCategoryRightCommand;
-        public ICommand IncrementCategoryCountCommand => BoardEditor.IncrementCategoryCountCommand;
-        public ICommand DecrementCategoryCountCommand => BoardEditor.DecrementCategoryCountCommand;
-        public ICommand IncrementQuestionsPerCategoryCommand => BoardEditor.IncrementQuestionsPerCategoryCommand;
-        public ICommand DecrementQuestionsPerCategoryCommand => BoardEditor.DecrementQuestionsPerCategoryCommand;
-        public ICommand IncrementPointStepCommand => BoardEditor.IncrementPointStepCommand;
-        public ICommand DecrementPointStepCommand => BoardEditor.DecrementPointStepCommand;
-        public ICommand IncrementMinusValueCommand => BoardEditor.IncrementMinusValueCommand;
-        public ICommand DecrementMinusValueCommand => BoardEditor.DecrementMinusValueCommand;
-        public ICommand CycleCategoryColorCommand => BoardEditor.CycleCategoryColorCommand;
-        public ICommand AddTeamCommand => BoardEditor.AddTeamCommand;
-        public ICommand RemoveTeamCommand => BoardEditor.RemoveTeamCommand;
-        public ICommand CycleTeamColorCommand => BoardEditor.CycleTeamColorCommand;
         public ICommand RunQuizCheckCommand => BoardEditor.RunQuizCheckCommand;
         public ICommand JumpToQuizCheckIssueCommand => BoardEditor.JumpToQuizCheckIssueCommand;
         public ICommand RedoCommand => BoardEditor.RedoCommand;
-        public ICommand BrowseStreamLogoCommand => BoardEditor.BrowseStreamLogoCommand;
-        public ICommand ClearStreamLogoCommand => BoardEditor.ClearStreamLogoCommand;
-
-        public ICommand OpenStreamWindowCommand => Live.OpenStreamWindowCommand;
-        public ICommand ToggleStreamBorderlessCommand => Live.ToggleStreamBorderlessCommand;
-        public ICommand ToggleIntermissionCommand => Live.ToggleIntermissionCommand;
-        public ICommand RollStartingTeamCommand => Live.RollStartingTeamCommand;
-        public ICommand ToggleAudioTestCommand => Live.ToggleAudioTestCommand;
         public ICommand StartGameCommand => Live.StartGameCommand;
-        public ICommand StartGameIgnoringIssuesCommand => Live.StartGameIgnoringIssuesCommand;
         public ICommand BackToSetupCommand => Live.BackToSetupCommand;
         public ICommand ToggleTilePlayedStateCommand => Live.ToggleTilePlayedStateCommand;
         public ICommand AnswerCorrectCommand => Live.AnswerCorrectCommand;
         public ICommand AnswerWrongCommand => Live.AnswerWrongCommand;
         public ICommand SelectMultipleChoiceOptionCommand => Live.SelectMultipleChoiceOptionCommand;
-        public ICommand AwardTeamDirectlyCommand => Live.AwardTeamDirectlyCommand;
         public ICommand RevealWithoutWinnerCommand => Live.RevealWithoutWinnerCommand;
-        public ICommand ToggleBuzzerArmCommand => Live.ToggleBuzzerArmCommand;
         public ICommand ResetBuzzerCommand => Live.ResetBuzzerCommand;
-        public ICommand CancelQuestionCommand => Live.CancelQuestionCommand;
         public ICommand ReturnToBoardCommand => Live.ReturnToBoardCommand;
-        public ICommand ActivateTeamCommand => Live.ActivateTeamCommand;
-        public ICommand AddStepPointsCommand => Live.AddStepPointsCommand;
-        public ICommand SubtractStepPointsCommand => Live.SubtractStepPointsCommand;
-        public ICommand PlayPauseAudioCommand => Live.PlayPauseAudioCommand;
-        public ICommand ReplayAudioCommand => Live.ReplayAudioCommand;
-        public ICommand StopAudioCommand => Live.StopAudioCommand;
-        public ICommand ForceUnlockOneShotCommand => Live.ForceUnlockOneShotCommand;
-        public ICommand ToggleAnswerTimerCommand => Live.ToggleAnswerTimerCommand;
-        public ICommand ResetAnswerTimerCommand => Live.ResetAnswerTimerCommand;
-        public ICommand LiveReduceImageBlurCommand => Live.LiveReduceImageBlurCommand;
-        public ICommand LiveZoomOutImageCommand => Live.LiveZoomOutImageCommand;
 
         public MainHostViewModel() : this(null, null, null, null, null, null, null) { }
 
@@ -520,25 +353,14 @@ namespace QuizEngine.ViewModels
             BoardEditor.SelectedTile = Package.AllTiles.FirstOrDefault();
             Live.InitializePreviewEngine();
 
-            // Shell-Commands
+            // Shell-Commands (M5: Sub-VM-Commands leben direkt auf FileIo / BoardEditor / Live / Updater / BuzzerHub / Toasts!)
             SelectStageCommand = new RelayCommand(p => { if (p != null && int.TryParse(p.ToString(), out int stage)) { ActiveOverlayDrawer = StudioOverlayDrawer.None; ActiveStage = stage; } });
             OpenDrawerCommand = new RelayCommand(p => { if (p != null && Enum.TryParse<StudioOverlayDrawer>(p.ToString(), true, out var d)) ActiveOverlayDrawer = ActiveOverlayDrawer == d ? StudioOverlayDrawer.None : d; });
             CloseDrawersCommand = new RelayCommand(_ => ActiveOverlayDrawer = StudioOverlayDrawer.None);
             SetEditorModeCommand = new RelayCommand(p => { if (p != null && bool.TryParse(p.ToString(), out bool ed)) { IsEditorMode = ed; if (!ed) ActiveOverlayDrawer = StudioOverlayDrawer.None; } });
             TileClickCommand = new RelayCommand(p => HandleTileClick(p as QuestionTile));
             UndoCommand = new RelayCommand(_ => Undo(), _ => CanUndo);
-            DismissToastCommand = new RelayCommand(_ => DismissToast());
-            InvokeToastActionCommand = new RelayCommand(_ => InvokeToastAction(), _ => ActiveToast?.HasAction == true);
             ShowAboutDialogCommand = new RelayCommand(_ => { ActiveOverlayDrawer = StudioOverlayDrawer.None; ShowAboutDialog(); });
-            CheckForUpdatesCommand = new RelayCommand(_ => _ = Updater.CheckForUpdatesAsync(userInitiated: true), _ => !IsCheckingForUpdates && !IsDownloadingUpdate);
-            InstallAvailableUpdateCommand = new RelayCommand(_ => _ = Updater.InstallAvailableUpdateAsync(), _ => HasAvailableUpdate && !IsDownloadingUpdate);
-            DismissUpdateBannerCommand = new RelayCommand(_ => Updater.DismissBanner());
-            SkipAvailableUpdateCommand = new RelayCommand(_ => Updater.SkipAvailableUpdate());
-            OpenReleasesPageCommand = new RelayCommand(_ => Updater.OpenReleasesPage());
-            ToggleBuzzerServerCommand = new RelayCommand(_ => BuzzerHub.ToggleServer());
-            ToggleBuzzerTunnelCommand = new RelayCommand(_ => _ = BuzzerHub.ToggleTunnelAsync(), _ => IsBuzzerServerRunning && !IsTunnelStarting);
-            CopyBuzzerUrlCommand = new RelayCommand(_ => BuzzerHub.CopyUrl(), _ => HasBuzzerJoinUrl);
-            DownloadCloudflaredCommand = new RelayCommand(_ => _ = BuzzerHub.DownloadCloudflaredAsync(), _ => !IsDownloadingCloudflared && ShowCloudflaredInstallHint);
             OpenCommandPaletteCommand = new RelayCommand(_ => OpenCommandPalette());
             ExecuteCommandPaletteItemCommand = new RelayCommand(p => CommandPalette.ExecuteItem(p as CommandPaletteItem));
             ToggleLanguageCommand = new RelayCommand(_ => ToggleLanguage());
@@ -568,23 +390,8 @@ namespace QuizEngine.ViewModels
                 string? mapped = e.PropertyName switch
                 {
                     nameof(BuzzerHubViewModel.IsServerRunning) => nameof(IsBuzzerServerRunning),
-                    nameof(BuzzerHubViewModel.ServerButtonLabel) => nameof(BuzzerServerButtonLabel),
                     nameof(BuzzerHubViewModel.LanUrl) => nameof(BuzzerLanUrl),
-                    nameof(BuzzerHubViewModel.PublicUrl) => nameof(BuzzerPublicUrl),
-                    nameof(BuzzerHubViewModel.HasPublicUrl) => nameof(HasBuzzerPublicUrl),
-                    nameof(BuzzerHubViewModel.ActiveJoinUrl) => nameof(BuzzerActiveJoinUrl),
-                    nameof(BuzzerHubViewModel.HasJoinUrl) => nameof(HasBuzzerJoinUrl),
-                    nameof(BuzzerHubViewModel.TunnelStatus) => nameof(BuzzerTunnelStatus),
-                    nameof(BuzzerHubViewModel.IsTunnelRunning) => nameof(IsBuzzerTunnelRunning),
-                    nameof(BuzzerHubViewModel.IsTunnelStarting) => nameof(IsTunnelStarting),
-                    nameof(BuzzerHubViewModel.TunnelButtonLabel) => nameof(BuzzerTunnelButtonLabel),
-                    nameof(BuzzerHubViewModel.QrBitmap) => nameof(BuzzerQrBitmap),
                     nameof(BuzzerHubViewModel.ConnectedPlayersCount) => nameof(ConnectedBuzzerPlayersCount),
-                    nameof(BuzzerHubViewModel.ConnectedPlayersBadge) => nameof(ConnectedBuzzerPlayersBadge),
-                    nameof(BuzzerHubViewModel.ShowQrOnStream) => nameof(ShowBuzzerQrOnStream),
-                    nameof(BuzzerHubViewModel.ShowCloudflaredInstallHint) => nameof(ShowCloudflaredInstallHint),
-                    nameof(BuzzerHubViewModel.IsDownloadingCloudflared) => nameof(IsDownloadingCloudflared),
-                    nameof(BuzzerHubViewModel.CloudflaredInstallButtonLabel) => nameof(CloudflaredInstallButtonLabel),
                     _ => null
                 };
                 if (mapped != null) OnPropertyChanged(mapped);
@@ -670,7 +477,7 @@ namespace QuizEngine.ViewModels
         {
             if (tile == null) return;
             BoardEditor.SelectedTile = tile;
-            if (IsEditorMode || IsSetupPhase)
+            if (IsEditorMode || Live.IsSetupPhase)
             {
                 if (IsEditorMode) BoardEditor.IsTileInspectorOpen = true;
                 StatusMessage = $"Kachel ausgewählt ({tile.Points} Punkte) – bereit zur Bearbeitung.";

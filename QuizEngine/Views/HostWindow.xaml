@@ -122,7 +122,7 @@
                                     Style="{StaticResource DrawerTriggerPill}" Padding="10,7" FontSize="11.5" Margin="0,0,7,0"
                                     AutomationProperties.Name="Befehlspalette öffnen"
                                     ToolTip="{loc:Loc Header.CmdPaletteTip}" />
-                            <Button Content="{Binding StreamButtonLabel}" Command="{Binding OpenStreamWindowCommand}"
+                            <Button Content="{Binding Live.StreamButtonLabel}" Command="{Binding Live.OpenStreamWindowCommand}"
                                     Style="{StaticResource StreamLaunchButton}" Padding="13,7" FontSize="12.5" Margin="0,0,8,0"
                                     AutomationProperties.Name="Stream-Fenster öffnen"
                                     ToolTip="{loc:Loc Header.StreamTip}" />
@@ -130,7 +130,7 @@
                                     Style="{StaticResource DrawerTriggerPill}" Padding="10,7" Margin="0,0,4,0"
                                     AutomationProperties.Name="Rückgängig"
                                     ToolTip="{Binding UndoTooltip}" />
-                            <Button Content="↪" Command="{Binding RedoCommand}"
+                            <Button Content="↪" Command="{Binding BoardEditor.RedoCommand}"
                                     Style="{StaticResource DrawerTriggerPill}" Padding="10,7" Margin="0,0,6,0"
                                     AutomationProperties.Name="Wiederholen"
                                     ToolTip="{Binding RedoTooltip}" />
@@ -181,8 +181,8 @@
 
                 <!-- Optionales, jederzeit schließbares Update-Banner (nur sichtbar wenn neue Version verfügbar & nicht übersprungen) -->
                 <Border Margin="0,8,0,0" CornerRadius="11" Padding="13,7" BorderThickness="1.2"
-                        BorderBrush="{StaticResource Brush.SuccessEmerald}" ToolTip="{Binding AvailableUpdateTooltip}"
-                        Visibility="{Binding ShowUpdateBanner, Converter={StaticResource BoolToVis}}">
+                        BorderBrush="{StaticResource Brush.SuccessEmerald}" ToolTip="{Binding Updater.AvailableUpdateTooltip}"
+                        Visibility="{Binding Updater.ShowUpdateBanner, Converter={StaticResource BoolToVis}}">
                     <Border.Background>
                         <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
                             <Binding Path="Design.CardSurfaceHex" />
@@ -191,25 +191,25 @@
                     </Border.Background>
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="{Binding UpdateDownloadButtonLabel}" Command="{Binding InstallAvailableUpdateCommand}"
+                            <Button Content="{Binding Updater.UpdateDownloadButtonLabel}" Command="{Binding Updater.InstallAvailableUpdateCommand}"
                                     Style="{StaticResource SuccessButton}" Padding="11,5" FontSize="11.5" Margin="0,0,6,0" />
-                            <Button Content="{loc:Loc Header.UpdateInfos}" Command="{Binding OpenReleasesPageCommand}"
+                            <Button Content="{loc:Loc Header.UpdateInfos}" Command="{Binding Updater.OpenReleasesPageCommand}"
                                     Style="{StaticResource MiniActionButton}" Padding="9,5" FontSize="11" Margin="0,0,6,0"
                                     ToolTip="GitHub Releases" />
-                            <Button Content="{loc:Loc Header.UpdateSkip}" Command="{Binding SkipAvailableUpdateCommand}"
+                            <Button Content="{loc:Loc Header.UpdateSkip}" Command="{Binding Updater.SkipAvailableUpdateCommand}"
                                     Style="{StaticResource MiniActionButton}" Padding="8,5" FontSize="11" Margin="0,0,4,0" />
-                            <Button Content="✕" Command="{Binding DismissUpdateBannerCommand}"
+                            <Button Content="✕" Command="{Binding Updater.DismissBannerCommand}"
                                     Style="{StaticResource GhostIconButton}" Padding="6,4" FontSize="12" />
                         </StackPanel>
 
                         <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding AvailableUpdateVersionLabel}" FontSize="12.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.SuccessLight}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Updater.AvailableUpdateVersionLabel}" FontSize="12.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.SuccessLight}" VerticalAlignment="Center" />
                                 <TextBlock Text="{loc:Loc Header.UpdateHint}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="4,0,0,0" />
                             </StackPanel>
-                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateDownloadProgress, Mode=OneWay}" Height="5" Margin="0,5,0,0"
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Updater.UpdateDownloadProgress, Mode=OneWay}" Height="5" Margin="0,5,0,0"
                                          Foreground="{StaticResource Brush.SuccessEmerald}" Background="#162136" BorderThickness="0"
-                                         Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}" />
+                                         Visibility="{Binding Updater.IsDownloadingUpdate, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -217,7 +217,7 @@
                 <!-- Nicht-blockierender Fortschritts-Streifen für asynchronen .qez-Export inkl. Abbruch-Button (K1) -->
                 <Border Margin="0,8,0,0" CornerRadius="11" Padding="13,7" BorderThickness="1.2"
                         BorderBrush="{StaticResource Brush.Accent}"
-                        Visibility="{Binding IsExportingArchive, Converter={StaticResource BoolToVis}}">
+                        Visibility="{Binding FileIo.IsExportingArchive, Converter={StaticResource BoolToVis}}">
                     <Border.Background>
                         <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
                             <Binding Path="Design.CardSurfaceHex" />
@@ -225,11 +225,11 @@
                         </MultiBinding>
                     </Border.Background>
                     <DockPanel>
-                        <Button DockPanel.Dock="Right" Content="{loc:Loc Header.CancelExport}" Command="{Binding CancelExportArchiveCommand}"
+                        <Button DockPanel.Dock="Right" Content="{loc:Loc Header.CancelExport}" Command="{Binding FileIo.CancelExportArchiveCommand}"
                                 Style="{StaticResource MiniActionButton}" Padding="10,5" FontSize="11" Margin="12,0,0,0" />
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding ExportArchiveStatusLabel}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Brush.AccentLight}" />
-                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding ExportArchiveProgress, Mode=OneWay}" Height="5" Margin="0,5,0,0"
+                            <TextBlock Text="{Binding FileIo.ExportArchiveStatusLabel}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Brush.AccentLight}" />
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding FileIo.ExportArchiveProgress, Mode=OneWay}" Height="5" Margin="0,5,0,0"
                                          Foreground="{StaticResource Brush.Accent}" Background="#162136" BorderThickness="0" />
                         </StackPanel>
                     </DockPanel>
@@ -256,7 +256,7 @@
                     </MultiBinding>
                 </Border.BorderBrush>
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding ShortcutFooterText}"
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding BoardEditor.ShortcutFooterText}"
                                FontSize="10.5" Foreground="#8B9BB8" VerticalAlignment="Center" Margin="16,0,0,0" />
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Ellipse Width="7" Height="7" Fill="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToBrush}}" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -323,43 +323,43 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,14">
                         <StackPanel>
                             <TextBlock Text="{loc:Loc Drawer.File.SecProject}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,7" />
-                            <Button Command="{Binding NewQuizCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                            <Button Command="{Binding FileIo.NewQuizCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <DockPanel>
                                     <TextBlock Text="{loc:Loc Menu.NewQuiz}" FontWeight="SemiBold" />
                                 </DockPanel>
                             </Button>
-                            <Button Command="{Binding LoadQuizCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                            <Button Command="{Binding FileIo.LoadQuizCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <DockPanel>
                                     <TextBlock Text="{loc:Loc Menu.OpenQuiz}" FontWeight="SemiBold" />
                                 </DockPanel>
                             </Button>
-                            <Button Command="{Binding SaveQuizCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#2A4A73">
+                            <Button Command="{Binding FileIo.SaveQuizCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#2A4A73">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Text="{loc:Loc Key.CtrlS}" FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
                                     <TextBlock Text="{loc:Loc Menu.SaveFast}" FontWeight="Bold" Foreground="{StaticResource Brush.AccentLight}" />
                                 </DockPanel>
                             </Button>
-                            <Button Command="{Binding SaveQuizAsCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                            <Button Command="{Binding FileIo.SaveQuizAsCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Right" Text="{loc:Loc Key.CtrlShiftS}" FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
                                     <TextBlock Text="{loc:Loc Menu.SaveAs}" FontWeight="SemiBold" />
                                 </DockPanel>
                             </Button>
-                            <Button Command="{Binding OpenSavegamesFolderCommand}" Style="{StaticResource DrawerMenuItemButton}"
-                                    ToolTip="{Binding SavegamesFolderPath}">
+                            <Button Command="{Binding FileIo.OpenSavegamesFolderCommand}" Style="{StaticResource DrawerMenuItemButton}"
+                                    ToolTip="{Binding FileIo.SavegamesFolderPath}">
                                 <DockPanel>
                                     <TextBlock Text="{loc:Loc Menu.OpenSavegames}" FontWeight="SemiBold" Foreground="#BAE6FD" />
                                 </DockPanel>
                             </Button>
 
                             <TextBlock Text="{loc:Loc Drawer.File.SecQuality}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,14,0,7" />
-                            <Button Command="{Binding RunQuizCheckCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1E513F">
+                            <Button Command="{Binding BoardEditor.RunQuizCheckCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1E513F">
                                 <TextBlock Text="{loc:Loc Menu.QuizCheck}" FontWeight="Bold" Foreground="{StaticResource Brush.SuccessLight}" />
                             </Button>
-                            <Button Command="{Binding ExportZipCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                            <Button Command="{Binding FileIo.ExportZipCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.ExportQez}" FontWeight="SemiBold" />
                             </Button>
-                            <Button Command="{Binding ImportZipCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                            <Button Command="{Binding FileIo.ImportZipCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.ImportQez}" FontWeight="SemiBold" />
                             </Button>
 
@@ -370,10 +370,10 @@
                             <Button Command="{Binding FileIo.ExportXlsxCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.ExportXlsx}" FontWeight="SemiBold" />
                             </Button>
-                            <Button Command="{Binding ImportCsvCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                            <Button Command="{Binding FileIo.ImportCsvCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.ImportCsv}" FontWeight="SemiBold" />
                             </Button>
-                            <Button Command="{Binding ExportCsvCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                            <Button Command="{Binding FileIo.ExportCsvCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.ExportCsv}" FontWeight="SemiBold" />
                             </Button>
                             <Button Command="{Binding FileIo.ExportJsonSchemaCommand}" Style="{StaticResource DrawerMenuItemButton}">
@@ -381,26 +381,26 @@
                             </Button>
 
                             <TextBlock Text="{loc:Loc Drawer.File.SecDemos}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,14,0,7" />
-                            <Button Command="{Binding LoadDemoQuizCommand}" CommandParameter="ClassicTriviaShow" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1D4ED8">
+                            <Button Command="{Binding FileIo.LoadDemoQuizCommand}" CommandParameter="ClassicTriviaShow" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1D4ED8">
                                 <TextBlock Text="{loc:Loc Menu.DemoClassic}" FontWeight="SemiBold" Foreground="{StaticResource Brush.AccentSoft}" />
                             </Button>
-                            <Button Command="{Binding LoadDemoQuizCommand}" CommandParameter="MixedStudioShow" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#6D28D9">
+                            <Button Command="{Binding FileIo.LoadDemoQuizCommand}" CommandParameter="MixedStudioShow" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#6D28D9">
                                 <TextBlock Text="{loc:Loc Menu.DemoMixed}" FontWeight="SemiBold" Foreground="#DDD6FE" />
                             </Button>
-                            <Button Command="{Binding ExportThemePackageCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                            <Button Command="{Binding FileIo.ExportThemePackageCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.ExportTheme}" FontWeight="SemiBold" />
                             </Button>
-                            <Button Command="{Binding ImportThemePackageCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                            <Button Command="{Binding FileIo.ImportThemePackageCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.ImportTheme}" FontWeight="SemiBold" />
                             </Button>
 
                             <!-- Zuletzt geöffnete Quizze -->
-                            <StackPanel Margin="0,14,0,0" Visibility="{Binding HasRecentQuizzes, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Margin="0,14,0,0" Visibility="{Binding FileIo.HasRecentQuizzes, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="{loc:Loc Drawer.File.SecRecent}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,0,0,7" />
-                                <ItemsControl ItemsSource="{Binding RecentQuizFiles}">
+                                <ItemsControl ItemsSource="{Binding FileIo.RecentQuizFiles}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Button Command="{Binding DataContext.OpenRecentQuizCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            <Button Command="{Binding DataContext.FileIo.OpenRecentQuizCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}" ToolTip="{Binding}"
                                                     Style="{StaticResource DrawerMenuItemButton}" Padding="10,7">
                                                 <StackPanel Orientation="Horizontal">
@@ -415,19 +415,19 @@
                             </StackPanel>
 
                             <TextBlock Text="{loc:Loc Drawer.File.SecSystem}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,16,0,7" />
-                            <Button Command="{Binding CheckForUpdatesCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1E513F">
+                            <Button Command="{Binding Updater.CheckForUpdatesCommand}" Style="{StaticResource DrawerMenuItemButton}" BorderBrush="#1E513F">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AppVersionText}" FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding CheckUpdatesMenuLabel}" FontWeight="Bold" Foreground="{StaticResource Brush.SuccessLight}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Updater.AppVersionText}" FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Updater.CheckUpdatesMenuLabel}" FontWeight="Bold" Foreground="{StaticResource Brush.SuccessLight}" />
                                 </DockPanel>
                             </Button>
                             <CheckBox Content="{loc:Loc Menu.AutoCheckUpdates}"
-                                      IsChecked="{Binding CheckUpdatesOnStartup}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}"
+                                      IsChecked="{Binding Updater.CheckUpdatesOnStartup}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}"
                                       Margin="4,2,0,10" />
-                            <Button Command="{Binding ToggleFileAssociationsCommand}" Style="{StaticResource DrawerMenuItemButton}">
-                                <TextBlock Text="{Binding FileAssociationButtonLabel}" FontWeight="SemiBold" Foreground="#C4B5FD" />
+                            <Button Command="{Binding FileIo.ToggleFileAssociationsCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                                <TextBlock Text="{Binding FileIo.FileAssociationButtonLabel}" FontWeight="SemiBold" Foreground="#C4B5FD" />
                             </Button>
-                            <Button Command="{Binding ExportDiagnosticBundleCommand}" Style="{StaticResource DrawerMenuItemButton}">
+                            <Button Command="{Binding FileIo.ExportDiagnosticBundleCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <TextBlock Text="{loc:Loc Menu.DiagBundle}" FontWeight="SemiBold" Foreground="{StaticResource Brush.AccentSoft}" />
                             </Button>
                             <Button Command="{Binding ToggleLanguageCommand}" Style="{StaticResource DrawerMenuItemButton}">
@@ -467,7 +467,7 @@
                             </Button>
                             <Button Command="{Binding ShowAboutDialogCommand}" Style="{StaticResource DrawerMenuItemButton}">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding AppVersionText}" FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Updater.AppVersionText}" FontSize="10.5" Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" />
                                     <TextBlock Text="{loc:Loc Menu.About}" FontWeight="SemiBold" />
                                 </DockPanel>
                             </Button>
@@ -534,7 +534,7 @@
                                             <Border Width="3.5" Height="15" CornerRadius="2" Background="#818CF8" Margin="0,0,8,0" />
                                             <TextBlock Text="{loc:Loc Drawer.Board.Dimensions}" FontWeight="Bold" FontSize="13.5" Foreground="{StaticResource Brush.TextPrimary}" />
                                         </StackPanel>
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding TotalQuestionsInfo}"
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding BoardEditor.TotalQuestionsInfo}"
                                                    FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
                                     </DockPanel>
 
@@ -542,43 +542,43 @@
                                         <StackPanel Margin="0,0,8,8">
                                             <TextBlock Text="{loc:Loc Drawer.Board.Categories}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Left" Content="▼" Command="{Binding DecrementCategoryCountCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
-                                                <Button DockPanel.Dock="Right" Content="▲" Command="{Binding IncrementCategoryCountCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
-                                                <TextBox Text="{Binding CategoryCount, UpdateSourceTrigger=PropertyChanged}" TextAlignment="Center" FontWeight="Bold" Padding="4,5" />
+                                                <Button DockPanel.Dock="Left" Content="▼" Command="{Binding BoardEditor.DecrementCategoryCountCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
+                                                <Button DockPanel.Dock="Right" Content="▲" Command="{Binding BoardEditor.IncrementCategoryCountCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
+                                                <TextBox Text="{Binding BoardEditor.CategoryCount, UpdateSourceTrigger=PropertyChanged}" TextAlignment="Center" FontWeight="Bold" Padding="4,5" />
                                             </DockPanel>
                                         </StackPanel>
 
                                         <StackPanel Margin="8,0,0,8">
                                             <TextBlock Text="{loc:Loc Drawer.Board.QuestionsPerCat}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Left" Content="▼" Command="{Binding DecrementQuestionsPerCategoryCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
-                                                <Button DockPanel.Dock="Right" Content="▲" Command="{Binding IncrementQuestionsPerCategoryCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
-                                                <TextBox Text="{Binding QuestionsPerCategory, UpdateSourceTrigger=PropertyChanged}" TextAlignment="Center" FontWeight="Bold" Padding="4,5" />
+                                                <Button DockPanel.Dock="Left" Content="▼" Command="{Binding BoardEditor.DecrementQuestionsPerCategoryCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
+                                                <Button DockPanel.Dock="Right" Content="▲" Command="{Binding BoardEditor.IncrementQuestionsPerCategoryCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
+                                                <TextBox Text="{Binding BoardEditor.QuestionsPerCategory, UpdateSourceTrigger=PropertyChanged}" TextAlignment="Center" FontWeight="Bold" Padding="4,5" />
                                             </DockPanel>
                                         </StackPanel>
 
                                         <StackPanel Margin="0,0,8,0">
                                             <TextBlock Text="{loc:Loc Drawer.Board.PointStep}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Left" Content="▼" Command="{Binding DecrementPointStepCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
-                                                <Button DockPanel.Dock="Right" Content="▲" Command="{Binding IncrementPointStepCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
-                                                <TextBox Text="{Binding PointStep, UpdateSourceTrigger=PropertyChanged}" TextAlignment="Center" FontWeight="Bold" Padding="4,5" />
+                                                <Button DockPanel.Dock="Left" Content="▼" Command="{Binding BoardEditor.DecrementPointStepCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
+                                                <Button DockPanel.Dock="Right" Content="▲" Command="{Binding BoardEditor.IncrementPointStepCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
+                                                <TextBox Text="{Binding BoardEditor.PointStep, UpdateSourceTrigger=PropertyChanged}" TextAlignment="Center" FontWeight="Bold" Padding="4,5" />
                                             </DockPanel>
                                         </StackPanel>
 
                                         <StackPanel Margin="8,0,0,0">
                                             <TextBlock Text="{loc:Loc Drawer.Board.MinusVal}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.DangerLight}" Margin="0,0,0,4" />
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Left" Content="▼" Command="{Binding DecrementMinusValueCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
-                                                <Button DockPanel.Dock="Right" Content="▲" Command="{Binding IncrementMinusValueCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
-                                                <TextBox Text="{Binding MinusValue, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasBonusCategory}"
+                                                <Button DockPanel.Dock="Left" Content="▼" Command="{Binding BoardEditor.DecrementMinusValueCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="0,0,4,0" />
+                                                <Button DockPanel.Dock="Right" Content="▲" Command="{Binding BoardEditor.IncrementMinusValueCommand}" Style="{StaticResource MiniActionButton}" Width="28" Padding="0,5" Margin="4,0,0,0" />
+                                                <TextBox Text="{Binding BoardEditor.MinusValue, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding BoardEditor.HasBonusCategory}"
                                                          BorderBrush="#9F1239" TextAlignment="Center" FontWeight="Bold" Foreground="#FECDD3" Padding="4,5" />
                                             </DockPanel>
                                         </StackPanel>
                                     </UniformGrid>
 
                                     <CheckBox Content="{loc:Loc Drawer.Board.BonusCheck}"
-                                              IsChecked="{Binding HasBonusCategory}" Foreground="{StaticResource Brush.DangerLight}" FontSize="11.5" />
+                                              IsChecked="{Binding BoardEditor.HasBonusCategory}" Foreground="{StaticResource Brush.DangerLight}" FontSize="11.5" />
                                 </StackPanel>
                             </Border>
 
@@ -590,7 +590,7 @@
                                             <Border Width="3.5" Height="15" CornerRadius="2" Background="#EC4899" Margin="0,0,8,0" />
                                             <TextBlock Text="{loc:Loc Drawer.Board.TeamsHeader}" FontWeight="Bold" FontSize="13.5" Foreground="{StaticResource Brush.TextPrimary}" VerticalAlignment="Center" />
                                         </StackPanel>
-                                        <Button DockPanel.Dock="Right" Content="{loc:Loc Drawer.Board.AddTeam}" Command="{Binding AddTeamCommand}"
+                                        <Button DockPanel.Dock="Right" Content="{loc:Loc Drawer.Board.AddTeam}" Command="{Binding BoardEditor.AddTeamCommand}"
                                                 Style="{StaticResource MiniActionButton}" Padding="10,4" />
                                     </DockPanel>
 
@@ -600,7 +600,7 @@
                                                 <DockPanel Margin="0,3.5">
                                                     <Button DockPanel.Dock="Left" Cursor="Hand" Margin="0,0,8,0" VerticalAlignment="Center"
                                                             ToolTip="{loc:Loc Host.TeamColor.Tip}"
-                                                            Command="{Binding DataContext.CycleTeamColorCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            Command="{Binding DataContext.BoardEditor.CycleTeamColorCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}">
                                                         <Button.Template>
                                                             <ControlTemplate TargetType="Button">
@@ -612,7 +612,7 @@
                                                     </Button>
 
                                                     <Button DockPanel.Dock="Right" Content="✕"
-                                                            Command="{Binding DataContext.RemoveTeamCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            Command="{Binding DataContext.BoardEditor.RemoveTeamCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                             CommandParameter="{Binding}"
                                                             Style="{StaticResource MiniActionButton}" Padding="8,4" Margin="6,0,0,0" />
 
@@ -700,18 +700,18 @@
                                 <StackPanel>
                                     <TextBlock Text="{loc:Loc Drawer.Audio.StreamCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" Margin="0,0,0,10" />
                                     <UniformGrid Columns="2" Margin="0,0,0,10">
-                                        <Button Content="{Binding StreamButtonLabel}" Command="{Binding OpenStreamWindowCommand}"
+                                        <Button Content="{Binding Live.StreamButtonLabel}" Command="{Binding Live.OpenStreamWindowCommand}"
                                                 Style="{StaticResource StreamLaunchButton}" Padding="10,8" Margin="0,0,4,0" />
-                                        <Button Content="{loc:Loc Drawer.Audio.Borderless}" Command="{Binding ToggleStreamBorderlessCommand}"
+                                        <Button Content="{loc:Loc Drawer.Audio.Borderless}" Command="{Binding Live.ToggleStreamBorderlessCommand}"
                                                 Style="{StaticResource CleanButton}" Padding="10,8" Margin="4,0,0,0" />
                                     </UniformGrid>
-                                    <CheckBox Content="{loc:Loc Drawer.Audio.AlwaysOnTop}" IsChecked="{Binding StreamWindowTopmost}" FontSize="12" Margin="0,0,0,10" />
+                                    <CheckBox Content="{loc:Loc Drawer.Audio.AlwaysOnTop}" IsChecked="{Binding Live.StreamWindowTopmost}" FontSize="12" Margin="0,0,0,10" />
 
                                     <!-- U7: Stream-Extras (Pause/Intermission, Chroma-Key, Safe-Area, Logo & Sponsor) -->
                                     <Border Background="#0E1526" BorderBrush="#24375C" BorderThickness="1" CornerRadius="10" Padding="10,9">
                                         <StackPanel>
                                             <TextBlock Text="{loc:Loc Drawer.Audio.StreamExtras}" FontSize="10" FontWeight="ExtraBold" Foreground="#A5F3FC" Margin="0,0,0,8" />
-                                            <Button Content="{Binding IntermissionButtonLabel}" Command="{Binding ToggleIntermissionCommand}"
+                                            <Button Content="{Binding Live.IntermissionButtonLabel}" Command="{Binding Live.ToggleIntermissionCommand}"
                                                     Style="{StaticResource AmberButton}" Padding="10,7" FontSize="11.5" FontWeight="Bold" Margin="0,0,0,8" />
                                             <UniformGrid Columns="2" Margin="0,0,0,8">
                                                 <CheckBox Content="{loc:Loc Drawer.Audio.ChromaKey}" IsChecked="{Binding Design.UseChromaKeyBackground}" FontSize="11.5" Foreground="#86EFAC" />
@@ -722,9 +722,9 @@
                                             <TextBlock Text="{loc:Loc Drawer.Audio.SponsorText}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
                                             <TextBox Text="{Binding Design.StreamSponsorText, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="11.5" Margin="0,0,0,7" />
                                             <DockPanel>
-                                                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ClearStreamLogoCommand}"
+                                                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding BoardEditor.ClearStreamLogoCommand}"
                                                         Style="{StaticResource MiniActionButton}" Padding="8,4" Margin="4,0,0,0" />
-                                                <Button DockPanel.Dock="Right" Content="{loc:Loc Drawer.Audio.LogoChoose}" Command="{Binding BrowseStreamLogoCommand}"
+                                                <Button DockPanel.Dock="Right" Content="{loc:Loc Drawer.Audio.LogoChoose}" Command="{Binding BoardEditor.BrowseStreamLogoCommand}"
                                                         Style="{StaticResource MiniActionButton}" Padding="8,4" Margin="6,0,0,0" />
                                                 <TextBlock Text="{Binding Design.StreamLogoFileName}" FontSize="11" Foreground="{StaticResource Brush.TextSecondary}"
                                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -740,22 +740,22 @@
                                     <TextBlock Text="{loc:Loc Drawer.Audio.RoutingCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" Margin="0,0,0,10" />
 
                                     <TextBlock Text="{loc:Loc Drawer.Audio.StreamOut}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
-                                    <ComboBox ItemsSource="{Binding AvailableOutputDevices}" SelectedItem="{Binding SelectedStreamOutputDevice}"
+                                    <ComboBox ItemsSource="{Binding Live.AvailableOutputDevices}" SelectedItem="{Binding Live.SelectedStreamOutputDevice}"
                                               Padding="8,5" FontSize="11.5" Margin="0,0,0,6" />
                                     <Border Background="#101A2E" BorderBrush="#253A5E" BorderThickness="1" CornerRadius="8" Padding="9,6" Margin="0,0,0,10">
                                         <TextBlock Text="{loc:Loc Drawer.Audio.VideoOutHint}"
                                                    FontSize="10.5" Foreground="{StaticResource Brush.AccentSoft}" TextWrapping="Wrap" />
                                     </Border>
 
-                                    <StackPanel Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel Visibility="{Binding BoardEditor.ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
                                         <TextBlock Text="{loc:Loc Drawer.Audio.HostMon}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
-                                        <ComboBox ItemsSource="{Binding AvailableOutputDevices}" SelectedItem="{Binding SelectedHostMonitorDevice}"
+                                        <ComboBox ItemsSource="{Binding Live.AvailableOutputDevices}" SelectedItem="{Binding Live.SelectedHostMonitorDevice}"
                                                   Padding="8,5" FontSize="11.5" Margin="0,0,0,12" />
 
-                                        <Button Content="{Binding AudioTestButtonLabel}" Command="{Binding ToggleAudioTestCommand}"
+                                        <Button Content="{Binding Live.AudioTestButtonLabel}" Command="{Binding Live.ToggleAudioTestCommand}"
                                                 Style="{StaticResource PrimaryButton}" Padding="10,9" Margin="0,0,0,10" />
                                         <CheckBox Content="{loc:Loc Drawer.Audio.Countdown5s}"
-                                                  IsChecked="{Binding UseAudioCountdown}" Foreground="{StaticResource Brush.WarningLight}" FontSize="12" />
+                                                  IsChecked="{Binding Live.UseAudioCountdown}" Foreground="{StaticResource Brush.WarningLight}" FontSize="12" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -766,7 +766,7 @@
                                     <TextBlock Text="{loc:Loc Drawer.Audio.TimerSfxCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#A78BFA" Margin="0,0,0,10" />
 
                                     <TextBlock Text="{loc:Loc Drawer.Audio.DefaultTimer}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
-                                    <ComboBox ItemsSource="{Binding TimerPresetOptions}" SelectedItem="{Binding DefaultQuestionTimerSeconds}"
+                                    <ComboBox ItemsSource="{Binding Live.TimerPresetOptions}" SelectedItem="{Binding Live.DefaultQuestionTimerSeconds}"
                                               Padding="8,5" FontSize="12" Margin="0,0,0,14">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate>
@@ -787,13 +787,13 @@
                                     </ComboBox>
 
                                     <CheckBox Content="{loc:Loc Drawer.Audio.EnableSfx}"
-                                              IsChecked="{Binding EnableSoundEffects}" FontSize="12" Margin="0,0,0,8" />
+                                              IsChecked="{Binding Live.EnableSoundEffects}" FontSize="12" Margin="0,0,0,8" />
 
                                     <DockPanel>
                                         <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Drawer.Audio.SfxVolume}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SoundEffectsVolumePercent, StringFormat={}{0}%}"
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Live.SoundEffectsVolumePercent, StringFormat={}{0}%}"
                                                    FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" Width="36" TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                        <Slider Minimum="0" Maximum="1" Value="{Binding SoundEffectsVolume}" IsEnabled="{Binding EnableSoundEffects}" />
+                                        <Slider Minimum="0" Maximum="1" Value="{Binding Live.SoundEffectsVolume}" IsEnabled="{Binding Live.EnableSoundEffects}" />
                                     </DockPanel>
                                 </StackPanel>
                             </Border>
@@ -803,22 +803,22 @@
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,10">
                                         <TextBlock Text="{loc:Loc Drawer.Audio.BuzzerCard}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#C4B5FD" VerticalAlignment="Center" />
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding ConnectedBuzzerPlayersBadge}"
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding BuzzerHub.ConnectedPlayersBadge}"
                                                    FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.SuccessLight}" VerticalAlignment="Center" />
                                     </DockPanel>
 
                                     <CheckBox Content="{loc:Loc Drawer.Audio.EnableSteal}"
-                                              IsChecked="{Binding EnableAnswerSteal}" Foreground="#E9D5FF" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6" />
+                                              IsChecked="{Binding Live.EnableAnswerSteal}" Foreground="#E9D5FF" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6" />
                                     <CheckBox Content="{loc:Loc Drawer.Audio.StealHalf}"
-                                              IsChecked="{Binding StealHalfPoints}" FontSize="11.5" Margin="20,0,0,8"
-                                              Visibility="{Binding EnableAnswerSteal, Converter={StaticResource BoolToVis}}" />
+                                              IsChecked="{Binding Live.StealHalfPoints}" FontSize="11.5" Margin="20,0,0,8"
+                                              Visibility="{Binding Live.EnableAnswerSteal, Converter={StaticResource BoolToVis}}" />
 
                                     <CheckBox Content="{loc:Loc Drawer.Audio.GlobalBuzzer}"
-                                              IsChecked="{Binding EnableGlobalBuzzer}" FontSize="12" Margin="0,0,0,6" />
+                                              IsChecked="{Binding Live.EnableGlobalBuzzer}" FontSize="12" Margin="0,0,0,6" />
                                     <CheckBox Content="{loc:Loc Drawer.Audio.PauseOnBuzz}"
-                                              IsChecked="{Binding PauseAudioOnBuzz}" FontSize="11.5" Margin="0,0,0,6" />
+                                              IsChecked="{Binding Live.PauseAudioOnBuzz}" FontSize="11.5" Margin="0,0,0,6" />
                                     <CheckBox Content="{loc:Loc Drawer.Audio.KeyboardBuzzer}"
-                                              IsChecked="{Binding EnableKeyboardBuzzer}" FontSize="11.5" Margin="0,0,0,6" />
+                                              IsChecked="{Binding Live.EnableKeyboardBuzzer}" FontSize="11.5" Margin="0,0,0,6" />
                                     <CheckBox Content="{loc:Loc Drawer.Audio.GamepadBuzzer}"
                                               IsChecked="{Binding Platform.EnableGamepadBuzzer}" FontSize="11.5" Foreground="#A5F3FC" Margin="0,0,0,2" />
                                     <TextBlock Text="{Binding Platform.GamepadStatusLabel}" FontSize="10" Foreground="{StaticResource Brush.TextMuted}" Margin="20,0,0,10" />
@@ -847,35 +847,35 @@
                                         <StackPanel>
                                             <TextBlock Text="{loc:Loc Drawer.Audio.WebBuzzerTitle}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" Margin="0,0,0,8" />
 
-                                            <Button Content="{Binding BuzzerServerButtonLabel}" Command="{Binding ToggleBuzzerServerCommand}"
+                                            <Button Content="{Binding BuzzerHub.ServerButtonLabel}" Command="{Binding BuzzerHub.ToggleServerCommand}"
                                                     Style="{StaticResource PrimaryButton}" Padding="10,8" FontWeight="Bold" />
 
-                                            <StackPanel Margin="0,10,0,0" Visibility="{Binding IsBuzzerServerRunning, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel Margin="0,10,0,0" Visibility="{Binding BuzzerHub.IsServerRunning, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{loc:Loc Drawer.Audio.ActiveJoinLink}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
                                                 <DockPanel Margin="0,0,0,8">
-                                                    <Button DockPanel.Dock="Right" Content="{loc:Loc Drawer.Audio.Copy}" Command="{Binding CopyBuzzerUrlCommand}"
+                                                    <Button DockPanel.Dock="Right" Content="{loc:Loc Drawer.Audio.Copy}" Command="{Binding BuzzerHub.CopyUrlCommand}"
                                                             Style="{StaticResource MiniActionButton}" Padding="9,5" Margin="6,0,0,0" />
-                                                    <TextBox Text="{Binding BuzzerActiveJoinUrl, Mode=OneWay}" IsReadOnly="True"
+                                                    <TextBox Text="{Binding BuzzerHub.ActiveJoinUrl, Mode=OneWay}" IsReadOnly="True"
                                                              Padding="7,5" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.AccentLight}" />
                                                 </DockPanel>
 
                                                 <UniformGrid Columns="2" Margin="0,0,0,6">
-                                                    <Button Content="{Binding BuzzerTunnelButtonLabel}" Command="{Binding ToggleBuzzerTunnelCommand}"
+                                                    <Button Content="{Binding BuzzerHub.TunnelButtonLabel}" Command="{Binding BuzzerHub.ToggleTunnelCommand}"
                                                             Style="{StaticResource CleanButton}" Padding="8,7" FontSize="11" Margin="0,0,4,0" />
-                                                    <CheckBox Content="{loc:Loc Drawer.Audio.QrOnStream}" IsChecked="{Binding ShowBuzzerQrOnStream}"
+                                                    <CheckBox Content="{loc:Loc Drawer.Audio.QrOnStream}" IsChecked="{Binding BuzzerHub.ShowQrOnStream}"
                                                               VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="11.5" FontWeight="SemiBold" />
                                                 </UniformGrid>
 
-                                                <TextBlock Text="{Binding BuzzerTunnelStatus}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}"
+                                                <TextBlock Text="{Binding BuzzerHub.TunnelStatus}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}"
                                                            TextWrapping="Wrap" Margin="0,0,0,7" />
 
-                                                <Button Content="{Binding CloudflaredInstallButtonLabel}" Command="{Binding DownloadCloudflaredCommand}"
+                                                <Button Content="{Binding BuzzerHub.CloudflaredInstallButtonLabel}" Command="{Binding BuzzerHub.DownloadCloudflaredCommand}"
                                                         Style="{StaticResource MiniActionButton}" Padding="9,6" FontSize="10.5" Margin="0,0,0,9"
-                                                        Visibility="{Binding ShowCloudflaredInstallHint, Converter={StaticResource BoolToVis}}" />
+                                                        Visibility="{Binding BuzzerHub.ShowCloudflaredInstallHint, Converter={StaticResource BoolToVis}}" />
 
                                                 <Border Background="{StaticResource Brush.TextPrimary}" CornerRadius="10" Padding="7" HorizontalAlignment="Center"
-                                                        Visibility="{Binding HasBuzzerJoinUrl, Converter={StaticResource BoolToVis}}">
-                                                    <Image Source="{Binding BuzzerQrBitmap}" Width="124" Height="124" Stretch="Uniform" />
+                                                        Visibility="{Binding BuzzerHub.HasJoinUrl, Converter={StaticResource BoolToVis}}">
+                                                    <Image Source="{Binding BuzzerHub.QrBitmap}" Width="124" Height="124" Stretch="Uniform" />
                                                 </Border>
                                             </StackPanel>
                                         </StackPanel>
@@ -1100,8 +1100,8 @@
                             <Button DockPanel.Dock="Right" Content="✕" Command="{Binding CloseDrawersCommand}"
                                     Style="{StaticResource GhostIconButton}" FontSize="14" ToolTip="{loc:Loc Host.CloseEsc.Tip}" />
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding QuizCheckHeadline}" FontSize="15.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
-                                <TextBlock Text="{Binding QuizCheckSubline}" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding BoardEditor.QuizCheckHeadline}" FontSize="15.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                <TextBlock Text="{Binding BoardEditor.QuizCheckSubline}" FontSize="11" Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -1121,10 +1121,10 @@
                             </MultiBinding>
                         </Border.BorderBrush>
                         <StackPanel>
-                            <Button Content="{loc:Loc Drawer.Check.StartAnyway}" Command="{Binding StartGameIgnoringIssuesCommand}"
+                            <Button Content="{loc:Loc Drawer.Check.StartAnyway}" Command="{Binding Live.StartGameIgnoringIssuesCommand}"
                                     Style="{StaticResource SuccessButton}" Padding="12,9" FontSize="12.5" FontWeight="ExtraBold" Margin="0,0,0,8"
-                                    Visibility="{Binding IsQuizCheckPreStartMode, Converter={StaticResource BoolToVis}}" />
-                            <Button Content="{loc:Loc Drawer.Check.Rerun}" Command="{Binding RunQuizCheckCommand}"
+                                    Visibility="{Binding BoardEditor.IsQuizCheckPreStartMode, Converter={StaticResource BoolToVis}}" />
+                            <Button Content="{loc:Loc Drawer.Check.Rerun}" Command="{Binding BoardEditor.RunQuizCheckCommand}"
                                     Style="{StaticResource CleanButton}" Padding="10,7" FontSize="11.5" />
                         </StackPanel>
                     </Border>
@@ -1133,7 +1133,7 @@
                         <StackPanel>
                             <!-- Alles komplett -->
                             <Border Background="#0B2922" BorderBrush="{StaticResource Brush.SuccessEmerald}" BorderThickness="1.2" CornerRadius="12" Padding="16"
-                                    Visibility="{Binding IsQuizCheckAllReady, Converter={StaticResource BoolToVis}}">
+                                    Visibility="{Binding BoardEditor.IsQuizCheckAllReady, Converter={StaticResource BoolToVis}}">
                                 <StackPanel>
                                     <TextBlock Text="{loc:Loc Drawer.Check.AllReadyTitle}" FontSize="14.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.SuccessLight}" Margin="0,0,0,4" />
                                     <TextBlock Text="{loc:Loc Drawer.Check.AllReadyBody}"
@@ -1142,11 +1142,11 @@
                             </Border>
 
                             <!-- Klickbare Liste offener Punkte -->
-                            <ItemsControl ItemsSource="{Binding QuizCheckIssues}"
-                                          Visibility="{Binding HasQuizCheckIssues, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl ItemsSource="{Binding BoardEditor.QuizCheckIssues}"
+                                          Visibility="{Binding BoardEditor.HasQuizCheckIssues, Converter={StaticResource BoolToVis}}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button Command="{Binding DataContext.JumpToQuizCheckIssueCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        <Button Command="{Binding DataContext.BoardEditor.JumpToQuizCheckIssueCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                 CommandParameter="{Binding}"
                                                 Style="{StaticResource DrawerMenuItemButton}"
                                                 BorderBrush="#78350F" Padding="11,9" Margin="0,0,0,7"
@@ -1364,29 +1364,29 @@
                 HorizontalAlignment="Right" VerticalAlignment="Bottom"
                 Margin="0,0,22,52" MaxWidth="520"
                 CornerRadius="12" BorderThickness="1.3"
-                Background="{Binding ActiveToast.BackgroundHex, Converter={StaticResource HexToBrush}}"
-                BorderBrush="{Binding ActiveToast.AccentHex, Converter={StaticResource HexToBrush}}"
-                Visibility="{Binding HasActiveToast, Converter={StaticResource BoolToVis}}">
+                Background="{Binding Toasts.ActiveToast.BackgroundHex, Converter={StaticResource HexToBrush}}"
+                BorderBrush="{Binding Toasts.ActiveToast.AccentHex, Converter={StaticResource HexToBrush}}"
+                Visibility="{Binding Toasts.HasActiveToast, Converter={StaticResource BoolToVis}}">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.55" Color="#000000" />
             </Border.Effect>
             <DockPanel Margin="12,9">
                 <Border DockPanel.Dock="Left" Width="4" CornerRadius="2" Margin="0,0,10,0"
-                        Background="{Binding ActiveToast.AccentHex, Converter={StaticResource HexToBrush}}" />
+                        Background="{Binding Toasts.ActiveToast.AccentHex, Converter={StaticResource HexToBrush}}" />
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                    <Button Content="{Binding ActiveToast.ActionLabel}"
-                            Command="{Binding InvokeToastActionCommand}"
+                    <Button Content="{Binding Toasts.ActiveToast.ActionLabel}"
+                            Command="{Binding Toasts.InvokeActionCommand}"
                             Style="{StaticResource MiniActionButton}" Padding="10,5" FontSize="11.5" FontWeight="Bold" Margin="0,0,6,0"
-                            Visibility="{Binding ActiveToast.HasAction, Converter={StaticResource BoolToVis}}" />
-                    <Button Content="✕" Command="{Binding DismissToastCommand}"
+                            Visibility="{Binding Toasts.ActiveToast.HasAction, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="✕" Command="{Binding Toasts.DismissCommand}"
                             Style="{StaticResource GhostIconButton}" Padding="5,3" FontSize="11.5" ToolTip="{loc:Loc Host.Close.Tip}" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ActiveToast.Icon}" FontSize="14" FontWeight="Black" Margin="0,0,8,0" VerticalAlignment="Center"
-                               Foreground="{Binding ActiveToast.AccentHex, Converter={StaticResource HexToBrush}}" />
-                    <TextBlock Text="{Binding ActiveToast.Message}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}"
+                    <TextBlock Text="{Binding Toasts.ActiveToast.Icon}" FontSize="14" FontWeight="Black" Margin="0,0,8,0" VerticalAlignment="Center"
+                               Foreground="{Binding Toasts.ActiveToast.AccentHex, Converter={StaticResource HexToBrush}}" />
+                    <TextBlock Text="{Binding Toasts.ActiveToast.Message}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}"
                                TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="310" />
                 </StackPanel>
             </DockPanel>

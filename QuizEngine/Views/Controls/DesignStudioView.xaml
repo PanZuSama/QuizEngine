@@ -142,9 +142,9 @@
                         <!-- E6: Theme-Pakete (.qetheme) teilen & importieren -->
                         <TextBlock Text="{loc:Loc Design.Sec0.Community}" FontSize="10" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}" Margin="2,10,0,6" />
                         <UniformGrid Columns="2">
-                            <Button Content="{loc:Loc Design.Sec0.Export}" Command="{Binding ExportThemePackageCommand}"
+                            <Button Content="{loc:Loc Design.Sec0.Export}" Command="{Binding FileIo.ExportThemePackageCommand}"
                                     Style="{StaticResource MiniActionButton}" Padding="8,7" FontSize="11" Margin="0,0,4,0" />
-                            <Button Content="{loc:Loc Design.Sec0.Import}" Command="{Binding ImportThemePackageCommand}"
+                            <Button Content="{loc:Loc Design.Sec0.Import}" Command="{Binding FileIo.ImportThemePackageCommand}"
                                     Style="{StaticResource MiniActionButton}" Padding="8,7" FontSize="11" Margin="4,0,0,0" />
                         </UniformGrid>
                     </StackPanel>
@@ -594,7 +594,7 @@
                                         <TextBlock Text="{Binding Package.Title}" FontSize="15.5" FontWeight="ExtraBold"
                                                    Foreground="{Binding Design.TextPrimaryHex, Converter={StaticResource HexToBrush}}"
                                                    Visibility="{Binding Package.Title, Converter={StaticResource StringNotEmptyToVis}}" />
-                                        <TextBlock Text="{Binding SelectedFormatDisplayName}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" />
+                                        <TextBlock Text="{Binding BoardEditor.SelectedFormatDisplayName}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" />
                                     </StackPanel>
 
                                     <ItemsControl ItemsSource="{Binding Teams}" HorizontalAlignment="Right">

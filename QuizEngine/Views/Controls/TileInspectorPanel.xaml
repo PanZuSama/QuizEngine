@@ -35,28 +35,28 @@
                 <StackPanel>
                     <DockPanel Margin="0,0,0,9">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="◀" Command="{Binding SelectPreviousTileCommand}"
+                            <Button Content="◀" Command="{Binding BoardEditor.SelectPreviousTileCommand}"
                                     Style="{StaticResource GhostIconButton}" Padding="6,4" Margin="0,0,2,0"
                                     ToolTip="{loc:Loc Board.Insp.PrevTip}" />
-                            <Button Content="▶" Command="{Binding SelectNextTileCommand}"
+                            <Button Content="▶" Command="{Binding BoardEditor.SelectNextTileCommand}"
                                     Style="{StaticResource GhostIconButton}" Padding="6,4" Margin="0,0,3,0"
                                     ToolTip="{loc:Loc Board.Insp.NextTip}" />
-                            <Button Content="📄" Command="{Binding DuplicateTileCommand}"
+                            <Button Content="📄" Command="{Binding BoardEditor.DuplicateTileCommand}"
                                     Style="{StaticResource GhostIconButton}" Padding="6,4" Margin="0,0,2,0"
                                     ToolTip="{loc:Loc Board.Insp.DupTip}" />
-                            <Button Content="🗑" Command="{Binding ClearSelectedTileCommand}"
+                            <Button Content="🗑" Command="{Binding BoardEditor.ClearSelectedTileCommand}"
                                     Style="{StaticResource GhostIconButton}" Padding="6,4" Margin="0,0,2,0"
                                     ToolTip="{loc:Loc Board.Insp.ClearTip}" />
-                            <Button Content="✕" Command="{Binding ToggleTileInspectorCommand}"
+                            <Button Content="✕" Command="{Binding BoardEditor.ToggleTileInspectorCommand}"
                                     Style="{StaticResource GhostIconButton}" Padding="6,4"
                                     ToolTip="{loc:Loc Board.Insp.CloseTip}" />
                         </StackPanel>
 
                         <StackPanel VerticalAlignment="Center" Margin="0,0,6,0">
-                            <TextBlock Text="{Binding SelectedTileContextHeader}" FontSize="13" FontWeight="ExtraBold"
+                            <TextBlock Text="{Binding BoardEditor.SelectedTileContextHeader}" FontSize="13" FontWeight="ExtraBold"
                                        Foreground="{Binding Design.PrimaryAccentHex, Converter={StaticResource HexToReadableBrush}}"
                                        TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding SelectedTileIndexLabel}" FontSize="10.5" FontWeight="SemiBold"
+                            <TextBlock Text="{Binding BoardEditor.SelectedTileIndexLabel}" FontSize="10.5" FontWeight="SemiBold"
                                        Foreground="{StaticResource Brush.TextMuted}" />
                         </StackPanel>
                     </DockPanel>
@@ -64,13 +64,13 @@
                     <!-- 2 Fokussierte Tabs: Frage & Medien vs. Lösung & Regeln -->
                     <Border Background="#090D16" BorderBrush="#1D2840" BorderThickness="1" CornerRadius="9" Padding="3">
                         <UniformGrid Columns="2">
-                            <Button Content="{loc:Loc Inspector.Tab1}" Command="{Binding SelectInspectorTabCommand}" CommandParameter="0"
-                                    Background="{Binding TileInspectorTab, Converter={StaticResource SelBg}, ConverterParameter=0}"
-                                    BorderBrush="{Binding TileInspectorTab, Converter={StaticResource SelBorder}, ConverterParameter=0}"
+                            <Button Content="{loc:Loc Inspector.Tab1}" Command="{Binding BoardEditor.SelectInspectorTabCommand}" CommandParameter="0"
+                                    Background="{Binding BoardEditor.TileInspectorTab, Converter={StaticResource SelBg}, ConverterParameter=0}"
+                                    BorderBrush="{Binding BoardEditor.TileInspectorTab, Converter={StaticResource SelBorder}, ConverterParameter=0}"
                                     Style="{StaticResource SegmentTabButton}" Padding="8,6" Margin="0,0,2,0" />
-                            <Button Content="{loc:Loc Inspector.Tab2}" Command="{Binding SelectInspectorTabCommand}" CommandParameter="1"
-                                    Background="{Binding TileInspectorTab, Converter={StaticResource SelBg}, ConverterParameter=1}"
-                                    BorderBrush="{Binding TileInspectorTab, Converter={StaticResource SelBorder}, ConverterParameter=1}"
+                            <Button Content="{loc:Loc Inspector.Tab2}" Command="{Binding BoardEditor.SelectInspectorTabCommand}" CommandParameter="1"
+                                    Background="{Binding BoardEditor.TileInspectorTab, Converter={StaticResource SelBg}, ConverterParameter=1}"
+                                    BorderBrush="{Binding BoardEditor.TileInspectorTab, Converter={StaticResource SelBorder}, ConverterParameter=1}"
                                     Style="{StaticResource SegmentTabButton}" Padding="8,6" Margin="2,0,0,0" />
                         </UniformGrid>
                     </Border>
@@ -82,14 +82,14 @@
                 <StackPanel>
 
                     <!-- ===== TAB 1: FRAGE & MEDIEN (STRIKT FORMAT-ANGEPASST!) ===== -->
-                    <StackPanel Visibility="{Binding IsInspectorTabMedia, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Visibility="{Binding BoardEditor.IsInspectorTabMedia, Converter={StaticResource BoolToVis}}">
 
                         <!-- A) TEXT-FRAGE (Klassisches Quiz & Show-Mix) -->
                         <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#243E73" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
-                                Visibility="{Binding ShowTextPromptEditor, Converter={StaticResource BoolToVis}}">
+                                Visibility="{Binding BoardEditor.ShowTextPromptEditor, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <TextBlock Text="{loc:Loc Inspector.PromptHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentSoft}" Margin="0,0,0,6" />
-                                <TextBox Text="{Binding SelectedTile.QuestionPromptText, UpdateSourceTrigger=PropertyChanged}"
+                                <TextBox Text="{Binding BoardEditor.SelectedTile.QuestionPromptText, UpdateSourceTrigger=PropertyChanged}"
                                          AcceptsReturn="True" TextWrapping="Wrap" Height="88" FontSize="13"
                                          VerticalContentAlignment="Top" Padding="9,7" />
                             </StackPanel>
@@ -97,11 +97,11 @@
 
                         <!-- B) BILDER-QUIZ STUDIO (WYSIWYG Blur/Zoom/Ausschnitt) -->
                         <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#155742" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
-                                Visibility="{Binding ShowImageEditor, Converter={StaticResource BoolToVis}}">
+                                Visibility="{Binding BoardEditor.ShowImageEditor, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,7">
                                     <TextBlock Text="{loc:Loc Inspector.ImageHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.SuccessLight}" VerticalAlignment="Center" />
-                                    <Button DockPanel.Dock="Right" Content="↺ Reset" Command="{Binding ResetImageAdjustmentsCommand}"
+                                    <Button DockPanel.Dock="Right" Content="↺ Reset" Command="{Binding BoardEditor.ResetImageAdjustmentsCommand}"
                                             Style="{StaticResource MiniActionButton}" Padding="7,2" />
                                 </DockPanel>
 
@@ -111,30 +111,30 @@
                                         <TextBlock Text="{loc:Loc Inspector.ImageDropHint}"
                                                    FontSize="11.5" Foreground="{StaticResource Brush.TextDim}" TextWrapping="Wrap" TextAlignment="Center"
                                                    VerticalAlignment="Center" HorizontalAlignment="Center" Margin="18"
-                                                   Visibility="{Binding SelectedTile.HasQuestionImage, Converter={StaticResource InverseBoolToVis}, FallbackValue=Visible}" />
+                                                   Visibility="{Binding BoardEditor.SelectedTile.HasQuestionImage, Converter={StaticResource InverseBoolToVis}, FallbackValue=Visible}" />
 
                                         <Border x:Name="EditorQuestionImageHost" HorizontalAlignment="Center" VerticalAlignment="Stretch"
                                                 ClipToBounds="True"
-                                                Visibility="{Binding SelectedTile.HasQuestionImage, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
-                                            <Image Source="{Binding SelectedTile.QuestionImagePath, Converter={StaticResource PathToImage}, ConverterParameter=640}"
+                                                Visibility="{Binding BoardEditor.SelectedTile.HasQuestionImage, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                            <Image Source="{Binding BoardEditor.SelectedTile.QuestionImagePath, Converter={StaticResource PathToImage}, ConverterParameter=640}"
                                                    Stretch="Uniform" RenderTransformOrigin="0.5,0.5">
                                                 <Image.RenderTransform>
                                                     <TransformGroup>
-                                                        <ScaleTransform ScaleX="{Binding SelectedTile.ImageZoom, FallbackValue=1}"
-                                                                        ScaleY="{Binding SelectedTile.ImageZoom, FallbackValue=1}" />
+                                                        <ScaleTransform ScaleX="{Binding BoardEditor.SelectedTile.ImageZoom, FallbackValue=1}"
+                                                                        ScaleY="{Binding BoardEditor.SelectedTile.ImageZoom, FallbackValue=1}" />
                                                         <TranslateTransform>
                                                             <TranslateTransform.X>
                                                                 <MultiBinding Converter="{StaticResource RelOffsetToPixels}">
-                                                                    <Binding Path="SelectedTile.ImageOffsetX" />
+                                                                    <Binding Path="BoardEditor.SelectedTile.ImageOffsetX" />
                                                                     <Binding ElementName="EditorQuestionImageHost" Path="ActualWidth" />
-                                                                    <Binding Path="SelectedTile.ImageZoom" />
+                                                                    <Binding Path="BoardEditor.SelectedTile.ImageZoom" />
                                                                 </MultiBinding>
                                                             </TranslateTransform.X>
                                                             <TranslateTransform.Y>
                                                                 <MultiBinding Converter="{StaticResource RelOffsetToPixels}">
-                                                                    <Binding Path="SelectedTile.ImageOffsetY" />
+                                                                    <Binding Path="BoardEditor.SelectedTile.ImageOffsetY" />
                                                                     <Binding ElementName="EditorQuestionImageHost" Path="ActualHeight" />
-                                                                    <Binding Path="SelectedTile.ImageZoom" />
+                                                                    <Binding Path="BoardEditor.SelectedTile.ImageZoom" />
                                                                 </MultiBinding>
                                                             </TranslateTransform.Y>
                                                         </TranslateTransform>
@@ -144,7 +144,7 @@
                                                     <BlurEffect KernelType="Box" RenderingBias="Performance">
                                                         <BlurEffect.Radius>
                                                             <MultiBinding Converter="{StaticResource RelBlurRadius}">
-                                                                <Binding Path="SelectedTile.ImageBlurRadius" />
+                                                                <Binding Path="BoardEditor.SelectedTile.ImageBlurRadius" />
                                                                 <Binding ElementName="EditorQuestionImageHost" Path="ActualWidth" />
                                                             </MultiBinding>
                                                         </BlurEffect.Radius>
@@ -160,144 +160,144 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <Button Grid.Column="0" Content="{loc:Loc Inspector.ChooseQuestionImg}" Command="{Binding BrowseQuestionImageCommand}"
+                                    <Button Grid.Column="0" Content="{loc:Loc Inspector.ChooseQuestionImg}" Command="{Binding BoardEditor.BrowseQuestionImageCommand}"
                                             Style="{StaticResource PrimaryButton}" Padding="10,7" FontSize="12" FontWeight="Bold" />
-                                    <Button Grid.Column="1" Content="✕" Command="{Binding ClearQuestionImageCommand}"
+                                    <Button Grid.Column="1" Content="✕" Command="{Binding BoardEditor.ClearQuestionImageCommand}"
                                             Style="{StaticResource CleanButton}" Padding="10,7" Margin="6,0,0,0" ToolTip="Bild entfernen" />
                                 </Grid>
 
                                 <DockPanel Margin="0,2">
                                     <TextBlock DockPanel.Dock="Left" Text="💧 Blur:" Width="86" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedTile.ImageBlurRadius, StringFormat={}{0:0}, FallbackValue=0}"
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding BoardEditor.SelectedTile.ImageBlurRadius, StringFormat={}{0:0}, FallbackValue=0}"
                                                Width="34" TextAlignment="Right" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.SuccessLight}" VerticalAlignment="Center" />
-                                    <Slider Minimum="0" Maximum="45" Value="{Binding SelectedTile.ImageBlurRadius}" />
+                                    <Slider Minimum="0" Maximum="45" Value="{Binding BoardEditor.SelectedTile.ImageBlurRadius}" />
                                 </DockPanel>
                                 <DockPanel Margin="0,2">
                                     <TextBlock DockPanel.Dock="Left" Text="🔍 Zoom:" Width="86" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedTile.ImageZoomPercent, StringFormat={}{0}%, FallbackValue=100%}"
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding BoardEditor.SelectedTile.ImageZoomPercent, StringFormat={}{0}%, FallbackValue=100%}"
                                                Width="38" TextAlignment="Right" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" VerticalAlignment="Center" />
-                                    <Slider Minimum="1" Maximum="3.5" Value="{Binding SelectedTile.ImageZoom}" />
+                                    <Slider Minimum="1" Maximum="3.5" Value="{Binding BoardEditor.SelectedTile.ImageZoom}" />
                                 </DockPanel>
                                 <DockPanel Margin="0,2">
                                     <TextBlock DockPanel.Dock="Left" Text="↔ Offset X:" Width="86" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" />
-                                    <Slider Minimum="-1" Maximum="1" Value="{Binding SelectedTile.ImageOffsetX}" />
+                                    <Slider Minimum="-1" Maximum="1" Value="{Binding BoardEditor.SelectedTile.ImageOffsetX}" />
                                 </DockPanel>
                                 <DockPanel Margin="0,2,0,7">
                                     <TextBlock DockPanel.Dock="Left" Text="↕ Offset Y:" Width="86" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" />
-                                    <Slider Minimum="-1" Maximum="1" Value="{Binding SelectedTile.ImageOffsetY}" />
+                                    <Slider Minimum="-1" Maximum="1" Value="{Binding BoardEditor.SelectedTile.ImageOffsetY}" />
                                 </DockPanel>
 
                                 <TextBlock Text="{loc:Loc Inspector.ImageCaption}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
-                                <TextBox Text="{Binding SelectedTile.QuestionPromptText, UpdateSourceTrigger=PropertyChanged}" Padding="7,5" FontSize="12" />
+                                <TextBox Text="{Binding BoardEditor.SelectedTile.QuestionPromptText, UpdateSourceTrigger=PropertyChanged}" Padding="7,5" FontSize="12" />
                             </StackPanel>
                         </Border>
 
                         <!-- C) FRAGE-MEDIA (AUDIO ODER VIDEO) & AUFLÖSUNGS-MEDIA (VIDEO ODER AUDIO) -->
                         <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#1B4361" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
-                                Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
+                                Visibility="{Binding BoardEditor.ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,5">
-                                    <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ClearQuestionMediaCommand}"
+                                    <Button DockPanel.Dock="Right" Content="✕" Command="{Binding BoardEditor.ClearQuestionMediaCommand}"
                                             Style="{StaticResource GhostIconButton}" Padding="5,1" FontSize="11"
-                                            Visibility="{Binding SelectedTile.HasAudio, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                                            Visibility="{Binding BoardEditor.SelectedTile.HasAudio, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
                                             ToolTip="{loc:Loc Board.Insp.RemoveQMediaTip}" />
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0"
-                                                 Fill="{Binding SelectedTile.HasAudio, Converter={StaticResource AudioDotBrush}, FallbackValue=#475569}" />
-                                        <TextBlock Text="{Binding SelectedTile.QuestionMediaHeaderLabel, FallbackValue='🎵 FRAGE-MEDIA (AUDIO ODER VIDEO)'}"
+                                                 Fill="{Binding BoardEditor.SelectedTile.HasAudio, Converter={StaticResource AudioDotBrush}, FallbackValue=#475569}" />
+                                        <TextBlock Text="{Binding BoardEditor.SelectedTile.QuestionMediaHeaderLabel, FallbackValue='🎵 FRAGE-MEDIA (AUDIO ODER VIDEO)'}"
                                                    FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" />
                                     </StackPanel>
                                 </DockPanel>
 
-                                <TextBlock Text="{Binding SelectedTile.AudioFileName, FallbackValue=Keine Kachel gewählt}"
+                                <TextBlock Text="{Binding BoardEditor.SelectedTile.AudioFileName, FallbackValue=Keine Kachel gewählt}"
                                            FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSoft}" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" />
-                                <TextBlock Text="{Binding SelectedTile.TrimSummary, FallbackValue=''}"
+                                <TextBlock Text="{Binding BoardEditor.SelectedTile.TrimSummary, FallbackValue=''}"
                                            FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Brush.Accent}" Margin="0,0,0,7" />
 
                                 <!-- Video-Anzeige-Optionen (nur sichtbar, wenn eine Video-Datei als Frage gewählt wurde!) -->
                                 <Border Background="#0D1A2D" BorderBrush="#264C78" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,0,0,8"
-                                        Visibility="{Binding SelectedTile.IsAudioSourceVideo, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                        Visibility="{Binding BoardEditor.SelectedTile.IsAudioSourceVideo, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
                                     <StackPanel>
                                         <CheckBox Content="{loc:Loc Inspector.ShowVideoVisual}"
-                                                  IsChecked="{Binding SelectedTile.ShowQuestionVideoVisual}"
+                                                  IsChecked="{Binding BoardEditor.SelectedTile.ShowQuestionVideoVisual}"
                                                   Foreground="#BAE6FD" FontSize="11" FontWeight="Bold" />
                                         <CheckBox Content="{loc:Loc Inspector.MuteQuestionVideo}"
-                                                  IsChecked="{Binding SelectedTile.MuteQuestionVideo}"
+                                                  IsChecked="{Binding BoardEditor.SelectedTile.MuteQuestionVideo}"
                                                   Foreground="{StaticResource Brush.WarningLight}" FontSize="11" Margin="18,5,0,0"
-                                                  Visibility="{Binding SelectedTile.ShowQuestionVideoVisual, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
+                                                  Visibility="{Binding BoardEditor.SelectedTile.ShowQuestionVideoVisual, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
                                     </StackPanel>
                                 </Border>
 
                                 <UniformGrid Columns="2" Margin="0,0,0,7">
                                     <StackPanel Margin="0,0,4,0">
                                         <TextBlock Text="{loc:Loc Inspector.StartSec}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
-                                        <TextBox Text="{Binding SelectedTile.CueStartSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
+                                        <TextBox Text="{Binding BoardEditor.SelectedTile.CueStartSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                     </StackPanel>
                                     <StackPanel Margin="4,0,0,0">
                                         <TextBlock Text="{loc:Loc Inspector.EndSec}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
-                                        <TextBox Text="{Binding SelectedTile.CueEndSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
+                                        <TextBox Text="{Binding BoardEditor.SelectedTile.CueEndSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                     </StackPanel>
                                 </UniformGrid>
 
                                 <DockPanel Margin="0,0,0,8">
                                     <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Inspector.Volume}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                    <Button DockPanel.Dock="Right" Content="⚡ Auto" Command="{Binding AutoGainSelectedTileAudioCommand}"
+                                    <Button DockPanel.Dock="Right" Content="⚡ Auto" Command="{Binding BoardEditor.AutoGainSelectedTileAudioCommand}"
                                             Style="{StaticResource MiniActionButton}" Padding="6,2" FontSize="10" Margin="6,0,0,0" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedTile.AudioVolumePercent, StringFormat={}{0}%, FallbackValue=85%}"
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding BoardEditor.SelectedTile.AudioVolumePercent, StringFormat={}{0}%, FallbackValue=85%}"
                                                FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource Brush.Accent}" Width="32" TextAlignment="Right" VerticalAlignment="Center" Margin="5,0,0,0" />
-                                    <Slider Minimum="0" Maximum="1" Value="{Binding SelectedTile.AudioVolume}" />
+                                    <Slider Minimum="0" Maximum="1" Value="{Binding BoardEditor.SelectedTile.AudioVolume}" />
                                 </DockPanel>
 
                                 <UniformGrid Columns="3">
-                                    <Button Content="{loc:Loc Inspector.FileBtn}" Command="{Binding BrowseAudioForSelectedTileCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="0,0,3,0" />
-                                    <Button Content="{loc:Loc Inspector.TrimBtn}" Command="{Binding TrimSelectedTileMediaCommand}" Style="{StaticResource PrimaryButton}" Padding="6,6" FontSize="11.5" Margin="3,0" />
-                                    <Button Content="{Binding PreviewAudioButtonLabel}" Command="{Binding PreviewSelectedTileAudioCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="3,0,0,0" />
+                                    <Button Content="{loc:Loc Inspector.FileBtn}" Command="{Binding BoardEditor.BrowseAudioForSelectedTileCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="0,0,3,0" />
+                                    <Button Content="{loc:Loc Inspector.TrimBtn}" Command="{Binding BoardEditor.TrimSelectedTileMediaCommand}" Style="{StaticResource PrimaryButton}" Padding="6,6" FontSize="11.5" Margin="3,0" />
+                                    <Button Content="{Binding BoardEditor.PreviewAudioButtonLabel}" Command="{Binding BoardEditor.PreviewSelectedTileAudioCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="3,0,0,0" />
                                 </UniformGrid>
                             </StackPanel>
                         </Border>
 
                         <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#63214B" BorderThickness="1.1" CornerRadius="11" Padding="11,10" Margin="0,0,0,10"
-                                Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
+                                Visibility="{Binding BoardEditor.ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,5">
-                                    <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ClearRevealMediaCommand}"
+                                    <Button DockPanel.Dock="Right" Content="✕" Command="{Binding BoardEditor.ClearRevealMediaCommand}"
                                             Style="{StaticResource GhostIconButton}" Padding="5,1" FontSize="11"
-                                            Visibility="{Binding SelectedTile.HasRevealVideo, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
+                                            Visibility="{Binding BoardEditor.SelectedTile.HasRevealVideo, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}"
                                             ToolTip="{loc:Loc Board.Insp.RemoveRMediaTip}" />
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0"
-                                                 Fill="{Binding SelectedTile.HasRevealVideo, Converter={StaticResource VideoDotBrush}, FallbackValue=#475569}" />
-                                        <TextBlock Text="{Binding SelectedTile.RevealMediaHeaderLabel, FallbackValue='🎬 / 🎵 AUFLÖSUNGS-MEDIA (VIDEO ODER AUDIO)'}"
+                                                 Fill="{Binding BoardEditor.SelectedTile.HasRevealVideo, Converter={StaticResource VideoDotBrush}, FallbackValue=#475569}" />
+                                        <TextBlock Text="{Binding BoardEditor.SelectedTile.RevealMediaHeaderLabel, FallbackValue='🎬 / 🎵 AUFLÖSUNGS-MEDIA (VIDEO ODER AUDIO)'}"
                                                    FontSize="10.5" FontWeight="ExtraBold" Foreground="#F9A8D4" />
                                     </StackPanel>
                                 </DockPanel>
 
-                                <TextBlock Text="{Binding SelectedTile.RevealVideoFileName, FallbackValue=Keine Kachel gewählt}"
+                                <TextBlock Text="{Binding BoardEditor.SelectedTile.RevealVideoFileName, FallbackValue=Keine Kachel gewählt}"
                                            FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextSoft}" TextTrimming="CharacterEllipsis" Margin="0,0,0,2" />
-                                <TextBlock Text="{Binding SelectedTile.RevealTrimSummary, FallbackValue=''}"
+                                <TextBlock Text="{Binding BoardEditor.SelectedTile.RevealTrimSummary, FallbackValue=''}"
                                            FontSize="11" FontWeight="SemiBold" Foreground="#F472B6" Margin="0,0,0,7" />
 
                                 <UniformGrid Columns="2" Margin="0,0,0,7">
                                     <StackPanel Margin="0,0,4,0">
                                         <TextBlock Text="{loc:Loc Inspector.StartSec}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
-                                        <TextBox Text="{Binding SelectedTile.RevealStartSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
+                                        <TextBox Text="{Binding BoardEditor.SelectedTile.RevealStartSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                     </StackPanel>
                                     <StackPanel Margin="4,0,0,0">
                                         <TextBlock Text="{loc:Loc Inspector.EndSec}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
-                                        <TextBox Text="{Binding SelectedTile.RevealEndSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
+                                        <TextBox Text="{Binding BoardEditor.SelectedTile.RevealEndSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                     </StackPanel>
                                 </UniformGrid>
 
                                 <DockPanel Margin="0,0,0,8">
                                     <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Inspector.Volume}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding SelectedTile.RevealVideoVolumePercent, StringFormat={}{0}%, FallbackValue=85%}"
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding BoardEditor.SelectedTile.RevealVideoVolumePercent, StringFormat={}{0}%, FallbackValue=85%}"
                                                FontSize="10.5" FontWeight="Bold" Foreground="#F472B6" Width="34" TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                    <Slider Minimum="0" Maximum="1" Value="{Binding SelectedTile.RevealVideoVolume}" />
+                                    <Slider Minimum="0" Maximum="1" Value="{Binding BoardEditor.SelectedTile.RevealVideoVolume}" />
                                 </DockPanel>
 
                                 <UniformGrid Columns="2" Margin="0,0,0,6">
-                                    <Button Content="{loc:Loc Inspector.ChooseRevealMedia}" Command="{Binding BrowseRevealVideoForSelectedTileCommand}" Style="{StaticResource CleanButton}" Padding="8,7" FontSize="11.5" Margin="0,0,4,0" />
-                                    <Button Content="{loc:Loc Inspector.TrimBtn}" Command="{Binding TrimSelectedTileRevealVideoCommand}" Style="{StaticResource StreamLaunchButton}" Padding="8,7" FontSize="11.5" Margin="4,0,0,0" />
+                                    <Button Content="{loc:Loc Inspector.ChooseRevealMedia}" Command="{Binding BoardEditor.BrowseRevealVideoForSelectedTileCommand}" Style="{StaticResource CleanButton}" Padding="8,7" FontSize="11.5" Margin="0,0,4,0" />
+                                    <Button Content="{loc:Loc Inspector.TrimBtn}" Command="{Binding BoardEditor.TrimSelectedTileRevealVideoCommand}" Style="{StaticResource StreamLaunchButton}" Padding="8,7" FontSize="11.5" Margin="4,0,0,0" />
                                 </UniformGrid>
 
                                 <Grid>
@@ -305,44 +305,44 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <Button Grid.Column="0" Content="{loc:Loc Inspector.CopyQToReveal}" Command="{Binding CopyQuestionMediaToRevealCommand}"
+                                    <Button Grid.Column="0" Content="{loc:Loc Inspector.CopyQToReveal}" Command="{Binding BoardEditor.CopyQuestionMediaToRevealCommand}"
                                             Style="{StaticResource MiniActionButton}" Padding="8,5" FontSize="10.5" />
-                                    <Button Grid.Column="1" Content="{Binding PreviewRevealAudioButtonLabel}" Command="{Binding PreviewSelectedTileRevealAudioCommand}"
+                                    <Button Grid.Column="1" Content="{Binding BoardEditor.PreviewRevealAudioButtonLabel}" Command="{Binding BoardEditor.PreviewSelectedTileRevealAudioCommand}"
                                             Style="{StaticResource MiniActionButton}" Padding="9,5" FontSize="10.5" Margin="6,0,0,0"
-                                            Visibility="{Binding SelectedTile.IsRevealMediaAudio, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
+                                            Visibility="{Binding BoardEditor.SelectedTile.IsRevealMediaAudio, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
                                 </Grid>
                             </StackPanel>
                         </Border>
 
                         <!-- D) MULTIPLE-CHOICE A/B/C/D (Klassisch, Bilder & Show-Mix) -->
                         <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#26406B" BorderThickness="1" CornerRadius="11" Padding="11,9"
-                                Visibility="{Binding ShowRevealImageEditor, Converter={StaticResource BoolToVis}}">
+                                Visibility="{Binding BoardEditor.ShowRevealImageEditor, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <CheckBox Content="{loc:Loc Inspector.McCheck}"
-                                          IsChecked="{Binding SelectedTile.IsMultipleChoice}"
+                                          IsChecked="{Binding BoardEditor.SelectedTile.IsMultipleChoice}"
                                           Foreground="{StaticResource Brush.AccentSoft}" FontSize="11.5" FontWeight="Bold" />
                                 <StackPanel Margin="0,9,0,0"
-                                            Visibility="{Binding SelectedTile.IsMultipleChoice, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                            Visibility="{Binding BoardEditor.SelectedTile.IsMultipleChoice, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
                                     <DockPanel Margin="0,0,0,5">
                                         <TextBlock DockPanel.Dock="Left" Text="A:" Width="20" FontWeight="ExtraBold" Foreground="#60A5FA" VerticalAlignment="Center" />
-                                        <TextBox Text="{Binding SelectedTile.OptionA, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11.5" />
+                                        <TextBox Text="{Binding BoardEditor.SelectedTile.OptionA, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11.5" />
                                     </DockPanel>
                                     <DockPanel Margin="0,0,0,5">
                                         <TextBlock DockPanel.Dock="Left" Text="B:" Width="20" FontWeight="ExtraBold" Foreground="#A78BFA" VerticalAlignment="Center" />
-                                        <TextBox Text="{Binding SelectedTile.OptionB, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11.5" />
+                                        <TextBox Text="{Binding BoardEditor.SelectedTile.OptionB, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11.5" />
                                     </DockPanel>
                                     <DockPanel Margin="0,0,0,5">
                                         <TextBlock DockPanel.Dock="Left" Text="C:" Width="20" FontWeight="ExtraBold" Foreground="#22D3EE" VerticalAlignment="Center" />
-                                        <TextBox Text="{Binding SelectedTile.OptionC, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11.5" />
+                                        <TextBox Text="{Binding BoardEditor.SelectedTile.OptionC, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11.5" />
                                     </DockPanel>
                                     <DockPanel Margin="0,0,0,7">
                                         <TextBlock DockPanel.Dock="Left" Text="D:" Width="20" FontWeight="ExtraBold" Foreground="#FBBF24" VerticalAlignment="Center" />
-                                        <TextBox Text="{Binding SelectedTile.OptionD, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11.5" />
+                                        <TextBox Text="{Binding BoardEditor.SelectedTile.OptionD, UpdateSourceTrigger=PropertyChanged}" Padding="6,4" FontSize="11.5" />
                                     </DockPanel>
                                     <DockPanel>
                                         <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Inspector.McCorrect}" FontSize="11" Foreground="{StaticResource Brush.SuccessLight}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <ComboBox ItemsSource="{Binding MultipleChoiceLetters}"
-                                                  SelectedIndex="{Binding SelectedTile.CorrectOptionIndex, Mode=TwoWay}"
+                                        <ComboBox ItemsSource="{Binding Live.MultipleChoiceLetters}"
+                                                  SelectedIndex="{Binding BoardEditor.SelectedTile.CorrectOptionIndex, Mode=TwoWay}"
                                                   Width="84" HorizontalAlignment="Left" Padding="8,3" FontSize="11.5" FontWeight="Bold" />
                                     </DockPanel>
                                 </StackPanel>
@@ -351,15 +351,15 @@
                     </StackPanel>
 
                     <!-- ===== TAB 2: LÖSUNG, PUNKTE, TIMER & SONDERFRAGEN ===== -->
-                    <StackPanel Visibility="{Binding IsInspectorTabRules, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Visibility="{Binding BoardEditor.IsInspectorTabRules, Converter={StaticResource BoolToVis}}">
 
                         <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#263452" BorderThickness="1" CornerRadius="11" Padding="12,11" Margin="0,0,0,10">
                             <StackPanel>
                                 <TextBlock Text="{loc:Loc Inspector.SolutionHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.WarningLight}" Margin="0,0,0,5" />
-                                <TextBox Text="{Binding SelectedTile.AnswerTitle, UpdateSourceTrigger=PropertyChanged}" Padding="9,6" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,9" />
+                                <TextBox Text="{Binding BoardEditor.SelectedTile.AnswerTitle, UpdateSourceTrigger=PropertyChanged}" Padding="9,6" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,9" />
 
                                 <TextBlock Text="{loc:Loc Inspector.SolutionSub}" FontSize="11" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,4" />
-                                <TextBox Text="{Binding SelectedTile.AnswerSubtitle, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" FontSize="12" />
+                                <TextBox Text="{Binding BoardEditor.SelectedTile.AnswerSubtitle, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" FontSize="12" />
                             </StackPanel>
                         </Border>
 
@@ -368,29 +368,29 @@
                             <UniformGrid Columns="3">
                                 <StackPanel Margin="0,0,4,0">
                                     <TextBlock Text="{loc:Loc Inspector.Points}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
-                                    <TextBox Text="{Binding SelectedTile.Points, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsSelectedTileRegular}" Padding="7,5" FontWeight="Bold" />
+                                    <TextBox Text="{Binding BoardEditor.SelectedTile.Points, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding BoardEditor.IsSelectedTileRegular}" Padding="7,5" FontWeight="Bold" />
                                 </StackPanel>
                                 <StackPanel Margin="2,0">
                                     <TextBlock Text="{loc:Loc Inspector.Penalty}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
-                                    <TextBox Text="{Binding SelectedTile.EffectivePenalty, Mode=OneWay}" IsEnabled="False" Padding="7,5" />
+                                    <TextBox Text="{Binding BoardEditor.SelectedTile.EffectivePenalty, Mode=OneWay}" IsEnabled="False" Padding="7,5" />
                                 </StackPanel>
                                 <StackPanel Margin="4,0,0,0">
                                     <TextBlock Text="{loc:Loc Inspector.Timer}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
-                                    <TextBox Text="{Binding SelectedTile.AnswerTimerSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,5" />
+                                    <TextBox Text="{Binding BoardEditor.SelectedTile.AnswerTimerSeconds, UpdateSourceTrigger=PropertyChanged}" Padding="7,5" />
                                 </StackPanel>
                             </UniformGrid>
                         </Border>
 
                         <!-- Separates Auflösungsbild (optional) -->
                         <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#492E63" BorderThickness="1" CornerRadius="11" Padding="12,10" Margin="0,0,0,10"
-                                Visibility="{Binding ShowRevealImageEditor, Converter={StaticResource BoolToVis}}">
+                                Visibility="{Binding BoardEditor.ShowRevealImageEditor, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <TextBlock Text="{loc:Loc Inspector.RevealImgHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="#D8B4FE" Margin="0,0,0,4" />
-                                <TextBlock Text="{Binding SelectedTile.RevealImageFileName}"
+                                <TextBlock Text="{Binding BoardEditor.SelectedTile.RevealImageFileName}"
                                            FontSize="11.5" Foreground="{StaticResource Brush.TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,0,0,7" />
                                 <UniformGrid Columns="2">
-                                    <Button Content="{loc:Loc Inspector.ChooseRevealImg}" Command="{Binding BrowseRevealImageCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="0,0,4,0" />
-                                    <Button Content="{loc:Loc Design.Sec1.RemoveImg}" Command="{Binding ClearRevealImageCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="4,0,0,0" />
+                                    <Button Content="{loc:Loc Inspector.ChooseRevealImg}" Command="{Binding BoardEditor.BrowseRevealImageCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="0,0,4,0" />
+                                    <Button Content="{loc:Loc Design.Sec1.RemoveImg}" Command="{Binding BoardEditor.ClearRevealImageCommand}" Style="{StaticResource CleanButton}" Padding="6,6" FontSize="11.5" Margin="4,0,0,0" />
                                 </UniformGrid>
                             </StackPanel>
                         </Border>
@@ -399,39 +399,39 @@
                         <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#263F66" BorderThickness="1" CornerRadius="11" Padding="12,10" Margin="0,0,0,10">
                             <StackPanel>
                                 <TextBlock Text="{loc:Loc Inspector.KindHeader}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" Margin="0,0,0,6" />
-                                <ComboBox ItemsSource="{Binding AvailableQuestionKinds}"
+                                <ComboBox ItemsSource="{Binding BoardEditor.AvailableQuestionKinds}"
                                           DisplayMemberPath="DisplayName"
                                           SelectedValuePath="Kind"
-                                          SelectedValue="{Binding SelectedTile.Kind, Mode=TwoWay}"
+                                          SelectedValue="{Binding BoardEditor.SelectedTile.Kind, Mode=TwoWay}"
                                           Padding="8,5" FontSize="12" FontWeight="SemiBold" />
 
                                 <!-- Schätzfrage-Felder -->
                                 <UniformGrid Columns="2" Margin="0,8,0,0"
-                                             Visibility="{Binding SelectedTile.IsEstimationQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                             Visibility="{Binding BoardEditor.SelectedTile.IsEstimationQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
                                     <StackPanel Margin="0,0,4,0">
                                         <TextBlock Text="{loc:Loc Inspector.EstTarget}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
-                                        <TextBox Text="{Binding SelectedTile.EstimationTargetValue, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" FontWeight="Bold" />
+                                        <TextBox Text="{Binding BoardEditor.SelectedTile.EstimationTargetValue, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" FontWeight="Bold" />
                                     </StackPanel>
                                     <StackPanel Margin="4,0,0,0">
                                         <TextBlock Text="{loc:Loc Inspector.EstUnit}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
-                                        <TextBox Text="{Binding SelectedTile.EstimationUnit, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
+                                        <TextBox Text="{Binding BoardEditor.SelectedTile.EstimationUnit, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="12" />
                                     </StackPanel>
                                 </UniformGrid>
 
                                 <!-- Sortierfrage-Felder -->
                                 <StackPanel Margin="0,8,0,0"
-                                            Visibility="{Binding SelectedTile.IsOrderingQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                            Visibility="{Binding BoardEditor.SelectedTile.IsOrderingQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
                                     <TextBlock Text="{loc:Loc Inspector.OrderLabel}"
                                                FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" TextWrapping="Wrap" Margin="0,0,0,3" />
-                                    <TextBox Text="{Binding SelectedTile.OrderingItemsRaw, UpdateSourceTrigger=PropertyChanged}"
+                                    <TextBox Text="{Binding BoardEditor.SelectedTile.OrderingItemsRaw, UpdateSourceTrigger=PropertyChanged}"
                                              AcceptsReturn="True" TextWrapping="Wrap" Height="74" VerticalContentAlignment="Top" Padding="7,5" FontSize="11.5" />
                                 </StackPanel>
 
                                 <!-- Hot-Seat-Felder -->
                                 <StackPanel Margin="0,8,0,0"
-                                            Visibility="{Binding SelectedTile.IsHotSeatQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                            Visibility="{Binding BoardEditor.SelectedTile.IsHotSeatQuestion, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
                                     <TextBlock Text="{loc:Loc Inspector.HotSeatNotes}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,2" />
-                                    <TextBox Text="{Binding SelectedTile.HotSeatNotes, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="11.5" />
+                                    <TextBox Text="{Binding BoardEditor.SelectedTile.HotSeatNotes, UpdateSourceTrigger=PropertyChanged}" Padding="7,4" FontSize="11.5" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -439,17 +439,17 @@
                         <!-- Sonderfragen -->
                         <Border Background="{StaticResource Brush.SurfaceDeep}" BorderBrush="#493572" BorderThickness="1" CornerRadius="11" Padding="12,10">
                             <StackPanel>
-                                <CheckBox Content="{loc:Loc Inspector.SpecialCheck}" IsChecked="{Binding SelectedTile.IsSpecialQuestion}"
+                                <CheckBox Content="{loc:Loc Inspector.SpecialCheck}" IsChecked="{Binding BoardEditor.SelectedTile.IsSpecialQuestion}"
                                           Foreground="{StaticResource Brush.WarningBright}" FontWeight="Bold" Margin="0,0,0,9" />
                                 <WrapPanel Margin="4,0,0,7">
-                                    <CheckBox Content="{loc:Loc Inspector.SpecialDouble}" IsChecked="{Binding SelectedTile.IsDoublePoints}" FontSize="11.5" Margin="0,0,12,6" />
-                                    <CheckBox Content="{loc:Loc Inspector.SpecialRisk}" IsChecked="{Binding SelectedTile.IsRiskQuestion}" FontSize="11.5" Margin="0,0,12,6" />
-                                    <CheckBox Content="{loc:Loc Inspector.SpecialBuzzer}" IsChecked="{Binding SelectedTile.IsAllTeamsBuzzer}" FontSize="11.5" Margin="0,0,12,6" />
-                                    <CheckBox Content="{loc:Loc Inspector.SpecialOneShot}" IsChecked="{Binding SelectedTile.IsOneShotAudio}" FontSize="11.5" Margin="0,0,0,6"
-                                              Visibility="{Binding ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}" />
+                                    <CheckBox Content="{loc:Loc Inspector.SpecialDouble}" IsChecked="{Binding BoardEditor.SelectedTile.IsDoublePoints}" FontSize="11.5" Margin="0,0,12,6" />
+                                    <CheckBox Content="{loc:Loc Inspector.SpecialRisk}" IsChecked="{Binding BoardEditor.SelectedTile.IsRiskQuestion}" FontSize="11.5" Margin="0,0,12,6" />
+                                    <CheckBox Content="{loc:Loc Inspector.SpecialBuzzer}" IsChecked="{Binding BoardEditor.SelectedTile.IsAllTeamsBuzzer}" FontSize="11.5" Margin="0,0,12,6" />
+                                    <CheckBox Content="{loc:Loc Inspector.SpecialOneShot}" IsChecked="{Binding BoardEditor.SelectedTile.IsOneShotAudio}" FontSize="11.5" Margin="0,0,0,6"
+                                              Visibility="{Binding BoardEditor.ShowAudioVideoEditor, Converter={StaticResource BoolToVis}}" />
                                 </WrapPanel>
                                 <TextBlock Text="{loc:Loc Inspector.SpecialNote}" FontSize="10.5" Foreground="{StaticResource Brush.TextSubtle}" Margin="0,0,0,3" />
-                                <TextBox Text="{Binding SelectedTile.SpecialQuestionNote, UpdateSourceTrigger=PropertyChanged}" Padding="7,5" FontSize="12" />
+                                <TextBox Text="{Binding BoardEditor.SelectedTile.SpecialQuestionNote, UpdateSourceTrigger=PropertyChanged}" Padding="7,5" FontSize="12" />
                             </StackPanel>
                         </Border>
                     </StackPanel>

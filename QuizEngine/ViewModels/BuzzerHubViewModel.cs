@@ -5,6 +5,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using QuizEngine.Helpers;
@@ -40,6 +41,11 @@ namespace QuizEngine.ViewModels
         [ObservableProperty]
         private BitmapImage? _qrBitmap;
 
+        public ICommand ToggleServerCommand { get; }
+        public ICommand ToggleTunnelCommand { get; }
+        public ICommand CopyUrlCommand { get; }
+        public ICommand DownloadCloudflaredCommand { get; }
+
         public BuzzerHubViewModel(
             IBuzzerServer server,
             IBuzzerTunnelService tunnel,
@@ -64,6 +70,11 @@ namespace QuizEngine.ViewModels
             _requestStatePush = requestStatePush;
             _dispatcher = dispatcher ?? ImmediateUiDispatcher.Instance;
             _lifecycleToken = lifecycleToken;
+
+            ToggleServerCommand = new RelayCommand(_ => ToggleServer());
+            ToggleTunnelCommand = new RelayCommand(_ => _ = ToggleTunnelAsync(), _ => IsServerRunning && !IsTunnelStarting);
+            CopyUrlCommand = new RelayCommand(_ => CopyUrl(), _ => HasJoinUrl);
+            DownloadCloudflaredCommand = new RelayCommand(_ => _ = DownloadCloudflaredAsync(), _ => !IsDownloadingCloudflared && ShowCloudflaredInstallHint);
 
             _server.BuzzReceived += HandleServerBuzzReceived;
             _server.ConnectedPlayersChanged += HandleConnectedPlayersChanged;

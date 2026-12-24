@@ -42,10 +42,10 @@
             <!-- 2x2 MODERNE FORMAT-KARTEN -->
             <UniformGrid Columns="2" Margin="0,0,0,18">
                 <!-- 1. Audio & Video -->
-                <Button Command="{Binding SelectFormatCommand}" CommandParameter="AudioVideo" Cursor="Hand" Margin="0,0,10,12" Padding="0"
+                <Button Command="{Binding BoardEditor.SelectFormatCommand}" CommandParameter="AudioVideo" Cursor="Hand" Margin="0,0,10,12" Padding="0"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                        Background="{Binding SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=AudioVideo}"
-                        BorderBrush="{Binding SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=AudioVideo}"
+                        Background="{Binding BoardEditor.SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=AudioVideo}"
+                        BorderBrush="{Binding BoardEditor.SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=AudioVideo}"
                         BorderThickness="1.8" Style="{StaticResource CleanButton}">
                     <StackPanel Margin="20,18">
                         <DockPanel Margin="0,0,0,10">
@@ -55,7 +55,7 @@
                             </Border>
                             <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1"
                                     CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
-                                    Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=AudioVideo}">
+                                    Visibility="{Binding BoardEditor.SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=AudioVideo}">
                                 <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
@@ -80,10 +80,10 @@
                 </Button>
 
                 <!-- 2. Bilder-Quiz -->
-                <Button Command="{Binding SelectFormatCommand}" CommandParameter="ImageQuiz" Cursor="Hand" Margin="10,0,0,12" Padding="0"
+                <Button Command="{Binding BoardEditor.SelectFormatCommand}" CommandParameter="ImageQuiz" Cursor="Hand" Margin="10,0,0,12" Padding="0"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                        Background="{Binding SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=ImageQuiz}"
-                        BorderBrush="{Binding SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=ImageQuiz}"
+                        Background="{Binding BoardEditor.SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=ImageQuiz}"
+                        BorderBrush="{Binding BoardEditor.SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=ImageQuiz}"
                         BorderThickness="1.8" Style="{StaticResource CleanButton}">
                     <StackPanel Margin="20,18">
                         <DockPanel Margin="0,0,0,10">
@@ -93,7 +93,7 @@
                             </Border>
                             <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1"
                                     CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
-                                    Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=ImageQuiz}">
+                                    Visibility="{Binding BoardEditor.SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=ImageQuiz}">
                                 <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
@@ -118,10 +118,10 @@
                 </Button>
 
                 <!-- 3. Klassisches Text-Quiz -->
-                <Button Command="{Binding SelectFormatCommand}" CommandParameter="TextClassic" Cursor="Hand" Margin="0,0,10,0" Padding="0"
+                <Button Command="{Binding BoardEditor.SelectFormatCommand}" CommandParameter="TextClassic" Cursor="Hand" Margin="0,0,10,0" Padding="0"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                        Background="{Binding SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=TextClassic}"
-                        BorderBrush="{Binding SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=TextClassic}"
+                        Background="{Binding BoardEditor.SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=TextClassic}"
+                        BorderBrush="{Binding BoardEditor.SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=TextClassic}"
                         BorderThickness="1.8" Style="{StaticResource CleanButton}">
                     <StackPanel Margin="20,18">
                         <DockPanel Margin="0,0,0,10">
@@ -131,7 +131,7 @@
                             </Border>
                             <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1"
                                     CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
-                                    Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=TextClassic}">
+                                    Visibility="{Binding BoardEditor.SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=TextClassic}">
                                 <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
@@ -156,10 +156,10 @@
                 </Button>
 
                 <!-- 4. Show-Mix (Hybrid) -->
-                <Button Command="{Binding SelectFormatCommand}" CommandParameter="MixedShow" Cursor="Hand" Margin="10,0,0,0" Padding="0"
+                <Button Command="{Binding BoardEditor.SelectFormatCommand}" CommandParameter="MixedShow" Cursor="Hand" Margin="10,0,0,0" Padding="0"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                        Background="{Binding SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=MixedShow}"
-                        BorderBrush="{Binding SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=MixedShow}"
+                        Background="{Binding BoardEditor.SelectedFormat, Converter={StaticResource SelBg}, ConverterParameter=MixedShow}"
+                        BorderBrush="{Binding BoardEditor.SelectedFormat, Converter={StaticResource SelBorder}, ConverterParameter=MixedShow}"
                         BorderThickness="1.8" Style="{StaticResource CleanButton}">
                     <StackPanel Margin="20,18">
                         <DockPanel Margin="0,0,0,10">
@@ -169,7 +169,7 @@
                             </Border>
                             <Border DockPanel.Dock="Right" Background="#11314A" BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1"
                                     CornerRadius="8" Padding="9,3" VerticalAlignment="Center"
-                                    Visibility="{Binding SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=MixedShow}">
+                                    Visibility="{Binding BoardEditor.SelectedFormat, Converter={StaticResource EnumEqualsToVis}, ConverterParameter=MixedShow}">
                                 <TextBlock Text="{loc:Loc Format.ActiveBadge}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
@@ -217,15 +217,15 @@
                         <StackPanel Orientation="Horizontal">
                             <Button Content="{loc:Loc Format.BoardTeamsBtn}" Command="{Binding OpenDrawerCommand}" CommandParameter="BoardSetup"
                                     Style="{StaticResource DrawerTriggerPill}" Padding="10,4" FontSize="11.5" Margin="0,0,12,0" />
-                            <TextBlock Text="{Binding TotalQuestionsInfo}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding BoardEditor.TotalQuestionsInfo}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
                         </StackPanel>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,8">
-                            <Button Content="{loc:Loc Format.OpenBtn}" Command="{Binding LoadQuizCommand}" Style="{StaticResource DrawerTriggerPill}" Padding="11,7" Margin="0,0,6,0" />
-                            <Button Content="{loc:Loc Format.SavegamesBtn}" Command="{Binding OpenSavegamesFolderCommand}" Style="{StaticResource DrawerTriggerPill}" Padding="11,7" Margin="0,0,6,0" ToolTip="{Binding SavegamesFolderPath}" />
-                            <Button Content="{loc:Loc Format.CsvBtn}" Command="{Binding ImportCsvCommand}" Style="{StaticResource DrawerTriggerPill}" Padding="11,7" />
+                            <Button Content="{loc:Loc Format.OpenBtn}" Command="{Binding FileIo.LoadQuizCommand}" Style="{StaticResource DrawerTriggerPill}" Padding="11,7" Margin="0,0,6,0" />
+                            <Button Content="{loc:Loc Format.SavegamesBtn}" Command="{Binding FileIo.OpenSavegamesFolderCommand}" Style="{StaticResource DrawerTriggerPill}" Padding="11,7" Margin="0,0,6,0" ToolTip="{Binding FileIo.SavegamesFolderPath}" />
+                            <Button Content="{loc:Loc Format.CsvBtn}" Command="{Binding FileIo.ImportCsvCommand}" Style="{StaticResource DrawerTriggerPill}" Padding="11,7" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="{loc:Loc Format.SkipToBoard}" Command="{Binding SelectStageCommand}" CommandParameter="2"
@@ -255,11 +255,11 @@
                     <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Format.QuickDemos}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.AccentLight}"
                                VerticalAlignment="Center" Margin="0,0,12,0" />
                     <WrapPanel VerticalAlignment="Center">
-                        <Button Content="{loc:Loc Format.DemoClassicBtn}" Command="{Binding LoadDemoQuizCommand}" CommandParameter="ClassicTriviaShow"
+                        <Button Content="{loc:Loc Format.DemoClassicBtn}" Command="{Binding FileIo.LoadDemoQuizCommand}" CommandParameter="ClassicTriviaShow"
                                 Style="{StaticResource DrawerTriggerPill}" Padding="11,5" FontSize="11.5" Margin="0,0,7,0" />
-                        <Button Content="{loc:Loc Format.DemoMixedBtn}" Command="{Binding LoadDemoQuizCommand}" CommandParameter="MixedStudioShow"
+                        <Button Content="{loc:Loc Format.DemoMixedBtn}" Command="{Binding FileIo.LoadDemoQuizCommand}" CommandParameter="MixedStudioShow"
                                 Style="{StaticResource DrawerTriggerPill}" Padding="11,5" FontSize="11.5" Margin="0,0,7,0" />
-                        <Button Content="{loc:Loc Format.DemoAvBtn}" Command="{Binding LoadDemoQuizCommand}" CommandParameter="AudioVideoStarterTemplate"
+                        <Button Content="{loc:Loc Format.DemoAvBtn}" Command="{Binding FileIo.LoadDemoQuizCommand}" CommandParameter="AudioVideoStarterTemplate"
                                 Style="{StaticResource DrawerTriggerPill}" Padding="11,5" FontSize="11.5" />
                     </WrapPanel>
                 </DockPanel>
@@ -268,7 +268,7 @@
             <!-- ZULETZT GEÖFFNETE QUIZZE -->
             <Border CornerRadius="13" BorderThickness="1"
                     Padding="16,12" Margin="0,12,0,0"
-                    Visibility="{Binding HasRecentQuizzes, Converter={StaticResource BoolToVis}}">
+                    Visibility="{Binding FileIo.HasRecentQuizzes, Converter={StaticResource BoolToVis}}">
                 <Border.Background>
                     <MultiBinding Converter="{StaticResource DesignCardSurface}" ConverterParameter="panel">
                         <Binding Path="Design.CardSurfaceHex" />
@@ -284,7 +284,7 @@
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Format.Recent}" FontSize="10.5" FontWeight="ExtraBold" Foreground="{StaticResource Brush.TextDim}"
                                VerticalAlignment="Center" Margin="0,0,12,0" />
-                    <ItemsControl ItemsSource="{Binding RecentQuizFiles}">
+                    <ItemsControl ItemsSource="{Binding FileIo.RecentQuizFiles}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <WrapPanel />
@@ -292,7 +292,7 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Command="{Binding DataContext.OpenRecentQuizCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                <Button Command="{Binding DataContext.FileIo.OpenRecentQuizCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                         CommandParameter="{Binding}" ToolTip="{Binding}"
                                         Style="{StaticResource DrawerTriggerPill}" Padding="10,5" FontSize="11.5" Margin="0,0,6,4">
                                     <StackPanel Orientation="Horizontal">

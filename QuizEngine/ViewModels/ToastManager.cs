@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using QuizEngine.Services.Abstractions;
 using ToolkitObservableObject = CommunityToolkit.Mvvm.ComponentModel.ObservableObject;
@@ -21,10 +22,15 @@ namespace QuizEngine.ViewModels
 
         public bool HasActiveToast => ActiveToast != null;
 
+        public ICommand DismissCommand { get; }
+        public ICommand InvokeActionCommand { get; }
+
         public ToastManager(IUiDispatcher dispatcher)
         {
             _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
             _timer = _dispatcher.CreateTimer(TimeSpan.FromSeconds(4.5), Dismiss);
+            DismissCommand = new RelayCommand(_ => Dismiss());
+            InvokeActionCommand = new RelayCommand(_ => InvokeAction(), _ => ActiveToast?.HasAction == true);
         }
 
         public void Show(

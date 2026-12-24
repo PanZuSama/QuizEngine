@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using QuizEngine.Services;
 using QuizEngine.Services.Abstractions;
@@ -53,6 +54,12 @@ namespace QuizEngine.ViewModels
         [NotifyPropertyChangedFor(nameof(ShowUpdateBanner))]
         private bool _isBannerDismissed;
 
+        public ICommand CheckForUpdatesCommand { get; }
+        public ICommand InstallAvailableUpdateCommand { get; }
+        public ICommand DismissBannerCommand { get; }
+        public ICommand SkipAvailableUpdateCommand { get; }
+        public ICommand OpenReleasesPageCommand { get; }
+
         public UpdateViewModel(
             IUpdateService updateService,
             IDialogService dialogService,
@@ -77,6 +84,12 @@ namespace QuizEngine.ViewModels
             _closeOverlayDrawers = closeOverlayDrawers;
             _dispatcher = dispatcher ?? ImmediateUiDispatcher.Instance;
             _lifecycleToken = lifecycleToken;
+
+            CheckForUpdatesCommand = new RelayCommand(_ => _ = CheckForUpdatesAsync(userInitiated: true), _ => !IsCheckingForUpdates && !IsDownloadingUpdate);
+            InstallAvailableUpdateCommand = new RelayCommand(_ => _ = InstallAvailableUpdateAsync(), _ => HasAvailableUpdate && !IsDownloadingUpdate);
+            DismissBannerCommand = new RelayCommand(_ => DismissBanner());
+            SkipAvailableUpdateCommand = new RelayCommand(_ => SkipAvailableUpdate());
+            OpenReleasesPageCommand = new RelayCommand(_ => OpenReleasesPage());
         }
 
         public string AppVersionText => UpdateService.FormatVersion(_updateService.CurrentAppVersion);

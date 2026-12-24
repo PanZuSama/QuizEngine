@@ -36,16 +36,16 @@ namespace QuizEngine.Views.Controls
 
         private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
-            if (_boundVm != null) _boundVm.PropertyChanged -= OnVmPropertyChanged;
+            if (_boundVm != null) _boundVm.Live.PropertyChanged -= OnLiveVmPropertyChanged;
             _boundVm = DataContext as MainHostViewModel;
-            if (_boundVm != null) _boundVm.PropertyChanged += OnVmPropertyChanged;
+            if (_boundVm != null) _boundVm.Live.PropertyChanged += OnLiveVmPropertyChanged;
         }
 
-        private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        private void OnLiveVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(MainHostViewModel.IsLiveActionDockVisible))
+            if (e.PropertyName == nameof(LiveShowViewModel.IsLiveActionDockVisible))
             {
-                bool isVisible = _boundVm?.IsLiveActionDockVisible == true;
+                bool isVisible = _boundVm?.Live.IsLiveActionDockVisible == true;
                 bool justOpened = isVisible && !_wasLiveDockVisible;
                 _wasLiveDockVisible = isVisible;
 
@@ -142,14 +142,14 @@ namespace QuizEngine.Views.Controls
             if (e.Data.GetDataPresent(TileDragFormat) &&
                 e.Data.GetData(TileDragFormat) is QuestionTile sourceTile)
             {
-                vm.SwapTiles(sourceTile, targetTile);
+                vm.BoardEditor.SwapTiles(sourceTile, targetTile);
                 e.Handled = true;
             }
             else if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
                 {
-                    vm.AssignAudioFileToTile(targetTile, files[0]);
+                    vm.BoardEditor.AssignAudioFileToTile(targetTile, files[0]);
                 }
                 e.Handled = true;
             }
@@ -165,7 +165,7 @@ namespace QuizEngine.Views.Controls
         private void CategoryDragHandle_MouseMove(object sender, MouseEventArgs e)
         {
             if (e.LeftButton != MouseButtonState.Pressed || _draggedCategory == null) return;
-            if (DataContext is not MainHostViewModel vm || !vm.CanMoveCategories) return;
+            if (DataContext is not MainHostViewModel vm || !vm.BoardEditor.CanMoveCategories) return;
 
             Point currentPos = e.GetPosition(null);
             if (Math.Abs(currentPos.X - _categoryDragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
@@ -209,7 +209,7 @@ namespace QuizEngine.Views.Controls
                 fe.DataContext is QuizCategory targetCategory &&
                 e.Data.GetData(CategoryDragFormat) is QuizCategory sourceCategory)
             {
-                vm.MoveCategory(sourceCategory, targetCategory);
+                vm.BoardEditor.MoveCategory(sourceCategory, targetCategory);
                 e.Handled = true;
             }
         }

@@ -193,13 +193,13 @@ namespace QuizEngine.Views
                 Key actual = e.Key == Key.System ? e.SystemKey : e.Key;
                 if (actual == Key.Left)
                 {
-                    vm.NavigateSelectedTile(-1);
+                    vm.BoardEditor.NavigateSelectedTile(-1);
                     e.Handled = true;
                     return;
                 }
                 if (actual == Key.Right)
                 {
-                    vm.NavigateSelectedTile(+1);
+                    vm.BoardEditor.NavigateSelectedTile(+1);
                     e.Handled = true;
                     return;
                 }
@@ -218,11 +218,11 @@ namespace QuizEngine.Views
             {
                 if (isShift)
                 {
-                    if (vm.SaveQuizAsCommand.CanExecute(null)) vm.SaveQuizAsCommand.Execute(null);
+                    if (vm.FileIo.SaveQuizAsCommand.CanExecute(null)) vm.FileIo.SaveQuizAsCommand.Execute(null);
                 }
                 else
                 {
-                    if (vm.SaveQuizCommand.CanExecute(null)) vm.SaveQuizCommand.Execute(null);
+                    if (vm.FileIo.SaveQuizCommand.CanExecute(null)) vm.FileIo.SaveQuizCommand.Execute(null);
                 }
                 e.Handled = true;
                 return;
@@ -233,7 +233,7 @@ namespace QuizEngine.Views
             if (vm.IsAnyOverlayDrawerOpen || !vm.IsStageBoard) return;
 
             // Lokale Team-Tastatur-Buzzer (z. B. Q / P / C / M) bei freigegebenem Buzzer
-            if (!isCtrl && !isShift && vm.HandleKeyboardBuzzer(e.Key))
+            if (!isCtrl && !isShift && vm.Live.HandleKeyboardBuzzer(e.Key))
             {
                 e.Handled = true;
                 return;
@@ -243,7 +243,7 @@ namespace QuizEngine.Views
             {
                 if (isShift)
                 {
-                    if (vm.RedoCommand.CanExecute(null)) vm.RedoCommand.Execute(null);
+                    if (vm.BoardEditor.RedoCommand.CanExecute(null)) vm.BoardEditor.RedoCommand.Execute(null);
                 }
                 else
                 {
@@ -253,57 +253,57 @@ namespace QuizEngine.Views
             }
             else if (isCtrl && e.Key == Key.Y)
             {
-                if (vm.RedoCommand.CanExecute(null)) vm.RedoCommand.Execute(null);
+                if (vm.BoardEditor.RedoCommand.CanExecute(null)) vm.BoardEditor.RedoCommand.Execute(null);
                 e.Handled = true;
             }
             else if (isCtrl && e.Key == Key.O)
             {
-                if (vm.LoadQuizCommand.CanExecute(null)) vm.LoadQuizCommand.Execute(null);
+                if (vm.FileIo.LoadQuizCommand.CanExecute(null)) vm.FileIo.LoadQuizCommand.Execute(null);
                 e.Handled = true;
             }
-            else if (e.Key == Key.Space && vm.ShowLiveMediaPlayer)
+            else if (e.Key == Key.Space && vm.Live.ShowLiveMediaPlayer)
             {
-                vm.PlayPauseAudioCommand.Execute(null);
+                vm.Live.PlayPauseAudioCommand.Execute(null);
                 e.Handled = true;
             }
-            else if (e.Key == Key.R && vm.ShowLiveMediaPlayer)
+            else if (e.Key == Key.R && vm.Live.ShowLiveMediaPlayer)
             {
-                if (vm.ReplayAudioCommand.CanExecute(null)) vm.ReplayAudioCommand.Execute(null);
+                if (vm.Live.ReplayAudioCommand.CanExecute(null)) vm.Live.ReplayAudioCommand.Execute(null);
                 e.Handled = true;
             }
-            else if (e.Key == Key.T && vm.IsQuestionPhase)
+            else if (e.Key == Key.T && vm.Live.IsQuestionPhase)
             {
-                if (vm.ToggleAnswerTimerCommand.CanExecute(null)) vm.ToggleAnswerTimerCommand.Execute(null);
+                if (vm.Live.ToggleAnswerTimerCommand.CanExecute(null)) vm.Live.ToggleAnswerTimerCommand.Execute(null);
                 e.Handled = true;
             }
-            else if (e.Key == Key.H && vm.ShowLiveImageHintControls)
+            else if (e.Key == Key.H && vm.Live.ShowLiveImageHintControls)
             {
-                if (vm.LiveReduceImageBlurCommand.CanExecute(null)) vm.LiveReduceImageBlurCommand.Execute(null);
+                if (vm.Live.LiveReduceImageBlurCommand.CanExecute(null)) vm.Live.LiveReduceImageBlurCommand.Execute(null);
                 e.Handled = true;
             }
-            else if (e.Key == Key.Z && !isCtrl && vm.ShowLiveImageHintControls)
+            else if (e.Key == Key.Z && !isCtrl && vm.Live.ShowLiveImageHintControls)
             {
-                if (vm.LiveZoomOutImageCommand.CanExecute(null)) vm.LiveZoomOutImageCommand.Execute(null);
+                if (vm.Live.LiveZoomOutImageCommand.CanExecute(null)) vm.Live.LiveZoomOutImageCommand.Execute(null);
                 e.Handled = true;
             }
             else if (e.Key is Key.D1 or Key.NumPad1)
             {
-                if (vm.AnswerCorrectCommand.CanExecute(null)) vm.AnswerCorrectCommand.Execute(null);
+                if (vm.Live.AnswerCorrectCommand.CanExecute(null)) vm.Live.AnswerCorrectCommand.Execute(null);
                 e.Handled = true;
             }
             else if (e.Key is Key.D2 or Key.NumPad2)
             {
-                if (vm.AnswerWrongCommand.CanExecute(null)) vm.AnswerWrongCommand.Execute(null);
+                if (vm.Live.AnswerWrongCommand.CanExecute(null)) vm.Live.AnswerWrongCommand.Execute(null);
                 e.Handled = true;
             }
-            else if (e.Key == Key.Enter && vm.IsRevealPhase)
+            else if (e.Key == Key.Enter && vm.Live.IsRevealPhase)
             {
-                if (vm.ReturnToBoardCommand.CanExecute(null)) vm.ReturnToBoardCommand.Execute(null);
+                if (vm.Live.ReturnToBoardCommand.CanExecute(null)) vm.Live.ReturnToBoardCommand.Execute(null);
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape)
             {
-                if (vm.CancelQuestionCommand.CanExecute(null)) vm.CancelQuestionCommand.Execute(null);
+                if (vm.Live.CancelQuestionCommand.CanExecute(null)) vm.Live.CancelQuestionCommand.Execute(null);
                 e.Handled = true;
             }
         }
