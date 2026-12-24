@@ -12,6 +12,7 @@ using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -75,8 +76,21 @@ namespace QuizEngine.Services
         [GeneratedRegex("^#[0-9A-Fa-f]{8}$")]
         private static partial Regex Hex8Regex();
 
+        private const string WebSocketMagicGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
         private const string HtmlContentSecurityPolicy =
-            "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+            "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' ws: wss:; img-src 'self' data:; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+        private static readonly byte[] HtmlResponseBytes = Encoding.UTF8.GetBytes(BuzzerClientHtml);
+        private static readonly byte[] JsResponseBytes = Encoding.UTF8.GetBytes(BuzzerClientJs);
+        private static readonly byte[] ManifestResponseBytes = Encoding.UTF8.GetBytes(BuzzerManifestJson);
+        private static readonly byte[] IconResponseBytes = Encoding.UTF8.GetBytes(BuzzerIconSvg);
+        private static readonly byte[] PingOkBytes = Encoding.UTF8.GetBytes("{\"ok\":true}");
+        private static readonly byte[] BuzzBadRequestBytes = Encoding.UTF8.GetBytes("{\"ok\":false}");
+        private static readonly byte[] BuzzRateLimitedBytes = Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"rate_limited\"}");
+        private static readonly byte[] BuzzInvalidTokenBytes = Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"invalid_session_token\"}");
+        private static readonly byte[] NotFoundBytes = Encoding.UTF8.GetBytes("Not found");
+        private static readonly byte[] TooManyConnectionsBytes = Encoding.UTF8.GetBytes("Too many buzzer connections");
 
         private static readonly JsonSerializerOptions JsonOpts = new()
         {
@@ -92,12 +106,38 @@ namespace QuizEngine.Services
             public SemaphoreSlim WriteLock { get; } = new(1, 1);
         }
 
+        private sealed class WsClient
+        {
+            public Guid Id { get; } = Guid.NewGuid();
+            public TcpClient Client { get; init; } = null!;
+            public WebSocket Socket { get; init; } = null!;
+            public SemaphoreSlim WriteLock { get; } = new(1, 1);
+        }
+
+        private readonly record struct ParsedHttpRequest(
+            string Method,
+            string Path,
+            string Body,
+            bool KeepAlive,
+            bool IsWebSocketUpgrade,
+            string WebSocketKey);
+
         private sealed class BuzzPayload
         {
             public int TeamId { get; set; }
             public string? PlayerName { get; set; }
             public string? ClientId { get; set; }
             public string? SessionToken { get; set; }
+        }
+
+        private sealed class WsIncomingMessage
+        {
+            public string? T { get; set; }
+            public int TeamId { get; set; }
+            public string? PlayerName { get; set; }
+            public string? ClientId { get; set; }
+            public string? Token { get; set; }
+            public double? Ts { get; set; }
         }
 
         private sealed class PlayerSession
@@ -109,6 +149,7 @@ namespace QuizEngine.Services
 
         private readonly object _stateLock = new();
         private readonly ConcurrentDictionary<Guid, SseClient> _sseClients = new();
+        private readonly ConcurrentDictionary<Guid, WsClient> _wsClients = new();
         private readonly ConcurrentDictionary<string, DateTime> _recentClients = new();
         private readonly ConcurrentDictionary<string, PlayerSession> _playerSessions = new();
         private readonly ConcurrentDictionary<string, Queue<long>> _buzzRateWindows = new();
@@ -247,6 +288,10 @@ namespace QuizEngine.Services
             _listener = null;
             Port = 0;
 
+            foreach (var kv in _wsClients)
+            {
+                RemoveWsClient(kv.Key);
+            }
             foreach (var kv in _sseClients)
             {
                 RemoveSseClient(kv.Key);
@@ -298,7 +343,7 @@ namespace QuizEngine.Services
             }
 
             Interlocked.Increment(ref _broadcastCount);
-            _ = BroadcastSseAsync($"data: {json}\n\n");
+            _ = BroadcastStateAsync(json);
             return true;
         }
 
@@ -310,6 +355,14 @@ namespace QuizEngine.Services
                 {
                     var tcp = await _listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
                     tcp.NoDelay = true;
+                    try
+                    {
+                        tcp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+                    }
+                    catch (SocketException ex)
+                    {
+                        AppLog.Info("BuzzerWebServer", $"TCP KeepAlive Option übersprungen: {ex.Message}");
+                    }
                     _ = Task.Run(() => HandleClientAsync(tcp, ct), ct);
                 }
                 catch (OperationCanceledException)
@@ -336,7 +389,7 @@ namespace QuizEngine.Services
                 {
                     await Task.Delay(TimeSpan.FromSeconds(12), ct).ConfigureAwait(false);
                     PruneStaleClients();
-                    await BroadcastSseAsync(": keepalive\n\n").ConfigureAwait(false);
+                    await BroadcastSseOnlyAsync(": keepalive\n\n").ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -351,154 +404,142 @@ namespace QuizEngine.Services
 
         private async Task HandleClientAsync(TcpClient tcp, CancellationToken ct)
         {
-            bool keepOpenForSse = false;
+            bool handedOffPersistent = false;
             try
             {
                 var stream = tcp.GetStream();
-                stream.ReadTimeout = 5000;
+                const int maxKeepAliveRequests = 32;
 
-                var request = await ReadHttpRequestAsync(stream, ct).ConfigureAwait(false);
-                if (request == null) return;
-
-                string method = request.Value.Method;
-                string path = request.Value.Path;
-                string body = request.Value.Body;
-
-                if (method == "OPTIONS")
+                for (int reqIdx = 0; reqIdx < maxKeepAliveRequests && !ct.IsCancellationRequested; reqIdx++)
                 {
-                    await WriteResponseAsync(stream, "204 No Content", "text/plain", [], ct).ConfigureAwait(false);
-                    return;
-                }
+                    using var idleCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    idleCts.CancelAfter(reqIdx == 0 ? TimeSpan.FromSeconds(5) : TimeSpan.FromSeconds(15));
 
-                if (method == "GET" && (path == "/" || path == "/index.html"))
-                {
-                    byte[] htmlBytes = Encoding.UTF8.GetBytes(BuzzerClientHtml);
-                    await WriteResponseAsync(stream, "200 OK", "text/html; charset=utf-8", htmlBytes, ct, HtmlContentSecurityPolicy).ConfigureAwait(false);
-                    return;
-                }
-
-                if (method == "GET" && path == "/app.js")
-                {
-                    byte[] jsBytes = Encoding.UTF8.GetBytes(BuzzerClientJs);
-                    await WriteResponseAsync(stream, "200 OK", "application/javascript; charset=utf-8", jsBytes, ct).ConfigureAwait(false);
-                    return;
-                }
-
-                if (method == "GET" && path == "/manifest.json")
-                {
-                    byte[] manifestBytes = Encoding.UTF8.GetBytes(BuzzerManifestJson);
-                    await WriteResponseAsync(stream, "200 OK", "application/manifest+json; charset=utf-8", manifestBytes, ct).ConfigureAwait(false);
-                    return;
-                }
-
-                if (method == "GET" && path == "/icon.svg")
-                {
-                    byte[] iconBytes = Encoding.UTF8.GetBytes(BuzzerIconSvg);
-                    await WriteResponseAsync(stream, "200 OK", "image/svg+xml; charset=utf-8", iconBytes, ct).ConfigureAwait(false);
-                    return;
-                }
-
-                if (method == "GET" && path == "/api/ping")
-                {
-                    await WriteResponseAsync(stream, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"), ct).ConfigureAwait(false);
-                    return;
-                }
-
-                if (method == "GET" && path == "/api/state")
-                {
-                    string json;
-                    lock (_stateLock) json = _currentStateJson;
-                    await WriteResponseAsync(stream, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), ct).ConfigureAwait(false);
-                    return;
-                }
-
-                if (method == "GET" && path == "/events")
-                {
-                    keepOpenForSse = true;
-                    await HandleSseConnectionAsync(tcp, stream, ct).ConfigureAwait(false);
-                    return;
-                }
-
-                if (method == "POST" && path == "/api/join")
-                {
-                    var payload = TryDeserialize<BuzzPayload>(body);
-                    string safeClientId = SanitizeClientId(payload?.ClientId);
-                    string clientKey = !string.IsNullOrWhiteSpace(safeClientId)
-                        ? safeClientId
-                        : tcp.Client.RemoteEndPoint?.ToString() ?? Guid.NewGuid().ToString("N");
-                    _recentClients[clientKey] = DateTime.UtcNow;
-                    NotifyConnectedCountIfChanged();
-
-                    // S3: Kryptografisches Session-Token pro Client/Team ausstellen (Anti-Cheat gegen Team-Spoofing)
-                    string? issuedToken = null;
-                    if (payload != null && payload.TeamId > 0)
+                    ParsedHttpRequest? request;
+                    try
                     {
-                        var session = _playerSessions.AddOrUpdate(
-                            clientKey,
-                            _ => new PlayerSession
-                            {
-                                Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(),
-                                TeamId = payload.TeamId,
-                                LastSeenUtc = DateTime.UtcNow
-                            },
-                            (_, existing) =>
-                            {
-                                existing.TeamId = payload.TeamId;
-                                existing.LastSeenUtc = DateTime.UtcNow;
-                                return existing;
-                            });
-                        issuedToken = session.Token;
+                        request = await ReadHttpRequestAsync(stream, idleCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        // Normales Keep-Alive-Idle-Timeout
+                        break;
                     }
 
-                    string json;
-                    lock (_stateLock) json = _currentStateJson;
-                    await WriteResponseAsync(stream, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), ct, extraHeader: issuedToken != null ? $"X-Buzzer-Token: {issuedToken}" : null).ConfigureAwait(false);
-                    return;
-                }
+                    if (request == null) break;
 
-                if (method == "POST" && path == "/api/buzz")
-                {
-                    long arrivalTicks = Stopwatch.GetTimestamp();
-                    var payload = TryDeserialize<BuzzPayload>(body);
-                    if (payload == null || payload.TeamId <= 0)
+                    string method = request.Value.Method;
+                    string path = request.Value.Path;
+                    string body = request.Value.Body;
+                    bool keepAlive = request.Value.KeepAlive && reqIdx < maxKeepAliveRequests - 1;
+
+                    if (method == "GET" && path == "/ws" && request.Value.IsWebSocketUpgrade)
                     {
-                        await WriteResponseAsync(stream, "400 Bad Request", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false}"), ct).ConfigureAwait(false);
+                        handedOffPersistent = true;
+                        await HandleWebSocketConnectionAsync(tcp, stream, request.Value.WebSocketKey, ct).ConfigureAwait(false);
                         return;
                     }
 
-                    string safeClientId = SanitizeClientId(payload.ClientId);
-                    string rateKey = !string.IsNullOrWhiteSpace(safeClientId)
-                        ? safeClientId
-                        : (tcp.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "anon";
-
-                    // S3: Sliding-Window Rate-Limit gegen Buzzer-Spam/Flooding
-                    if (!TryConsumeBuzzRateLimit(rateKey))
+                    if (method == "GET" && path == "/events")
                     {
-                        await WriteResponseAsync(stream, "429 Too Many Requests", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"rate_limited\"}"), ct).ConfigureAwait(false);
+                        handedOffPersistent = true;
+                        await HandleSseConnectionAsync(tcp, stream, ct).ConfigureAwait(false);
                         return;
                     }
 
-                    // S3: Session-Token & Team-Bindung prüfen (sobald Client per /api/join beigetreten ist oder EnforceSessionToken aktiv)
-                    if (!ValidateBuzzSession(safeClientId, payload.TeamId, payload.SessionToken))
+                    if (method == "OPTIONS")
                     {
-                        await WriteResponseAsync(stream, "403 Forbidden", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"invalid_session_token\"}"), ct).ConfigureAwait(false);
-                        return;
+                        await WriteResponseAsync(stream, "204 No Content", "text/plain", [], ct, keepAlive: keepAlive).ConfigureAwait(false);
+                        if (!keepAlive) break;
+                        continue;
                     }
 
-                    if (!string.IsNullOrWhiteSpace(safeClientId))
+                    if (method == "GET" && (path == "/" || path == "/index.html"))
                     {
-                        _recentClients[safeClientId] = DateTime.UtcNow;
-                        NotifyConnectedCountIfChanged();
+                        await WriteResponseAsync(stream, "200 OK", "text/html; charset=utf-8", HtmlResponseBytes, ct, HtmlContentSecurityPolicy, keepAlive: keepAlive).ConfigureAwait(false);
+                        if (!keepAlive) break;
+                        continue;
                     }
 
-                    string safePlayer = SanitizePlayerName(payload.PlayerName);
+                    if (method == "GET" && path == "/app.js")
+                    {
+                        await WriteResponseAsync(stream, "200 OK", "application/javascript; charset=utf-8", JsResponseBytes, ct, keepAlive: keepAlive).ConfigureAwait(false);
+                        if (!keepAlive) break;
+                        continue;
+                    }
 
-                    BuzzReceived?.Invoke(payload.TeamId, safePlayer, arrivalTicks);
-                    await WriteResponseAsync(stream, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"), ct).ConfigureAwait(false);
-                    return;
+                    if (method == "GET" && path == "/manifest.json")
+                    {
+                        await WriteResponseAsync(stream, "200 OK", "application/manifest+json; charset=utf-8", ManifestResponseBytes, ct, keepAlive: keepAlive, cacheControl: "public, max-age=300").ConfigureAwait(false);
+                        if (!keepAlive) break;
+                        continue;
+                    }
+
+                    if (method == "GET" && path == "/icon.svg")
+                    {
+                        await WriteResponseAsync(stream, "200 OK", "image/svg+xml; charset=utf-8", IconResponseBytes, ct, keepAlive: keepAlive, cacheControl: "public, max-age=300").ConfigureAwait(false);
+                        if (!keepAlive) break;
+                        continue;
+                    }
+
+                    if (method == "GET" && path == "/api/ping")
+                    {
+                        await WriteResponseAsync(stream, "200 OK", "application/json; charset=utf-8", PingOkBytes, ct, keepAlive: keepAlive).ConfigureAwait(false);
+                        if (!keepAlive) break;
+                        continue;
+                    }
+
+                    if (method == "GET" && path == "/api/state")
+                    {
+                        string json;
+                        lock (_stateLock) json = _currentStateJson;
+                        await WriteResponseAsync(stream, "200 OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json), ct, keepAlive: keepAlive).ConfigureAwait(false);
+                        if (!keepAlive) break;
+                        continue;
+                    }
+
+                    if (method == "POST" && path == "/api/join")
+                    {
+                        var payload = TryDeserialize<BuzzPayload>(body);
+                        string? issuedToken = RegisterClientJoin(
+                            payload?.ClientId,
+                            payload?.TeamId ?? 0,
+                            tcp.Client.RemoteEndPoint?.ToString());
+
+                        string json;
+                        lock (_stateLock) json = _currentStateJson;
+                        await WriteResponseAsync(
+                            stream,
+                            "200 OK",
+                            "application/json; charset=utf-8",
+                            Encoding.UTF8.GetBytes(json),
+                            ct,
+                            extraHeader: issuedToken != null ? $"X-Buzzer-Token: {issuedToken}" : null,
+                            keepAlive: keepAlive).ConfigureAwait(false);
+                        if (!keepAlive) break;
+                        continue;
+                    }
+
+                    if (method == "POST" && path == "/api/buzz")
+                    {
+                        long arrivalTicks = Stopwatch.GetTimestamp();
+                        var payload = TryDeserialize<BuzzPayload>(body);
+                        var (statusCode, responseBytes) = ProcessIncomingBuzz(
+                            payload?.TeamId ?? 0,
+                            payload?.PlayerName,
+                            payload?.ClientId,
+                            payload?.SessionToken,
+                            (tcp.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString(),
+                            arrivalTicks);
+
+                        await WriteResponseAsync(stream, statusCode, "application/json; charset=utf-8", responseBytes, ct, keepAlive: keepAlive).ConfigureAwait(false);
+                        if (!keepAlive) break;
+                        continue;
+                    }
+
+                    await WriteResponseAsync(stream, "404 Not Found", "text/plain; charset=utf-8", NotFoundBytes, ct, keepAlive: keepAlive).ConfigureAwait(false);
+                    if (!keepAlive) break;
                 }
-
-                await WriteResponseAsync(stream, "404 Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Not found"), ct).ConfigureAwait(false);
             }
             catch (IOException)
             {
@@ -518,19 +559,267 @@ namespace QuizEngine.Services
             }
             finally
             {
-                if (!keepOpenForSse)
+                if (!handedOffPersistent)
                 {
-                    try { tcp.Close(); } catch { /* best-effort close */ }
+                    try { tcp.Close(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"TCP close: {ex.Message}"); }
                 }
+            }
+        }
+
+        private string? RegisterClientJoin(string? rawClientId, int teamId, string? fallbackEndpoint)
+        {
+            string safeClientId = SanitizeClientId(rawClientId);
+            string clientKey = !string.IsNullOrWhiteSpace(safeClientId)
+                ? safeClientId
+                : fallbackEndpoint ?? Guid.NewGuid().ToString("N");
+            _recentClients[clientKey] = DateTime.UtcNow;
+            NotifyConnectedCountIfChanged();
+
+            if (teamId <= 0) return null;
+
+            // S3: Kryptografisches Session-Token pro Client/Team ausstellen (Anti-Cheat gegen Team-Spoofing)
+            var session = _playerSessions.AddOrUpdate(
+                clientKey,
+                _ => new PlayerSession
+                {
+                    Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(),
+                    TeamId = teamId,
+                    LastSeenUtc = DateTime.UtcNow
+                },
+                (_, existing) =>
+                {
+                    existing.TeamId = teamId;
+                    existing.LastSeenUtc = DateTime.UtcNow;
+                    return existing;
+                });
+            return session.Token;
+        }
+
+        private (string HttpStatus, byte[] ResponseJson) ProcessIncomingBuzz(
+            int teamId,
+            string? playerName,
+            string? clientId,
+            string? sessionToken,
+            string? fallbackRemoteIp,
+            long arrivalTicks)
+        {
+            if (teamId <= 0)
+            {
+                return ("400 Bad Request", BuzzBadRequestBytes);
+            }
+
+            string safeClientId = SanitizeClientId(clientId);
+            string rateKey = !string.IsNullOrWhiteSpace(safeClientId)
+                ? safeClientId
+                : fallbackRemoteIp ?? "anon";
+
+            // S3: Sliding-Window Rate-Limit gegen Buzzer-Spam/Flooding
+            if (!TryConsumeBuzzRateLimit(rateKey))
+            {
+                return ("429 Too Many Requests", BuzzRateLimitedBytes);
+            }
+
+            // S3: Session-Token & Team-Bindung prüfen (sobald Client per Join beigetreten ist oder EnforceSessionToken aktiv)
+            if (!ValidateBuzzSession(safeClientId, teamId, sessionToken))
+            {
+                return ("403 Forbidden", BuzzInvalidTokenBytes);
+            }
+
+            if (!string.IsNullOrWhiteSpace(safeClientId))
+            {
+                _recentClients[safeClientId] = DateTime.UtcNow;
+                NotifyConnectedCountIfChanged();
+            }
+
+            string safePlayer = SanitizePlayerName(playerName);
+            BuzzReceived?.Invoke(teamId, safePlayer, arrivalTicks);
+            return ("200 OK", PingOkBytes);
+        }
+
+        // Vollduplex RFC 6455 WebSocket-Verbindung (/ws) – umgeht Cloudflare-SSE-Buffering und reduziert Discord-Tunnel-Latenz drastisch
+        private async Task HandleWebSocketConnectionAsync(TcpClient tcp, NetworkStream stream, string wsKey, CancellationToken ct)
+        {
+            if (_wsClients.Count + _sseClients.Count >= Math.Max(1, MaxConcurrentSseConnections))
+            {
+                await WriteResponseAsync(stream, "503 Service Unavailable", "text/plain; charset=utf-8", TooManyConnectionsBytes, ct).ConfigureAwait(false);
+                try { tcp.Close(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"WS reject close: {ex.Message}"); }
+                return;
+            }
+
+#pragma warning disable CA5350 // RFC 6455 schreibt SHA-1 für Sec-WebSocket-Accept zwingend vor
+            byte[] acceptHash = SHA1.HashData(Encoding.ASCII.GetBytes(wsKey + WebSocketMagicGuid));
+#pragma warning restore CA5350
+            string acceptKey = Convert.ToBase64String(acceptHash);
+
+            string handshake =
+                "HTTP/1.1 101 Switching Protocols\r\n" +
+                "Connection: Upgrade\r\n" +
+                "Upgrade: websocket\r\n" +
+                $"Sec-WebSocket-Accept: {acceptKey}\r\n\r\n";
+
+            WebSocket? ws = null;
+            WsClient? wsClient = null;
+            try
+            {
+                byte[] handshakeBytes = Encoding.ASCII.GetBytes(handshake);
+                await stream.WriteAsync(handshakeBytes, ct).ConfigureAwait(false);
+                await stream.FlushAsync(ct).ConfigureAwait(false);
+
+                ws = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions
+                {
+                    IsServer = true,
+                    KeepAliveInterval = TimeSpan.FromSeconds(15)
+                });
+                wsClient = new WsClient { Client = tcp, Socket = ws };
+                _wsClients[wsClient.Id] = wsClient;
+                NotifyConnectedCountIfChanged();
+
+                // Sofort initialen Spielstand pushen
+                string initialJson;
+                lock (_stateLock) initialJson = _currentStateJson;
+                await SendWsTextAsync(wsClient, Encoding.UTF8.GetBytes($"{{\"t\":\"state\",\"s\":{initialJson}}}"), ct).ConfigureAwait(false);
+
+                byte[] recvBuf = new byte[4096];
+                using var msgBuffer = new MemoryStream();
+                string? remoteIp = (tcp.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString();
+
+                while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
+                {
+                    msgBuffer.SetLength(0);
+                    WebSocketReceiveResult result;
+                    do
+                    {
+                        result = await ws.ReceiveAsync(recvBuf, ct).ConfigureAwait(false);
+                        if (result.MessageType == WebSocketMessageType.Close)
+                        {
+                            try
+                            {
+                                await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Closing", CancellationToken.None).ConfigureAwait(false);
+                            }
+                            catch (Exception ex)
+                            {
+                                AppLog.Info("BuzzerWebServer", $"WS CloseOutput: {ex.Message}");
+                            }
+                            return;
+                        }
+
+                        if (result.Count > 0 && msgBuffer.Length + result.Count <= 8192)
+                        {
+                            msgBuffer.Write(recvBuf, 0, result.Count);
+                        }
+                    } while (!result.EndOfMessage);
+
+                    if (result.MessageType != WebSocketMessageType.Text || msgBuffer.Length == 0) continue;
+
+                    long arrivalTicks = Stopwatch.GetTimestamp();
+                    string text = Encoding.UTF8.GetString(msgBuffer.GetBuffer(), 0, (int)msgBuffer.Length);
+                    var msg = TryDeserialize<WsIncomingMessage>(text);
+                    if (msg == null || string.IsNullOrEmpty(msg.T)) continue;
+
+                    switch (msg.T)
+                    {
+                        case "ping":
+                            {
+                                string tsStr = msg.Ts.HasValue
+                                    ? msg.Ts.Value.ToString("R", CultureInfo.InvariantCulture)
+                                    : "0";
+                                await SendWsTextAsync(wsClient, Encoding.UTF8.GetBytes($"{{\"t\":\"pong\",\"ts\":{tsStr}}}"), ct).ConfigureAwait(false);
+                                break;
+                            }
+                        case "join":
+                            {
+                                string? token = RegisterClientJoin(msg.ClientId, msg.TeamId, tcp.Client.RemoteEndPoint?.ToString());
+                                string stateJson;
+                                lock (_stateLock) stateJson = _currentStateJson;
+                                string tokJson = token != null ? $"\"{token}\"" : "null";
+                                await SendWsTextAsync(wsClient, Encoding.UTF8.GetBytes($"{{\"t\":\"joined\",\"token\":{tokJson},\"s\":{stateJson}}}"), ct).ConfigureAwait(false);
+                                break;
+                            }
+                        case "buzz":
+                            {
+                                var (statusCode, _) = ProcessIncomingBuzz(
+                                    msg.TeamId,
+                                    msg.PlayerName,
+                                    msg.ClientId,
+                                    msg.Token,
+                                    remoteIp,
+                                    arrivalTicks);
+
+                                string ackJson = statusCode.StartsWith("200", StringComparison.Ordinal)
+                                    ? "{\"t\":\"ack\",\"ok\":true}"
+                                    : (statusCode.StartsWith("429", StringComparison.Ordinal)
+                                        ? "{\"t\":\"ack\",\"ok\":false,\"error\":\"rate_limited\"}"
+                                        : (statusCode.StartsWith("403", StringComparison.Ordinal)
+                                            ? "{\"t\":\"ack\",\"ok\":false,\"error\":\"invalid_session_token\"}"
+                                            : "{\"t\":\"ack\",\"ok\":false,\"error\":\"bad_request\"}"));
+                                await SendWsTextAsync(wsClient, Encoding.UTF8.GetBytes(ackJson), ct).ConfigureAwait(false);
+                                break;
+                            }
+                    }
+                }
+            }
+            catch (WebSocketException)
+            {
+                // Client hat WebSocket-Verbindung getrennt
+            }
+            catch (IOException)
+            {
+                // Normales Trennen durch Client
+            }
+            catch (OperationCanceledException)
+            {
+                // Server wird gestoppt
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("BuzzerWebServer", "WebSocket-Verbindungsfehler.", ex);
+            }
+            finally
+            {
+                if (wsClient != null)
+                {
+                    RemoveWsClient(wsClient.Id);
+                }
+                else
+                {
+                    try { ws?.Dispose(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"WS dispose: {ex.Message}"); }
+                    try { tcp.Close(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"WS tcp close: {ex.Message}"); }
+                }
+                NotifyConnectedCountIfChanged();
+            }
+        }
+
+        private static async Task<bool> SendWsTextAsync(WsClient client, byte[] utf8Payload, CancellationToken ct)
+        {
+            if (client.Socket.State != WebSocketState.Open) return false;
+            using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            sendCts.CancelAfter(TimeSpan.FromSeconds(2));
+            try
+            {
+                await client.WriteLock.WaitAsync(sendCts.Token).ConfigureAwait(false);
+                try
+                {
+                    if (client.Socket.State != WebSocketState.Open) return false;
+                    await client.Socket.SendAsync(utf8Payload, WebSocketMessageType.Text, endOfMessage: true, sendCts.Token).ConfigureAwait(false);
+                    return true;
+                }
+                finally
+                {
+                    client.WriteLock.Release();
+                }
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
 
         private async Task HandleSseConnectionAsync(TcpClient tcp, NetworkStream stream, CancellationToken ct)
         {
-            // S3: Verbindungslimit für SSE-Streams gegen DoS/Socket-Erschöpfung
-            if (_sseClients.Count >= Math.Max(1, MaxConcurrentSseConnections))
+            // S3: Verbindungslimit für SSE- & WebSocket-Streams gegen DoS/Socket-Erschöpfung
+            if (_wsClients.Count + _sseClients.Count >= Math.Max(1, MaxConcurrentSseConnections))
             {
-                await WriteResponseAsync(stream, "503 Service Unavailable", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Too many buzzer connections"), ct).ConfigureAwait(false);
+                await WriteResponseAsync(stream, "503 Service Unavailable", "text/plain; charset=utf-8", TooManyConnectionsBytes, ct).ConfigureAwait(false);
                 try { tcp.Close(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"SSE reject close: {ex.Message}"); }
                 return;
             }
@@ -563,7 +852,7 @@ namespace QuizEngine.Services
                     if (read == 0) break;
                 }
             }
-            catch
+            catch (Exception)
             {
                 // SSE-Verbindung vom Client beendet
             }
@@ -574,38 +863,113 @@ namespace QuizEngine.Services
             }
         }
 
-        private async Task BroadcastSseAsync(string payload)
+        // Paralleler Fan-Out-Broadcast an alle WebSocket- und SSE-Clients (verhindert Head-of-Line-Blocking bei langsamen Mobilclients!)
+        private async Task BroadcastStateAsync(string stateJson)
         {
-            if (_sseClients.IsEmpty) return;
-            byte[] data = Encoding.UTF8.GetBytes(payload);
-            var dead = new List<Guid>();
+            if (_wsClients.IsEmpty && _sseClients.IsEmpty) return;
 
-            foreach (var kv in _sseClients)
+            var tasks = new List<Task>();
+            var deadWs = new ConcurrentBag<Guid>();
+            var deadSse = new ConcurrentBag<Guid>();
+
+            if (!_wsClients.IsEmpty)
             {
-                var client = kv.Value;
-                try
+                byte[] wsData = Encoding.UTF8.GetBytes($"{{\"t\":\"state\",\"s\":{stateJson}}}");
+                foreach (var kv in _wsClients)
                 {
-                    await client.WriteLock.WaitAsync().ConfigureAwait(false);
-                    try
+                    Guid id = kv.Key;
+                    var client = kv.Value;
+                    tasks.Add(Task.Run(async () =>
                     {
-                        await client.Stream.WriteAsync(data).ConfigureAwait(false);
-                        await client.Stream.FlushAsync().ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        client.WriteLock.Release();
-                    }
-                }
-                catch
-                {
-                    dead.Add(kv.Key);
+                        bool ok = await SendWsTextAsync(client, wsData, CancellationToken.None).ConfigureAwait(false);
+                        if (!ok) deadWs.Add(id);
+                    }));
                 }
             }
 
-            if (dead.Count > 0)
+            if (!_sseClients.IsEmpty)
+            {
+                byte[] sseData = Encoding.UTF8.GetBytes($"data: {stateJson}\n\n");
+                foreach (var kv in _sseClients)
+                {
+                    Guid id = kv.Key;
+                    var client = kv.Value;
+                    tasks.Add(Task.Run(async () =>
+                    {
+                        if (!await SendSseBytesAsync(client, sseData).ConfigureAwait(false))
+                            deadSse.Add(id);
+                    }));
+                }
+            }
+
+            if (tasks.Count > 0)
+            {
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
+
+            bool anyRemoved = false;
+            foreach (var id in deadWs) { RemoveWsClient(id); anyRemoved = true; }
+            foreach (var id in deadSse) { RemoveSseClient(id); anyRemoved = true; }
+            if (anyRemoved) NotifyConnectedCountIfChanged();
+        }
+
+        private async Task BroadcastSseOnlyAsync(string payload)
+        {
+            if (_sseClients.IsEmpty) return;
+            byte[] data = Encoding.UTF8.GetBytes(payload);
+            var dead = new ConcurrentBag<Guid>();
+            var tasks = new List<Task>(_sseClients.Count);
+
+            foreach (var kv in _sseClients)
+            {
+                Guid id = kv.Key;
+                var client = kv.Value;
+                tasks.Add(Task.Run(async () =>
+                {
+                    if (!await SendSseBytesAsync(client, data).ConfigureAwait(false))
+                        dead.Add(id);
+                }));
+            }
+
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+
+            if (!dead.IsEmpty)
             {
                 foreach (var id in dead) RemoveSseClient(id);
                 NotifyConnectedCountIfChanged();
+            }
+        }
+
+        private static async Task<bool> SendSseBytesAsync(SseClient client, byte[] data)
+        {
+            using var sendCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            try
+            {
+                await client.WriteLock.WaitAsync(sendCts.Token).ConfigureAwait(false);
+                try
+                {
+                    await client.Stream.WriteAsync(data, sendCts.Token).ConfigureAwait(false);
+                    await client.Stream.FlushAsync(sendCts.Token).ConfigureAwait(false);
+                    return true;
+                }
+                finally
+                {
+                    client.WriteLock.Release();
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private void RemoveWsClient(Guid id)
+        {
+            if (_wsClients.TryRemove(id, out var client))
+            {
+                try { client.Socket.Dispose(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"WS socket dispose: {ex.Message}"); }
+                try { client.Client.Close(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"WS client close: {ex.Message}"); }
+                try { client.WriteLock.Dispose(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"WS lock dispose: {ex.Message}"); }
             }
         }
 
@@ -613,9 +977,9 @@ namespace QuizEngine.Services
         {
             if (_sseClients.TryRemove(id, out var client))
             {
-                try { client.Stream.Close(); } catch { /* best-effort close */ }
-                try { client.Client.Close(); } catch { /* best-effort close */ }
-                try { client.WriteLock.Dispose(); } catch { /* best-effort dispose */ }
+                try { client.Stream.Close(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"SSE stream close: {ex.Message}"); }
+                try { client.Client.Close(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"SSE client close: {ex.Message}"); }
+                try { client.WriteLock.Dispose(); } catch (Exception ex) { AppLog.Info("BuzzerWebServer", $"SSE lock dispose: {ex.Message}"); }
             }
         }
 
@@ -631,7 +995,7 @@ namespace QuizEngine.Services
             if (removed) NotifyConnectedCountIfChanged();
         }
 
-        private int ComputeConnectedPlayersCount() => Math.Max(_sseClients.Count, _recentClients.Count);
+        private int ComputeConnectedPlayersCount() => Math.Max(_wsClients.Count + _sseClients.Count, _recentClients.Count);
 
         private void NotifyConnectedCountIfChanged()
         {
@@ -641,12 +1005,12 @@ namespace QuizEngine.Services
             ConnectedPlayersChanged?.Invoke(count);
         }
 
-        private static async Task<(string Method, string Path, string Body)?> ReadHttpRequestAsync(NetworkStream stream, CancellationToken ct)
+        private static async Task<ParsedHttpRequest?> ReadHttpRequestAsync(NetworkStream stream, CancellationToken ct)
         {
             const int maxHeaderBytes = 8192;
             const int maxBodyBytes = 4096;
 
-            using var ms = new MemoryStream();
+            using var ms = new MemoryStream(1024);
             byte[] buf = new byte[1024];
             int headerEndIndex = -1;
 
@@ -656,14 +1020,14 @@ namespace QuizEngine.Services
                 if (read <= 0) return null;
                 ms.Write(buf, 0, read);
 
-                byte[] arr = ms.ToArray();
-                headerEndIndex = FindHeaderTerminator(arr);
+                headerEndIndex = FindHeaderTerminator(ms.GetBuffer(), (int)ms.Length);
                 if (headerEndIndex >= 0) break;
             }
 
             if (headerEndIndex < 0) return null;
 
-            byte[] allSoFar = ms.ToArray();
+            byte[] allSoFar = ms.GetBuffer();
+            int totalLen = (int)ms.Length;
             string headerText = Encoding.ASCII.GetString(allSoFar, 0, headerEndIndex);
             string[] lines = headerText.Split("\r\n", StringSplitOptions.None);
             if (lines.Length == 0) return null;
@@ -673,28 +1037,50 @@ namespace QuizEngine.Services
 
             string method = reqLine[0].Trim().ToUpperInvariant();
             string rawPath = reqLine[1].Trim();
+            bool isHttp11 = reqLine.Length >= 3 && reqLine[2].Contains("1.1", StringComparison.Ordinal);
             int qIdx = rawPath.IndexOf('?');
             string path = qIdx >= 0 ? rawPath[..qIdx] : rawPath;
 
             int contentLength = 0;
+            bool connectionClose = !isHttp11;
+            bool hasUpgradeWebSocket = false;
+            string wsKey = string.Empty;
+
             for (int i = 1; i < lines.Length; i++)
             {
                 int colon = lines[i].IndexOf(':');
                 if (colon <= 0) continue;
                 string key = lines[i][..colon].Trim();
+                string val = lines[i][(colon + 1)..].Trim();
+
                 if (key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) &&
-                    int.TryParse(lines[i][(colon + 1)..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedLength))
+                    int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedLength))
                 {
                     contentLength = parsedLength;
+                }
+                else if (key.Equals("Connection", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (val.Contains("close", StringComparison.OrdinalIgnoreCase)) connectionClose = true;
+                    else if (val.Contains("keep-alive", StringComparison.OrdinalIgnoreCase)) connectionClose = false;
+                }
+                else if (key.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) &&
+                         val.Contains("websocket", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasUpgradeWebSocket = true;
+                }
+                else if (key.Equals("Sec-WebSocket-Key", StringComparison.OrdinalIgnoreCase))
+                {
+                    wsKey = val;
                 }
             }
 
             contentLength = Math.Clamp(contentLength, 0, maxBodyBytes);
             int bodyStart = headerEndIndex + 4;
-            int alreadyHave = Math.Max(0, allSoFar.Length - bodyStart);
+            int alreadyHave = Math.Max(0, totalLen - bodyStart);
+            bool hasExtraPipelinedBytes = alreadyHave > contentLength;
 
-            using var bodyMs = new MemoryStream();
-            if (alreadyHave > 0)
+            using var bodyMs = new MemoryStream(contentLength);
+            if (alreadyHave > 0 && contentLength > 0)
             {
                 bodyMs.Write(allSoFar, bodyStart, Math.Min(alreadyHave, contentLength));
             }
@@ -707,13 +1093,15 @@ namespace QuizEngine.Services
                 bodyMs.Write(buf, 0, read);
             }
 
-            string body = bodyMs.Length > 0 ? Encoding.UTF8.GetString(bodyMs.ToArray()) : string.Empty;
-            return (method, path, body);
+            string body = bodyMs.Length > 0 ? Encoding.UTF8.GetString(bodyMs.GetBuffer(), 0, (int)bodyMs.Length) : string.Empty;
+            bool isWsUpgrade = hasUpgradeWebSocket && !string.IsNullOrWhiteSpace(wsKey);
+            bool keepAlive = !connectionClose && !hasExtraPipelinedBytes && !isWsUpgrade;
+            return new ParsedHttpRequest(method, path, body, keepAlive, isWsUpgrade, wsKey);
         }
 
-        private static int FindHeaderTerminator(byte[] data)
+        private static int FindHeaderTerminator(byte[] data, int length)
         {
-            for (int i = 0; i <= data.Length - 4; i++)
+            for (int i = 0; i <= length - 4; i++)
             {
                 if (data[i] == '\r' && data[i + 1] == '\n' && data[i + 2] == '\r' && data[i + 3] == '\n')
                     return i;
@@ -765,13 +1153,15 @@ namespace QuizEngine.Services
             byte[] body,
             CancellationToken ct,
             string? cspHeader = null,
-            string? extraHeader = null)
+            string? extraHeader = null,
+            bool keepAlive = false,
+            string cacheControl = "no-store, no-cache")
         {
-            var sb = new StringBuilder();
+            var sb = new StringBuilder(256);
             sb.Append(CultureInfo.InvariantCulture, $"HTTP/1.1 {status}\r\n");
             sb.Append(CultureInfo.InvariantCulture, $"Content-Type: {contentType}\r\n");
             sb.Append(CultureInfo.InvariantCulture, $"Content-Length: {body.Length}\r\n");
-            sb.Append("Cache-Control: no-store, no-cache\r\n");
+            sb.Append(CultureInfo.InvariantCulture, $"Cache-Control: {cacheControl}\r\n");
             sb.Append("X-Content-Type-Options: nosniff\r\n");
             sb.Append("X-Frame-Options: DENY\r\n");
             sb.Append("Referrer-Policy: no-referrer\r\n");
@@ -783,7 +1173,7 @@ namespace QuizEngine.Services
             {
                 sb.Append(CultureInfo.InvariantCulture, $"{extraHeader}\r\n");
             }
-            sb.Append("Connection: close\r\n\r\n");
+            sb.Append(keepAlive ? "Connection: keep-alive\r\nKeep-Alive: timeout=15, max=32\r\n\r\n" : "Connection: close\r\n\r\n");
 
             byte[] headerBytes = Encoding.ASCII.GetBytes(sb.ToString());
             await stream.WriteAsync(headerBytes, ct).ConfigureAwait(false);
@@ -957,6 +1347,12 @@ namespace QuizEngine.Services
     box-shadow: 0 0 42px color-mix(in srgb, var(--team-color, #38bdf8) 55%, transparent), 0 16px 32px rgba(0,0,0,.55);
   }
   .buzz-btn.armed:active { transform: scale(.93); }
+  .buzz-btn.sending {
+    transform: scale(.95);
+    border-color: #fde047; color: #fff;
+    background: radial-gradient(circle at 35% 28%, var(--team-color, #38bdf8), #0e1c36 78%);
+    box-shadow: 0 0 54px color-mix(in srgb, #fde047 65%, transparent), 0 12px 26px rgba(0,0,0,.55);
+  }
   .buzz-btn:disabled { opacity: .6; cursor: not-allowed; }
   .queue { width: 100%; display: flex; flex-direction: column; gap: 6px; }
   .q-item {
@@ -1021,7 +1417,7 @@ namespace QuizEngine.Services
 </html>
 """;
 
-        // Ausgelagertes Client-Script (erlaubt striktes CSP "script-src 'self'", keinerlei innerHTML-Aufrufe)
+        // Ausgelagertes Client-Script (erlaubt striktes CSP "script-src 'self'", keinerlei innerHTML-Aufrufe, WebSocket-First für minimale Discord-Tunnel-Latenz)
         private const string BuzzerClientJs = """
 (() => {
   'use strict';
@@ -1041,10 +1437,19 @@ namespace QuizEngine.Services
 
   let state = null;
   let audioCtx = null;
+  let socket = null;
   let eventSource = null;
+  let transportMode = 'init'; // 'ws' | 'sse' | 'init'
+  let reconnectTimer = null;
+  let reconnectDelayMs = 400;
+  let wsFailures = 0;
   let wakeLock = null;
   let lastLatencyMs = null;
   let isConnected = false;
+  let sessionToken = '';
+  let pendingBuzz = false;
+  let pendingBuzzTimer = null;
+  let lastRenderedTeamsSig = '';
 
   const nameInput = document.getElementById('nameInput');
   const connPill = document.getElementById('connPill');
@@ -1057,6 +1462,13 @@ namespace QuizEngine.Services
     localStorage.setItem('qz_name', playerName);
   });
 
+  function warmAudio() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch {}
+  }
+
   function updateConnectionUi(online) {
     isConnected = online;
     connPill.classList.remove('ok', 'warn', 'err');
@@ -1068,12 +1480,13 @@ namespace QuizEngine.Services
     }
 
     reconnectBanner.classList.remove('show');
+    const modeTag = transportMode === 'ws' ? 'WS' : (transportMode === 'sse' ? 'SSE' : 'Live');
     if (typeof lastLatencyMs === 'number') {
       connPill.classList.add(lastLatencyMs < 150 ? 'ok' : 'warn');
-      connPill.textContent = `● Live · ${lastLatencyMs} ms`;
+      connPill.textContent = `● ${modeTag} · ${lastLatencyMs} ms`;
     } else {
       connPill.classList.add('ok');
-      connPill.textContent = '● Live';
+      connPill.textContent = `● ${modeTag}`;
     }
   }
 
@@ -1094,29 +1507,50 @@ namespace QuizEngine.Services
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       requestWakeLock();
-      measureLatencyAndSync();
+      if (!isWsOpen()) {
+        connectRealtime(true);
+      } else {
+        sendWsPing();
+      }
     }
   });
 
   function playClickTone(freq) {
     try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      warmAudio();
+      if (!audioCtx) return;
       const o = audioCtx.createOscillator();
       const g = audioCtx.createGain();
       o.type = 'triangle';
       o.frequency.setValueAtTime(freq, audioCtx.currentTime);
       g.gain.setValueAtTime(0.18, audioCtx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.14);
       o.connect(g);
       g.connect(audioCtx.destination);
       o.start();
-      o.stop(audioCtx.currentTime + 0.16);
+      o.stop(audioCtx.currentTime + 0.14);
     } catch {}
   }
 
-  let sessionToken = '';
+  function isWsOpen() {
+    return !!(socket && socket.readyState === WebSocket.OPEN);
+  }
+
+  function sendWsPing() {
+    if (!isWsOpen()) return;
+    try {
+      socket.send(JSON.stringify({ t: 'ping', ts: performance.now() }));
+    } catch {}
+  }
 
   async function sendJoin() {
+    if (isWsOpen()) {
+      try {
+        socket.send(JSON.stringify({ t: 'join', clientId, teamId: selectedTeamId, playerName }));
+        return;
+      } catch {}
+    }
+
     try {
       const r = await fetch('/api/join', {
         method: 'POST',
@@ -1134,23 +1568,63 @@ namespace QuizEngine.Services
     }
   }
 
+  function clearPendingBuzz() {
+    pendingBuzz = false;
+    if (pendingBuzzTimer) {
+      clearTimeout(pendingBuzzTimer);
+      pendingBuzzTimer = null;
+    }
+    const btn = document.getElementById('buzzBtn');
+    if (btn) btn.classList.remove('sending');
+  }
+
   async function triggerBuzz() {
-    requestWakeLock();
-    if (!state || !selectedTeamId) return;
+    if (pendingBuzz || !state || !selectedTeamId) return;
     const me = (state.teams || []).find(t => t.id === selectedTeamId);
     if (!state.isArmed || !me || me.isLockedOut) return;
     if (state.queue && state.queue.some(q => q.teamId === selectedTeamId)) return;
 
+    // 1. Netzwerk-Paket ZUERST abschicken (< 0.5 ms über offenes WebSocket, vor Audio/Vibration/DOM!)
+    let sentViaWs = false;
+    if (isWsOpen()) {
+      try {
+        socket.send(JSON.stringify({ t: 'buzz', clientId, teamId: selectedTeamId, playerName, token: sessionToken }));
+        sentViaWs = true;
+      } catch {}
+    }
+
+    // 2. Sofortiges optimistisches UI-Feedback (0 ms gefühlte Latenz!)
+    pendingBuzz = true;
+    const btn = document.getElementById('buzzBtn');
+    const label = document.getElementById('buzzLabel');
+    if (btn) btn.classList.add('sending');
+    if (label) label.textContent = state.language === 'en' ? '⚡ SENT!' : '⚡ GESENDET!';
+    if (pendingBuzzTimer) clearTimeout(pendingBuzzTimer);
+    pendingBuzzTimer = setTimeout(() => {
+      clearPendingBuzz();
+      if (state) render(state);
+    }, 1500);
+
     playClickTone(880);
-    if (navigator.vibrate) navigator.vibrate(40);
-    try {
-      await fetch('/api/buzz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId, teamId: selectedTeamId, playerName, sessionToken })
-      });
-    } catch {
-      updateConnectionUi(false);
+    if (navigator.vibrate) navigator.vibrate(35);
+    requestWakeLock();
+
+    if (!sentViaWs) {
+      try {
+        const r = await fetch('/api/buzz', {
+          method: 'POST',
+          keepalive: true,
+          priority: 'high',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clientId, teamId: selectedTeamId, playerName, sessionToken })
+        });
+        if (!r.ok && r.status === 403) {
+          await sendJoin();
+        }
+      } catch {
+        clearPendingBuzz();
+        updateConnectionUi(false);
+      }
     }
   }
 
@@ -1160,6 +1634,7 @@ namespace QuizEngine.Services
   });
 
   document.addEventListener('keydown', e => {
+    if (e.repeat) return;
     if (e.code === 'Space' && document.activeElement !== nameInput && selectedTeamId > 0) {
       e.preventDefault();
       triggerBuzz();
@@ -1168,13 +1643,16 @@ namespace QuizEngine.Services
 
   document.getElementById('changeTeamBtn').addEventListener('click', () => {
     selectedTeamId = 0;
+    lastRenderedTeamsSig = '';
     localStorage.removeItem('qz_tid');
+    clearPendingBuzz();
     if (state) render(state);
   });
 
   document.getElementById('reconnectBtn').addEventListener('click', () => {
-    connectSse();
-    measureLatencyAndSync();
+    wsFailures = 0;
+    reconnectDelayMs = 400;
+    connectRealtime(true);
   });
 
   function render(s) {
@@ -1196,45 +1674,50 @@ namespace QuizEngine.Services
         ? `${s.categoryTitle} · ${s.activePoints} ${t('Punkte', 'pts')}`
         : `${t('Phase', 'Phase')}: ${s.phase} · ${s.connectedPlayers || 1} ${t('verbunden', 'connected')}`;
 
-    const teamList = document.getElementById('teamList');
-    teamList.replaceChildren();
-    (s.teams || []).forEach(team => {
-      const color = safeColor(team.colorHex);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'team-btn';
-      btn.style.borderColor = color;
-
-      const dot = document.createElement('span');
-      dot.className = 'dot';
-      dot.style.background = color;
-
-      const textWrap = document.createElement('div');
-      const nameEl = document.createElement('div');
-      nameEl.textContent = team.name || 'Team';
-      const scoreEl = document.createElement('div');
-      scoreEl.className = 'team-score';
-      scoreEl.textContent = `${team.score} ${t('Pkt', 'pts')}`;
-
-      textWrap.appendChild(nameEl);
-      textWrap.appendChild(scoreEl);
-      btn.appendChild(dot);
-      btn.appendChild(textWrap);
-
-      btn.addEventListener('click', () => {
-        selectedTeamId = team.id;
-        localStorage.setItem('qz_tid', String(team.id));
-        requestWakeLock();
-        sendJoin();
-        render(state);
-      });
-      teamList.appendChild(btn);
-    });
-
     const me = (s.teams || []).find(team => team.id === selectedTeamId);
     if (!me) {
       document.getElementById('setupCard').style.display = 'block';
       document.getElementById('buzzerCard').style.display = 'none';
+
+      const teamsSig = JSON.stringify((s.teams || []).map(tm => [tm.id, tm.name, tm.score, tm.colorHex, en]));
+      if (teamsSig !== lastRenderedTeamsSig) {
+        lastRenderedTeamsSig = teamsSig;
+        const teamList = document.getElementById('teamList');
+        teamList.replaceChildren();
+        (s.teams || []).forEach(team => {
+          const color = safeColor(team.colorHex);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'team-btn';
+          btn.style.borderColor = color;
+
+          const dot = document.createElement('span');
+          dot.className = 'dot';
+          dot.style.background = color;
+
+          const textWrap = document.createElement('div');
+          const nameEl = document.createElement('div');
+          nameEl.textContent = team.name || 'Team';
+          const scoreEl = document.createElement('div');
+          scoreEl.className = 'team-score';
+          scoreEl.textContent = `${team.score} ${t('Pkt', 'pts')}`;
+
+          textWrap.appendChild(nameEl);
+          textWrap.appendChild(scoreEl);
+          btn.appendChild(dot);
+          btn.appendChild(textWrap);
+
+          btn.addEventListener('click', () => {
+            warmAudio();
+            selectedTeamId = team.id;
+            localStorage.setItem('qz_tid', String(team.id));
+            requestWakeLock();
+            sendJoin();
+            render(state);
+          });
+          teamList.appendChild(btn);
+        });
+      }
       return;
     }
 
@@ -1252,12 +1735,15 @@ namespace QuizEngine.Services
     btn.style.setProperty('--team-color', myColor);
 
     const alreadyBuzzed = (s.queue || []).some(q => q.teamId === me.id);
-    const canBuzz = s.isArmed && !me.isLockedOut && !alreadyBuzzed;
+    if (alreadyBuzzed || !s.isArmed || me.isLockedOut) {
+      clearPendingBuzz();
+    }
+    const canBuzz = s.isArmed && !me.isLockedOut && !alreadyBuzzed && !pendingBuzz;
 
     banner.className = 'status-banner';
     banner.style.borderColor = '';
     btn.classList.toggle('armed', canBuzz);
-    btn.disabled = !canBuzz;
+    btn.disabled = !canBuzz && !pendingBuzz;
 
     if (me.isLockedOut) {
       banner.classList.add('lockedout');
@@ -1280,12 +1766,12 @@ namespace QuizEngine.Services
     } else if (s.isArmed && s.isStealRound) {
       banner.classList.add('steal');
       banner.textContent = t('⚡ ABSTAUBER-RUNDE OFFEN – JETZT KLAUEN!', '⚡ STEAL ROUND OPEN – BUZZ TO STEAL!');
-      label.textContent = t('KLAUEN!', 'STEAL!');
+      label.textContent = pendingBuzz ? t('⚡ GESENDET!', '⚡ SENT!') : t('KLAUEN!', 'STEAL!');
       sub.textContent = t('Leertaste oder Tippen', 'Spacebar or Tap');
     } else if (s.isArmed) {
       banner.classList.add('armed');
       banner.textContent = t('⚡ BUZZER FREI – SCHNELL DRÜCKEN!', '⚡ BUZZER ARMED – PRESS NOW!');
-      label.textContent = 'BUZZER!';
+      label.textContent = pendingBuzz ? t('⚡ GESENDET!', '⚡ SENT!') : 'BUZZER!';
       sub.textContent = t('Leertaste oder Tippen', 'Spacebar or Tap');
     } else {
       banner.textContent = s.phase === 'Question'
@@ -1315,13 +1801,42 @@ namespace QuizEngine.Services
     });
   }
 
-  function connectSse() {
+  function closeSse() {
+    if (eventSource) {
+      try { eventSource.close(); } catch {}
+      eventSource = null;
+    }
+  }
+
+  function closeWs() {
+    if (socket) {
+      try {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+        socket.close();
+      } catch {}
+      socket = null;
+    }
+  }
+
+  function scheduleReconnect() {
+    if (reconnectTimer) return;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connectRealtime(false);
+    }, reconnectDelayMs);
+    reconnectDelayMs = Math.min(4000, Math.round(reconnectDelayMs * 1.7));
+  }
+
+  function connectSseFallback() {
+    closeSse();
+    transportMode = 'sse';
     try {
-      if (eventSource) {
-        try { eventSource.close(); } catch {}
-      }
       eventSource = new EventSource('/events');
       eventSource.onopen = () => {
+        reconnectDelayMs = 400;
         updateConnectionUi(true);
         sendJoin();
       };
@@ -1339,7 +1854,95 @@ namespace QuizEngine.Services
     }
   }
 
-  async function measureLatencyAndSync() {
+  function connectRealtime(forceWs) {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+
+    const canUseWs = typeof WebSocket === 'function' && (forceWs || wsFailures < 3);
+    if (!canUseWs) {
+      connectSseFallback();
+      measureHttpLatencyAndSync();
+      return;
+    }
+
+    closeSse();
+    closeWs();
+    let openedOnce = false;
+
+    try {
+      const proto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+      const ws = new WebSocket(`${proto}${window.location.host}/ws`);
+      socket = ws;
+
+      ws.onopen = () => {
+        openedOnce = true;
+        wsFailures = 0;
+        reconnectDelayMs = 400;
+        transportMode = 'ws';
+        updateConnectionUi(true);
+        sendJoin();
+        sendWsPing();
+      };
+
+      ws.onmessage = ev => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (!msg || !msg.t) return;
+          if (msg.t === 'pong') {
+            if (typeof msg.ts === 'number') {
+              lastLatencyMs = Math.max(1, Math.round(performance.now() - msg.ts));
+            }
+            updateConnectionUi(true);
+            return;
+          }
+          if (msg.t === 'joined') {
+            if (msg.token) sessionToken = msg.token;
+            updateConnectionUi(true);
+            if (msg.s) render(msg.s);
+            return;
+          }
+          if (msg.t === 'state') {
+            updateConnectionUi(true);
+            if (msg.s) render(msg.s);
+            return;
+          }
+          if (msg.t === 'ack') {
+            if (!msg.ok) {
+              clearPendingBuzz();
+              if (msg.error === 'invalid_session_token') sendJoin();
+              if (state) render(state);
+            }
+            return;
+          }
+        } catch {}
+      };
+
+      ws.onerror = () => {
+        if (!openedOnce) wsFailures++;
+      };
+
+      ws.onclose = () => {
+        if (socket !== ws) return;
+        socket = null;
+        if (!openedOnce) wsFailures++;
+        updateConnectionUi(false);
+        if (wsFailures >= 3) {
+          connectSseFallback();
+          measureHttpLatencyAndSync();
+        } else {
+          scheduleReconnect();
+        }
+      };
+    } catch {
+      wsFailures++;
+      connectSseFallback();
+      measureHttpLatencyAndSync();
+    }
+  }
+
+  async function measureHttpLatencyAndSync() {
     const start = performance.now();
     try {
       const r = await fetch('/api/state', { cache: 'no-store' });
@@ -1355,9 +1958,18 @@ namespace QuizEngine.Services
     }
   }
 
-  setInterval(measureLatencyAndSync, 5000);
-  connectSse();
-  measureLatencyAndSync();
+  // Bei offenem WebSocket nur winziger 24-Byte WS-Ping alle 10s (hält Cloudflare-Tunnel warm & zeigt echte RTT, KEIN 5s HTTP-Polling-Sturm!)
+  setInterval(() => {
+    if (isWsOpen()) {
+      sendWsPing();
+    } else if (transportMode === 'sse') {
+      measureHttpLatencyAndSync();
+    } else if (!isConnected) {
+      connectRealtime(false);
+    }
+  }, 10000);
+
+  connectRealtime(true);
 })();
 """;
     }
