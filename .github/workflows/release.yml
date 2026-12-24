@@ -106,7 +106,6 @@ jobs:
           }
           if ("${{ steps.signing.outputs.enabled }}" -eq "true") {
             $buildArgs["CertPath"] = "${{ steps.signing.outputs.cert_path }}"
-            $buildArgs["CertPassword"] = $env:SIGNING_CERT_PASSWORD
           }
           .\build-installer.ps1 @buildArgs
 

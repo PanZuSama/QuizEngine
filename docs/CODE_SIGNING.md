@@ -31,7 +31,8 @@ Beim nächsten Release-Tag (`v3.2.0` etc.) signiert `.github/workflows/release.y
 
 ### Lokales Signieren
 ```powershell
-.\build-installer.ps1 -CertPath "C:\pfad\cert.pfx" -CertPassword "GEHEIM"
+$env:SIGNING_CERT_PASSWORD = "GEHEIM"
+.\build-installer.ps1 -CertPath "C:\pfad\cert.pfx"
 # oder mit Zertifikat aus dem Windows-Zertifikatsspeicher:
 .\build-installer.ps1 -CertThumbprint "DEIN_SHA1_THUMBPRINT"
 ```

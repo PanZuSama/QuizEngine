@@ -15,7 +15,7 @@ param(
     [switch]$SkipCloudflared,
     [switch]$SkipVelopack,
     [string]$CertPath = "",
-    [string]$CertPassword = "",
+    [System.Security.SecureString]$CertPassword = $null,
     [string]$CertThumbprint = "",
     [string]$TimestampUrl = "http://timestamp.digicert.com",
     [string]$GitHubToken = ""
@@ -47,10 +47,23 @@ function Find-SignTool {
     return $null
 }
 
+function Resolve-CertPasswordPlain {
+    if ($null -ne $CertPassword -and $CertPassword.Length -gt 0) {
+        $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($CertPassword)
+        try { return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+        finally { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:SIGNING_CERT_PASSWORD)) {
+        return $env:SIGNING_CERT_PASSWORD
+    }
+    return ""
+}
+
 function Get-SignToolParamString {
     if (-not [string]::IsNullOrWhiteSpace($CertPath)) {
         if (-not (Test-Path $CertPath)) { throw "Signatur-Zertifikat nicht gefunden: $CertPath" }
-        $pwArg = if (-not [string]::IsNullOrWhiteSpace($CertPassword)) { "/p `"$CertPassword`"" } else { "" }
+        $plainPw = Resolve-CertPasswordPlain
+        $pwArg = if (-not [string]::IsNullOrWhiteSpace($plainPw)) { "/p `"$plainPw`"" } else { "" }
         return "/f `"$CertPath`" $pwArg /fd SHA256 /tr `"$TimestampUrl`" /td SHA256"
     }
     if (-not [string]::IsNullOrWhiteSpace($CertThumbprint)) {
@@ -74,8 +87,9 @@ function Invoke-AuthenticodeSign {
     $argsList = @("sign")
     if (-not [string]::IsNullOrWhiteSpace($CertPath)) {
         $argsList += @("/f", $CertPath)
-        if (-not [string]::IsNullOrWhiteSpace($CertPassword)) {
-            $argsList += @("/p", $CertPassword)
+        $plainPw = Resolve-CertPasswordPlain
+        if (-not [string]::IsNullOrWhiteSpace($plainPw)) {
+            $argsList += @("/p", $plainPw)
         }
     } else {
         $argsList += @("/sha1", $CertThumbprint)
@@ -283,7 +297,7 @@ if (-not $SkipVelopack -and $vpkCmd) {
 } elseif ($SkipVelopack) {
     Write-Host "`n[5/6] Velopack übersprungen (-SkipVelopack)." -ForegroundColor DarkGray
 } else {
-    Write-Host "`n[5/6] Velopack CLI (vpk) nicht installiert – überspringe Delta-Paket (Installation: dotnet tool install -g vpk --version 1.2.161)." -ForegroundColor DarkGray
+    Write-Host "`n[5/6] Velopack CLI (vpk) nicht installiert - überspringe Delta-Paket (Installation: dotnet tool install -g vpk --version 1.2.161)." -ForegroundColor DarkGray
 }
 
 # 7. Portable EXE & SHA-256 Prüfsummen in dist\ ablegen
@@ -314,6 +328,6 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 Write-Host "`n=== FERTIG! Release-Dateien in $DistDir ===" -ForegroundColor Green
 Get-ChildItem $DistDir -File | Select-Object Name, @{Name="MB";Expression={[math]::Round($_.Length / 1MB, 2)}}, LastWriteTime | Format-Table -AutoSize
 if (Test-Path $VelopackDistDir) {
-    Write-Host "Velopack-Feed in $VelopackDistDir:" -ForegroundColor Green
+    Write-Host "Velopack-Feed in ${VelopackDistDir}:" -ForegroundColor Green
     Get-ChildItem $VelopackDistDir -File | Select-Object Name, @{Name="MB";Expression={[math]::Round($_.Length / 1MB, 2)}}, LastWriteTime | Format-Table -AutoSize
 }
