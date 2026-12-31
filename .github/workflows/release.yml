@@ -3,13 +3,13 @@ name: Build & Publish QuizEngine Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release-Tag (z. B. v3.2.0 – leer lassen für Build-only ohne Release)'
+        description: "Release-Tag (z. B. v3.2.0 – leer lassen für Build-only ohne Release)"
         required: false
-        default: ''
+        default: ""
 
 permissions:
   contents: write
@@ -27,7 +27,7 @@ jobs:
       - name: .NET 8 SDK einrichten
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: "8.0.x"
 
       - name: Velopack CLI (vpk) installieren
         shell: pwsh
